@@ -16,7 +16,7 @@ pnpm test          # unit and integration tests
 pnpm build         # the web UI, into dist/web
 ```
 
-`pnpm dev:stack` runs the built application on a throwaway Postgres with a fake OIDC provider at <http://localhost:3000>; every login is answered for one fictional User. Start it with `NO_ACCESS=1` to see the "no access" page.
+`pnpm dev:stack` runs the built application on a throwaway Postgres with a fake OIDC provider at <http://localhost:3000>; every login is answered for one fictional account. Start it with `NO_ACCESS=1` to see the "no access" page.
 
 To run against a real provider and database, copy [`.env.example`](.env.example) to `.env`, fill it in and run `pnpm dev:server`; `pnpm dev:web` puts the Vite dev server in front of it (set `PUBLIC_URL` to the Vite address).
 

@@ -1,3 +1,5 @@
+import type { AccessClaim } from '../config.ts'
+
 /**
  * Whether ID token claims carry the configured access claim value.
  *
@@ -7,7 +9,7 @@
  */
 export function carriesAccessClaim(
   claims: Record<string, unknown>,
-  required: { name: string; value: string },
+  required: AccessClaim,
 ): boolean {
   const claim = required.name in claims ? claims[required.name] : follow(claims, required.name)
   const values = Array.isArray(claim) ? claim : [claim]

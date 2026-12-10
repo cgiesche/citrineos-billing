@@ -11,7 +11,7 @@ export type Config = {
   /** Origin the browser uses, without a trailing slash. */
   publicUrl: string
   oidc: { issuerUrl: string; clientId: string; clientSecret: string }
-  accessClaim: { name: string; value: string }
+  accessClaim: AccessClaim
   citrineos: { hasuraUrl: string; clientId: string; clientSecret: string }
   pollIntervalMinutes: number
   timeZone: string
@@ -19,6 +19,9 @@ export type Config = {
   /** Absent: the instance is download-only. */
   smtp: SmtpConfig | undefined
 }
+
+/** Only an account whose ID token carries this value in this claim may log in. */
+export type AccessClaim = { name: string; value: string }
 
 export type SmtpConfig = {
   host: string
@@ -103,7 +106,7 @@ export function loadConfig(
     port: Number(optional('PORT', integerBetween(1, 65535)) ?? 3000),
     logLevel: (optional('LOG_LEVEL', oneOf(logLevels)) ?? 'info') as LogLevel,
     databaseUrl: requiredSecret('DATABASE_URL', url(['postgres:', 'postgresql:'])),
-    publicUrl: required('PUBLIC_URL', origin)?.replace(/\/$/, ''),
+    publicUrl: originOf(required('PUBLIC_URL', origin)),
     oidc: {
       issuerUrl: required('OIDC_ISSUER_URL', url(web)),
       clientId: required('OIDC_CLIENT_ID'),
@@ -153,7 +156,7 @@ function url(protocols: string[]): Check {
   const expected = protocols.map((p) => `${p}//`).join(' or ')
   return (value) => {
     const parsed = URL.parse(value)
-    if (parsed === null || !protocols.includes(parsed.protocol)) {
+    if (parsed === null || !protocols.includes(parsed.protocol) || parsed.hostname === '') {
       return `expected a URL starting with ${expected}`
     }
   }
@@ -163,10 +166,18 @@ const origin: Check = (value) => {
   const problem = url(web)(value)
   if (problem !== undefined) return problem
   const parsed = new URL(value)
-  if (parsed.pathname !== '/' || parsed.search !== '' || parsed.hash !== '') {
+  if (value !== parsed.origin && value !== `${parsed.origin}/`) {
     return 'expected scheme, host and optional port only, without a path'
   }
+  // The session cookie is secure: a browser keeps it over plain HTTP on its own machine only.
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(parsed.hostname)
+  if (parsed.protocol === 'http:' && !local && !parsed.hostname.endsWith('.localhost')) {
+    return 'expected https:// (http:// works for localhost only, because the session cookie is secure)'
+  }
 }
+
+const originOf = (value: string | undefined) =>
+  value === undefined ? undefined : new URL(value).origin
 
 function integerBetween(min: number, max: number): Check {
   return (value) => {
@@ -184,10 +195,13 @@ function oneOf(allowed: readonly string[]): Check {
 }
 
 const timeZone: Check = (value) => {
+  const expected = 'expected an IANA time zone such as Europe/Berlin'
+  // An offset such as +01:00 is a valid time zone for Intl, but has no daylight saving rules.
+  if (!/^[A-Za-z]/.test(value)) return expected
   try {
     new Intl.DateTimeFormat('en', { timeZone: value })
   } catch {
-    return 'expected an IANA time zone such as Europe/Berlin'
+    return expected
   }
 }
 

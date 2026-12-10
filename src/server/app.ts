@@ -51,7 +51,9 @@ export async function buildApp(options: AppOptions) {
     app.setNotFoundHandler((request, reply) => {
       const isPage = request.method === 'GET' && !/^\/(trpc|auth|assets)(\/|$)/.test(request.url)
       if (!isPage) return reply.code(404).send({ error: 'Not Found' })
-      return reply.header('cache-control', 'no-cache').sendFile('index.html')
+      return reply
+        .header('cache-control', 'no-cache')
+        .sendFile('index.html', { cacheControl: false })
     })
   } else {
     app.log.warn({ webRoot }, 'web UI is not built; serving the API only')
