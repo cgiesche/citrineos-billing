@@ -3,9 +3,9 @@ import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { LogoutButton } from '@/components/LogoutButton'
+import { PageTitle } from '@/components/PageTitle'
 import { secondaryEntries } from '@/layout/navigation'
 import { api } from '@/lib/api'
-import { PageTitle } from './Placeholder.tsx'
 
 /** Behind "More" on a phone: the entries the tab bar has no room for, and logout. */
 export function More() {

@@ -21,7 +21,7 @@ export function Shell() {
   if (!me.data) {
     return (
       <p className="p-8 text-sm text-muted-foreground" role="status">
-        {me.isError && !me.isFetching ? me.error.message : t('app.loading')}
+        {me.isError && !me.isFetching ? t('app.loadFailed') : t('app.loading')}
       </p>
     )
   }

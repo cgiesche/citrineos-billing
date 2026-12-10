@@ -94,6 +94,11 @@ describe('instance configuration', () => {
     ['PUBLIC_URL', 'billing.example.test'],
     ['PUBLIC_URL', 'ftp://billing.example.test'],
     ['PUBLIC_URL', 'https://billing.example.test/sub/path'],
+    ['PUBLIC_URL', 'https://billing.example.test?'],
+    ['PUBLIC_URL', 'https://user:pw@billing.example.test'],
+    ['PUBLIC_URL', 'http://billing.example.test'],
+    ['DATABASE_URL', 'postgres://'],
+    ['TIME_ZONE', '+01:00'],
     ['OIDC_ISSUER_URL', 'id.example.test'],
     ['CITRINEOS_HASURA_URL', '//graphql-engine'],
     ['TIME_ZONE', 'Europe/Atlantis'],
@@ -133,6 +138,15 @@ describe('instance configuration', () => {
 
     expect(result).toMatchObject({ config: { publicUrl: 'https://billing.example.test' } })
   })
+
+  it.each(['http://localhost:5173', 'http://127.0.0.1:3000', 'http://billing.localhost'])(
+    'accepts the plain-HTTP public URL %s of a local machine',
+    (value) => {
+      expect(loadConfig({ ...complete, PUBLIC_URL: value }, noFiles)).toMatchObject({
+        config: { publicUrl: value },
+      })
+    },
+  )
 
   describe('Jurisdiction', () => {
     it.each(['FR', 'de', 'Germany'])('refuses %s: only DE exists', (value) => {

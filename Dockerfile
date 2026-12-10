@@ -1,18 +1,20 @@
 # One image, one Node.js process: API, login and the built web UI (ADR 0008).
-FROM node:26-alpine AS pnpm
-WORKDIR /app
-RUN npm install --global pnpm@11.13.1
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
 # The web UI is built once, on the build machine's own architecture: its
 # output is static files, the same for every target.
-FROM --platform=$BUILDPLATFORM pnpm AS web
+FROM --platform=$BUILDPLATFORM node:26-alpine AS web
+WORKDIR /app
+RUN npm install --global pnpm@11.13.1
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.json vite.config.ts index.html ./
 COPY src ./src
 RUN pnpm build
 
-FROM pnpm AS dependencies
+FROM node:26-alpine AS dependencies
+WORKDIR /app
+RUN npm install --global pnpm@11.13.1
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile --prod
 
 FROM node:26-alpine

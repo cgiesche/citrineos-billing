@@ -4,6 +4,7 @@ export const en: Messages = {
   app: {
     name: 'CitrineOS Billing',
     loading: 'Loading …',
+    loadFailed: 'The application could not be loaded. Please reload the page.',
   },
   nav: {
     label: 'Main navigation',

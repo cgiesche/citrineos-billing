@@ -146,6 +146,10 @@ export function registerLogin(app: FastifyInstance, options: LoginOptions) {
   // provider advertises a logout endpoint. Without a session (the "no access"
   // page) it still ends the provider's, so another account can be tried.
   app.post('/auth/logout', async (request, reply) => {
+    // Only the application's own pages may log a User out.
+    const origin = request.headers.origin
+    if (origin !== undefined && origin !== config.publicUrl) return reply.code(403).send()
+
     const token = request.cookies[sessionCookie]
     const idToken = token ? await sessions.end(token) : undefined
     reply.clearCookie(sessionCookie, cookieOptions)

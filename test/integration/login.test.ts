@@ -189,6 +189,27 @@ describe('login', () => {
   })
 })
 
+describe('logout asked for by another site', () => {
+  it('is refused and leaves the session alone', async () => {
+    const t = await startTestApp()
+    t.provider.signInAs(erika)
+    const browser = t.openBrowser()
+    await browser.get('/auth/login')
+
+    const response = await t.app.inject({
+      method: 'POST',
+      url: '/auth/logout',
+      cookies: browser.cookies(),
+      headers: { origin: 'https://elsewhere.example.test' },
+    })
+
+    expect(response.statusCode).toBe(403)
+    expect(await whoAmI(browser)).toMatchObject({ status: 200 })
+    expect(t.provider.endedSessions).toEqual([])
+    await t.stop()
+  })
+})
+
 describe('logout at a provider without a logout endpoint', () => {
   let t: TestApp
   beforeAll(async () => {

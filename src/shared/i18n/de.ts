@@ -6,6 +6,7 @@ export const de = {
   app: {
     name: 'CitrineOS Billing',
     loading: 'Wird geladen …',
+    loadFailed: 'Die Anwendung konnte nicht geladen werden. Laden Sie die Seite bitte neu.',
   },
   nav: {
     label: 'Hauptnavigation',
