@@ -746,7 +746,7 @@ Environment variables, validated at startup with one clear error per missing or 
 - GitHub Actions builds a multi-arch image (amd64, arm64), published to GitHub Container Registry with semantic version tags.
 - An example Compose file joins CitrineOS's Docker network to reach Hasura and the OIDC provider by service name. TLS is terminated by the Operator's reverse proxy. CitrineOS on another host works with the same configuration, since the service only needs two URLs.
 - A health endpoint for the Compose healthcheck; structured JSON logs on stdout; sync status and errors in the UI. No metrics or tracing.
-- **Tested CitrineOS versions**: exactly one at the start, the 2.x release of the Operator's live instance. Its exact release is not yet known ([Determine the CitrineOS release of the live instance](https://github.com/cgiesche/citrineos-billing/issues/30)). Others are added only when fixtures for them are recorded.
+- **Tested CitrineOS versions**: exactly one at the start, CitrineOS 2.1.0 (`citrineos-core` tag `v2.1.0`), the release of the Operator's live instance. Others are added only when fixtures for them are recorded.
 - The repo is public: no instance hostnames, credentials or Customer data in code, fixtures, issues or documentation.
 
 ## 16. Test approach
@@ -808,11 +808,7 @@ Carried from the research tickets. None blocks the build; each is for the Operat
 
 ## 20. Open points
 
-Contradictions and gaps between closed decisions, found during assembly. This document does not settle them; each is a ticket on the map.
-
-| | Kind | Point | Ticket |
-| --- | --- | --- | --- |
-| **O-7** | Missing fact | The exact CitrineOS release of the live instance, which the spec is to name as the tested version. Does not block the build order. | [Determine the CitrineOS release of the live instance](https://github.com/cgiesche/citrineos-billing/issues/30) |
+None. The contradictions, gaps and the missing fact found during assembly are settled; the list below records how.
 
 ### Differences already settled by a later decision
 
@@ -829,6 +825,7 @@ Recorded so that nobody reads the older wording as still open.
 - Operator master data had no full field list, the Invoice did not say where to pay, the Location was synced but not printed, and ADR 0005 named a buyer reference the Customer lacked; the master data decision settled all four (sections 2.1, 5.4 and 6). This was open point O-4.
 - No decision said what a Draft does when a Transaction on it becomes held, unpriceable, dismissed or exempt, where the marks on issued documents show and how they clear, or how an Archived Customer is kept free of Transactions that can no longer reach a document; the Discrepancy decision settled all three (sections 2.9, 3.4, 5.1, 5.9, 12.1). This was open point O-5.
 - Nothing said which Billing Period the two Drafts at a Tax Regime switch print or where a Transaction across the switch goes, which party data a Cancellation Invoice prints, or whether the time zone can change; the edge-case decision settled all three (sections 3.6, 5.4, 5.5, 7.1). This was open point O-6.
+- The exact CitrineOS release of the live instance was unknown; it is 2.1.0, identified by comparing the instance's GraphQL schema with the migrations of each 2.x release, not by reading the image tag (section 15.5). This was open point O-7.
 - The Customer's VAT ID is one entry in the generic list of identifiers the Jurisdiction declares.
 - "One number range per document type" means two ranges: Cancellation Invoices share the Invoice range.
 - The map's Notes and ADR 0008 speak of "8 to 10 years" retention; the retention decision set 8 years for Invoices and 6 for Charging Receipts, with no 10-year class.
