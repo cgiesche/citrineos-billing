@@ -1,0 +1,14 @@
+# Calibration-law compliance stays with the Operator
+
+German calibration law (MessEG, MessEV) regulates every bill by measured kWh outside purely private use, and the accepted solution is a Station that signs each measurement record and a biller that stores and hands over those records. The system does none of this. It never keeps a Transaction off a document, and never changes its price, because of how a Station measures. It records one Metering Statement per Station (signed records, conformity-assessed meter, or not stated), which is the Operator's own declaration. The statement has two effects only: the pre-check of an invoicing run warns about kWh lines from a Station that lacks the stronger statement, and the document's disclosure text describes where the quantities come from without claiming more than the statement says. Signed meter values are not ingested, stored or handed to a Customer in v1.
+
+A gate was rejected because the software cannot verify a Station's certificate or the conditions it is operated under; blocking on a self-declared field would look like a compliance check without being one. Forcing flat-fee pricing for such Stations was rejected for the same reason, and because it would take the pricing decision away from the Operator. Having no knowledge of metering at all was rejected because documents would then either say nothing about the origin of their quantities or say the same thing for every Station, true or not. Building the signed-record chain was rejected for v1: the only Station available for testing (an openWB with a MID meter) sends plain register readings, and how CitrineOS stores signed values could not be verified.
+
+## Consequences
+
+- The system is not a calibration-law-compliant billing chain, also not for a Station that does sign its records. The spec and the user documentation say so, and say that whether kWh billing is lawful for a given Station and Customer is the Operator's question to settle, if need be with the calibration authority.
+- No text on any document claims conformity with calibration law. The disclosure text is a legal text of the Jurisdiction module and the Operator cannot edit it.
+- The Metering Statement is a single current value per Station. Issue freezes it onto the document; changing it names the User.
+- Invoices and Charging Receipts follow the same rule. The system does not judge whether the authorities' relief for home-charging reimbursement applies to a receipt-only Assignment.
+- A Tariff with only a flat fee still prints readings and quantity; there is no quantity-free document layout.
+- Adding signed records later means ingesting and storing them unaltered, handing them out with each document, and revisiting this decision; the "signed records" statement already marks the Stations it would apply to.
