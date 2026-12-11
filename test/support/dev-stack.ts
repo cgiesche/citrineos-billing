@@ -11,7 +11,8 @@ import { startFakeOidcProvider } from './fake-oidc-provider.ts'
  * `pnpm dev:stack`: the application on a throwaway Postgres with the fake
  * OIDC provider, for trying the UI without a real provider. Every login is
  * answered at once for one fictional account; `NO_ACCESS=1` takes its access
- * claim away. A sync copies the recorded fixtures of CitrineOS 2.1.0.
+ * claim away. A sync copies the recorded fixtures of CitrineOS 2.1.0, and the
+ * background poll runs as in production.
  */
 const port = Number(process.env.PORT ?? 3000)
 const postgres = await new PostgreSqlContainer('postgres:18-alpine').start()
@@ -48,6 +49,7 @@ const app = await buildApp({
   db: database.db,
   citrineos: citrineosAdapter(fakeHasura('2.1.0').transport),
   logger: createLogger(),
+  poll: true,
 })
 await app.listen({ host: '127.0.0.1', port })
 

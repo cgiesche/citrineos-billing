@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { NavLink, Outlet } from 'react-router'
 import { LanguageSwitch } from '@/components/LanguageSwitch'
 import { LogoutButton } from '@/components/LogoutButton'
+import { SyncStatus, SyncWarnings } from '@/components/SyncStatus'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import { allEntries, primaryEntries } from './navigation.ts'
@@ -50,6 +51,7 @@ export function Shell() {
           ))}
         </nav>
         <div className="space-y-3 border-t border-sidebar-border p-4">
+          <SyncStatus />
           <div className="flex items-center gap-2">
             <div className="min-w-0 flex-1 text-xs">
               <div className="truncate font-medium">{me.data.displayName}</div>
@@ -70,6 +72,7 @@ export function Shell() {
 
       <main className="px-4 pb-24 pt-5 md:ml-60 md:px-8 md:pb-8 md:pt-8">
         <div className="mx-auto max-w-6xl">
+          <SyncWarnings />
           <Outlet />
         </div>
       </main>

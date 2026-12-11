@@ -19,8 +19,22 @@
     {
       "idx": 2,
       "version": "7",
-      "when": 1796977045678,
-      "tag": "0002_operator_master_data",
+      "when": 1796976786677,
+      "tag": "0002_authorizations_screen",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796977324914,
+      "tag": "0003_sync_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796977541626,
+      "tag": "0004_operator_master_data",
       "breakpoints": true
     }
   ]

@@ -20,6 +20,7 @@
     "test": "vitest run",
     "test:unit": "vitest run --project unit",
     "test:integration": "vitest run --project integration",
+    "test:live": "vitest run --project unit test/citrineos/live.test.ts",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {

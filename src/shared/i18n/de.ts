@@ -73,6 +73,9 @@ export const de = {
     notFound: 'Diesen Eintrag gibt es nicht mehr.',
     syncFailed:
       'CitrineOS konnte nicht gelesen werden. Es wurde nichts übernommen. Versuchen Sie es später noch einmal.',
+    syncRunning: 'Es läuft bereits eine Synchronisierung. Warten Sie, bis sie beendet ist.',
+    syncSchemaMismatch:
+      'Die Synchronisierung ist angehalten: CitrineOS stellt nicht mehr alles bereit, was gelesen wird.',
     noTransactionsForDraft:
       'Für diesen Kunden gibt es im Abrechnungszeitraum keine Ladevorgänge, die abgerechnet werden können.',
     issueBlocked: 'Der Entwurf kann noch nicht ausgestellt werden. Es fehlen Angaben.',
@@ -85,6 +88,9 @@ export const de = {
     assignmentOnDraft:
       'Ladevorgänge dieser Zuordnung stehen auf einem Entwurf. Löschen Sie zuerst den Entwurf.',
     assignmentEndsBeforeItStarts: 'Das Ende der Zuordnung liegt vor ihrem Beginn.',
+    periodEndsBeforeItStarts: 'Das Ende des Zeitraums liegt vor seinem Beginn.',
+    periodOverlap:
+      'Der Zeitraum überschneidet sich mit einer anderen Zuordnung oder Befreiung dieser Autorisierung.',
     ibanInvalid: 'Die IBAN ist nicht gültig. Bitte prüfen Sie die Eingabe.',
     bicInvalid: 'Der BIC ist nicht gültig. Ein BIC hat 8 oder 11 Zeichen.',
     logoTooLarge: 'Die Datei ist zu groß. Ein Logo darf höchstens 512 KB haben.',
@@ -102,6 +108,15 @@ export const de = {
       '{{count}} neuer Ladevorgang übernommen ({{authorizations}} Autorisierungen, {{stations}} Ladestationen gelesen).',
     done_other:
       '{{count}} neue Ladevorgänge übernommen ({{authorizations}} Autorisierungen, {{stations}} Ladestationen gelesen).',
+    lastSuccess: 'Letzte Synchronisierung',
+    never: 'noch nie',
+    bySystem: 'System',
+    stale:
+      'Die letzte erfolgreiche Synchronisierung ist älter als 24 Stunden. Neuere Ladevorgänge können fehlen.',
+    schemaMismatch:
+      'Die Synchronisierung ist angehalten: CitrineOS stellt nicht mehr alles bereit, was gelesen wird. Es fehlt: {{missing}}. Die Anwendung arbeitet mit den bereits übernommenen Daten weiter.',
+    failed:
+      'Die Synchronisierung vom {{time}} ist fehlgeschlagen. Es wurde nichts übernommen; sie wird automatisch wiederholt. Fehler: {{message}}',
   },
   transactions: {
     intro:
@@ -143,6 +158,46 @@ export const de = {
     empty: 'Diesem Kunden ist noch keine Autorisierung zugeordnet.',
     noAuthorizations:
       'Es sind noch keine Autorisierungen bekannt. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
+  },
+  periodConflict: {
+    assignment:
+      'Der Zeitraum überschneidet sich mit der Zuordnung dieser Autorisierung zu {{customer}} ({{period}}).',
+    exemption:
+      'Der Zeitraum überschneidet sich mit einer Befreiung dieser Autorisierung ({{period}}).',
+  },
+  authorizations: {
+    intro:
+      'Jede Autorisierung, die eine Synchronisierung in CitrineOS gesehen hat. Sie bleibt hier bestehen, auch wenn sie in CitrineOS geändert oder gelöscht wird.',
+    label: 'Bezeichnung',
+    token: 'Kennung',
+    status: 'Status in CitrineOS',
+    current: 'Heute',
+    assignedTo: 'zugeordnet: {{customer}}',
+    exempt: 'befreit',
+    neither: 'weder zugeordnet noch befreit',
+    empty: 'Noch keine Autorisierungen. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
+    labelIntro:
+      'Die Bezeichnung steht in Listen und auf Dokumenten. Ohne eigenen Text gilt der Name aus CitrineOS, sonst die Kennung. Ein ausgestelltes Dokument behält die Bezeichnung, die bei der Ausstellung galt.',
+    ownLabel: 'Eigener Text (optional)',
+    citrineosNameHint: 'Name in CitrineOS: {{name}}',
+    resetToCitrineosName: 'Auf CitrineOS-Namen zurücksetzen',
+    entries: 'Zuordnungen und Befreiungen',
+    entriesIntro:
+      'An jedem Tag ist eine Autorisierung einem Kunden zugeordnet, befreit oder keines von beidem. Die Zeiträume überschneiden sich nie. Zuordnungen werden beim Kunden verwaltet.',
+    kind: 'Art',
+    kinds: { assignment: 'Zuordnung', exemption: 'Befreiung' },
+    customer: 'Kunde',
+    period: 'Zeitraum',
+    noEntries: 'Diese Autorisierung ist weder zugeordnet noch befreit.',
+  },
+  exemptions: {
+    add: 'Befreiung hinzufügen',
+    edit: 'Befreiung ändern',
+    change: 'Ändern',
+    intro:
+      'Ladevorgänge, die in einer Befreiung beginnen, werden nicht abgerechnet, zum Beispiel die der eigenen Karte des Betreibers.',
+    validFrom: 'Befreit ab',
+    validTo: 'Befreit bis (optional)',
   },
   tariffs: {
     defaultTariff: 'Standardtarif',

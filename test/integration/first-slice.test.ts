@@ -8,6 +8,7 @@ import { type Api, apiOf } from '../support/api.ts'
 import { accessClaim, startTestApp, type TestApp, timeZone } from '../support/app.ts'
 import type { Browser } from '../support/browser.ts'
 import { fakeHasura, recordedTables } from '../support/fake-hasura.ts'
+import { operatorMasterData } from '../support/operator.ts'
 
 const erika = {
   subject: 'user-erika',
@@ -49,25 +50,6 @@ function testCitrineos() {
     },
   }
 }
-
-/** The master data of an Operator who has filled in only what an Invoice needs. */
-const operatorWith = (data: { companyName: string; taxIdentifiers: Record<string, string> }) => ({
-  nameLine2: '',
-  street: 'Musterstraße 1',
-  postalCode: '12345',
-  city: 'Musterstadt',
-  country: 'DE',
-  email: '',
-  phone: '',
-  website: '',
-  accountHolder: '',
-  iban: '',
-  bic: '',
-  bankName: '',
-  paymentTermDays: 14,
-  footerTexts: { de: '', en: '' },
-  ...data,
-})
 
 const month = (day: string) => {
   const [year, monthOfYear] = day.split('-').map(Number) as [number, number]
@@ -329,13 +311,7 @@ describe('from copied Transactions to an issued Invoice', () => {
   })
 
   it('lifts the block once the Operator and the address of the Customer are entered', async () => {
-    await api.mutate(
-      'operator.save',
-      operatorWith({
-        companyName: 'Ladepark Musterhof GmbH',
-        taxIdentifiers: { steuernummer: '12/345/67890', ustIdNr: '' },
-      }),
-    )
+    await api.mutate('operator.save', operatorMasterData())
     await api.mutate('customers.update', {
       id: customer.id,
       kind: 'private',
@@ -456,7 +432,7 @@ describe('from copied Transactions to an issued Invoice', () => {
     })
     await api.mutate(
       'operator.save',
-      operatorWith({
+      operatorMasterData({
         companyName: 'Umbenannt GmbH',
         taxIdentifiers: { steuernummer: '', ustIdNr: 'DE123456789' },
       }),

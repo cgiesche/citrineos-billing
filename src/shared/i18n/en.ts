@@ -34,6 +34,22 @@ export const en: Partially<Messages> = {
   session: {
     logout: 'Log out',
   },
+  sync: {
+    run: 'Sync now',
+    running: 'Syncing …',
+    done_one:
+      '{{count}} new Transaction copied ({{authorizations}} Authorizations, {{stations}} Stations read).',
+    done_other:
+      '{{count}} new Transactions copied ({{authorizations}} Authorizations, {{stations}} Stations read).',
+    lastSuccess: 'Last sync',
+    never: 'never',
+    bySystem: 'System',
+    stale: 'The last successful sync is older than 24 hours. Newer Transactions may be missing.',
+    schemaMismatch:
+      'The sync is stopped: CitrineOS no longer provides everything that is read. Missing: {{missing}}. The application keeps working with the data already copied.',
+    failed:
+      'The sync of {{time}} failed. Nothing was copied; it is retried automatically. Error: {{message}}',
+  },
   placeholder: {
     body: 'This area is still empty. It arrives with a later version.',
   },
@@ -53,6 +69,12 @@ export const en: Partially<Messages> = {
     action: 'Log in again',
   },
   refusals: {
+    syncFailed: 'CitrineOS could not be read. Nothing was copied. Try again later.',
+    syncRunning: 'A sync is already running. Wait until it has finished.',
+    syncSchemaMismatch:
+      'The sync is stopped: CitrineOS no longer provides everything that is read.',
+    periodEndsBeforeItStarts: 'The period ends before it starts.',
+    periodOverlap: 'The period overlaps another Assignment or Exemption of this Authorization.',
     ibanInvalid: 'The IBAN is not valid. Please check what you entered.',
     bicInvalid: 'The BIC is not valid. A BIC has 8 or 11 characters.',
     logoTooLarge: 'The file is too large. A logo may have 512 KB at most.',
@@ -61,6 +83,45 @@ export const en: Partially<Messages> = {
       'With this format and start value a number that was already assigned could come up again. Choose a higher start value or another prefix.',
     numberFormatOfOtherRange:
       'The other number range already has this format. Choose another prefix.',
+  },
+  periodConflict: {
+    assignment:
+      'The period overlaps the Assignment of this Authorization to {{customer}} ({{period}}).',
+    exemption: 'The period overlaps an Exemption of this Authorization ({{period}}).',
+  },
+  authorizations: {
+    intro:
+      'Every Authorization a sync has seen in CitrineOS. It stays here even when it is changed or deleted in CitrineOS.',
+    label: 'Label',
+    token: 'Token',
+    status: 'Status in CitrineOS',
+    current: 'Today',
+    assignedTo: 'assigned: {{customer}}',
+    exempt: 'exempt',
+    neither: 'neither assigned nor exempt',
+    empty: 'No Authorizations yet. Run a sync under “Transactions” first.',
+    labelIntro:
+      'The Label is shown in lists and printed on documents. Without a text of your own it is the name from CitrineOS, otherwise the token value. An issued document keeps the Label it had at Issue.',
+    ownLabel: 'Own text (optional)',
+    citrineosNameHint: 'Name in CitrineOS: {{name}}',
+    resetToCitrineosName: 'Reset to CitrineOS name',
+    entries: 'Assignments and Exemptions',
+    entriesIntro:
+      'On any day an Authorization is assigned to a Customer, exempt, or neither. The periods never overlap. Assignments are managed on the Customer.',
+    kind: 'Kind',
+    kinds: { assignment: 'Assignment', exemption: 'Exemption' },
+    customer: 'Customer',
+    period: 'Period',
+    noEntries: 'This Authorization is neither assigned nor exempt.',
+  },
+  exemptions: {
+    add: 'Add Exemption',
+    edit: 'Change Exemption',
+    change: 'Change',
+    intro:
+      'Transactions that start within an Exemption are not billed, for example those of the Operator’s own card.',
+    validFrom: 'Exempt from',
+    validTo: 'Exempt until (optional)',
   },
   settings: {
     operator: 'Company master data',

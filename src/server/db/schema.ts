@@ -85,15 +85,29 @@ export const stations = pgTable('stations', {
  * The extension's own record of an Authorization the sync has seen. It
  * outlives the Authorization in CitrineOS, with its Assignments.
  */
-export const authorizations = pgTable('authorizations', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  citrineosId: integer('citrineos_id').notNull().unique(),
-  tokenValue: text('token_value').notNull(),
-  tokenType: text('token_type'),
-  status: text('status'),
-  /** The name CitrineOS holds for it, kept current by the sync. */
-  citrineosName: text('citrineos_name'),
-})
+export const authorizations = pgTable(
+  'authorizations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    citrineosId: integer('citrineos_id').notNull().unique(),
+    tokenValue: text('token_value').notNull(),
+    tokenType: text('token_type'),
+    status: text('status'),
+    /** The name CitrineOS holds for it, kept current by the sync. */
+    citrineosName: text('citrineos_name'),
+    /**
+     * The Operator's own text for the Label. It wins over the CitrineOS name,
+     * no sync writes it, and it is absent rather than blank.
+     */
+    operatorLabel: text('operator_label'),
+  },
+  (t) => [
+    check(
+      'authorizations_operator_label_check',
+      sql`${t.operatorLabel} IS NULL OR (${t.operatorLabel} <> '' AND ${t.operatorLabel} = btrim(${t.operatorLabel}))`,
+    ),
+  ],
+)
 
 /**
  * The copy of a finished Transaction (spec section 2.8). Everything a
@@ -128,6 +142,23 @@ export const transactions = pgTable(
   (t) => [index('transactions_authorization_started_idx').on(t.authorizationId, t.startedAt)],
 )
 
+/** Why a sync changed nothing: it failed, or CitrineOS's schema lacks what the adapter reads. */
+export type SyncProblem =
+  | { kind: 'failed'; at: string; message: string }
+  | { kind: 'schemaMismatch'; at: string; missing: string[] }
+
+/** How the sync stands: one row, written by every sync that got the lock. */
+export const syncStatus = pgTable(
+  'sync_status',
+  {
+    id: boolean('id').primaryKey().default(true),
+    lastSuccessAt: instant('last_success_at'),
+    /** Of the latest sync; absent when that one succeeded. */
+    problem: jsonb('problem').$type<SyncProblem>(),
+  },
+  (t) => [check('sync_status_single_row_check', sql`${t.id}`)],
+)
+
 export const customerKind = pgEnum('customer_kind', ['private', 'business'])
 
 /** Customer Numbers run from 10001; a sequence never hands a number out again. */
@@ -152,7 +183,11 @@ export const customers = pgTable('customers', {
 
 export const billingMode = pgEnum('billing_mode', ['invoiced'])
 
-/** An Assignment: an Authorization belongs to a Customer for a period of whole days. */
+/**
+ * An Assignment: an Authorization belongs to a Customer for a period of whole
+ * days. A database trigger keeps the periods of all Assignments and
+ * Exemptions of one Authorization from overlapping.
+ */
 export const assignments = pgTable(
   'assignments',
   {
@@ -170,7 +205,30 @@ export const assignments = pgTable(
   },
   (t) => [
     index('assignments_customer_idx').on(t.customerId),
+    index('assignments_authorization_idx').on(t.authorizationId),
     check('assignments_period_check', sql`${t.validTo} IS NULL OR ${t.validTo} >= ${t.validFrom}`),
+  ],
+)
+
+/**
+ * An Exemption: the Transactions of an Authorization are not billed for a
+ * period of whole days. The same trigger as for Assignments keeps its period
+ * from overlapping any other entry of the Authorization.
+ */
+export const exemptions = pgTable(
+  'exemptions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    authorizationId: uuid('authorization_id')
+      .notNull()
+      .references(() => authorizations.id),
+    validFrom: day('valid_from').notNull(),
+    /** The last day it covers; absent while it is open-ended. */
+    validTo: day('valid_to'),
+  },
+  (t) => [
+    index('exemptions_authorization_idx').on(t.authorizationId),
+    check('exemptions_period_check', sql`${t.validTo} IS NULL OR ${t.validTo} >= ${t.validFrom}`),
   ],
 )
 
