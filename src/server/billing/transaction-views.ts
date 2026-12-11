@@ -1,4 +1,4 @@
-import { desc, eq } from 'drizzle-orm'
+import { desc, eq, not } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { HoldReason, TransactionCondition } from '../../shared/conditions.ts'
 import type { Db } from '../db/client.ts'
@@ -110,6 +110,8 @@ export async function transactionViews(db: Db, timeZone: string): Promise<Transa
         .from(invoiceLines)
         .innerJoin(invoices, eq(invoices.id, invoiceLines.invoiceId))
         .innerJoin(customers, eq(customers.id, invoices.customerId))
+        // A cancellation released the lines of the Invoice: its Transactions are Uninvoiced again.
+        .where(not(invoiceLines.released))
     ).map((line) => [line.transactionId, line]),
   )
   const restorers = alias(users, 'restorers')
