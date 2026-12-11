@@ -8,6 +8,7 @@ export const refusals = [
   'syncRunning',
   'syncSchemaMismatch',
   'noTransactionsForDraft',
+  'draftSpansTaxRegimes',
   'issueBlocked',
   'notADraft',
   'notAnIssuedInvoice',
@@ -36,6 +37,9 @@ export const refusals = [
   'logoUnreadable',
   'numberCouldRepeat',
   'numberFormatOfOtherRange',
+  'numberFormatNotAllowed',
+  'overrideExists',
+  'overrideNotForAYear',
 ] as const
 
 export type Refusal = (typeof refusals)[number]

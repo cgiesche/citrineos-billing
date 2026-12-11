@@ -1,3 +1,4 @@
+import { TRPCError } from '@trpc/server'
 import { and, asc, eq, ilike, min, not, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { claimPeriod } from '../billing/authorization-entries.ts'
@@ -20,7 +21,7 @@ import {
   transactions,
 } from '../db/schema.ts'
 import { settleDrafts } from '../invoicing/drafts.ts'
-import { germany } from '../jurisdiction/germany.ts'
+import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
 import { address, day, id, line, name } from './inputs.ts'
 import { procedure, refuse, router } from './trpc.ts'
 
@@ -48,11 +49,11 @@ const masterData = z
     taxIdentifiers: z
       .array(
         z.object({
-          scheme: z.enum(germany.customerTaxIdentifierSchemes),
+          scheme: z.string().max(50),
           value: z.string().trim().max(50),
         }),
       )
-      .max(germany.customerTaxIdentifierSchemes.length)
+      .max(10)
       .default([]),
     /** The Customer Reference: free text, for either kind; empty for none. */
     customerReference: line.default(''),
@@ -60,9 +61,25 @@ const masterData = z
   .transform((data) => ({
     ...data,
     contactPerson: data.kind === 'business' ? data.contactPerson : '',
-    taxIdentifiers:
-      data.kind === 'business' ? data.taxIdentifiers.filter(({ value }) => value !== '') : [],
+    taxIdentifiers: data.taxIdentifiers.filter(({ value }) => value !== ''),
   }))
+
+/**
+ * The master data with the tax identifiers the Jurisdiction declares for a
+ * Customer of its kind. One it declares for another kind only is dropped; one
+ * it does not declare at all is refused as malformed input.
+ */
+function declared<D extends z.infer<typeof masterData>>(data: D, jurisdiction: Jurisdiction): D {
+  const schemes = jurisdiction.customerTaxIdentifiers
+  if (data.taxIdentifiers.some(({ scheme }) => !schemes.some((each) => each.scheme === scheme)))
+    throw new TRPCError({ code: 'BAD_REQUEST', message: '[unknown tax identifier]' })
+  return {
+    ...data,
+    taxIdentifiers: data.taxIdentifiers.filter(({ scheme }) =>
+      schemes.some((each) => each.scheme === scheme && each.customerKinds.includes(data.kind)),
+    ),
+  }
+}
 
 /**
  * The Transactions of an Assignment that are on an Invoice of its Customer,
@@ -163,7 +180,7 @@ export const customersRouter = router({
   create: procedure.input(masterData).mutation(async ({ ctx, input }) => {
     const [customer] = await ctx.db
       .insert(customers)
-      .values({ ...input, createdAt: ctx.now() })
+      .values({ ...declared(input, ctx.jurisdiction), createdAt: ctx.now() })
       .returning()
     if (!customer) throw new Error('the Customer was not written')
     return customer
@@ -174,7 +191,7 @@ export const customersRouter = router({
     const { id: customerId, ...data } = input
     const [customer] = await ctx.db
       .update(customers)
-      .set(data)
+      .set(declared(data, ctx.jurisdiction))
       .where(eq(customers.id, customerId))
       .returning()
     return customer ?? refuse('notFound')

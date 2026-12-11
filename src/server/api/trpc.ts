@@ -3,6 +3,7 @@ import type { FastifyBaseLogger } from 'fastify'
 import type { PeriodConflict, Refusal } from '../../shared/refusals.ts'
 import type { SessionUser } from '../auth/sessions.ts'
 import type { Database } from '../db/client.ts'
+import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
 import type { SyncOperation } from '../sync/sync.ts'
 
 /** What the procedures work with, the same for every request. */
@@ -11,6 +12,8 @@ export type Services = {
   sync: SyncOperation
   /** The time zone of the instance: it decides every day boundary. */
   timeZone: string
+  /** The Jurisdiction of the instance: everything that depends on a country's law. */
+  jurisdiction: Jurisdiction
   now: () => Date
   log: FastifyBaseLogger
 }

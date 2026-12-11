@@ -40,6 +40,8 @@ export function InvoiceDetail() {
   }
   const isCancellation = data.kind === 'cancellationInvoice'
   const withFlatFee = data.lines.some((line) => (line.flatFeeCents ?? 0) !== 0)
+  /** Under a Tax Regime without VAT there is one total, and no rate or tax amount. */
+  const vat = data.taxRegime.chargesVat
 
   return (
     <>
@@ -124,9 +126,19 @@ export function InvoiceDetail() {
             { label: t('transactions.station') },
             { label: t('transactions.authorization') },
             { label: t('transactions.quantity'), align: 'right' },
-            { label: t('invoices.unitPrice'), align: 'right' },
-            ...(withFlatFee ? [{ label: t('invoices.flatFee'), align: 'right' as const }] : []),
-            { label: t('invoices.amount'), align: 'right' },
+            {
+              label: t(vat ? 'invoices.unitPrice' : 'invoices.unitPriceWithoutVat'),
+              align: 'right',
+            },
+            ...(withFlatFee
+              ? [
+                  {
+                    label: t(vat ? 'invoices.flatFee' : 'invoices.flatFeeWithoutVat'),
+                    align: 'right' as const,
+                  },
+                ]
+              : []),
+            { label: t(vat ? 'invoices.amount' : 'invoices.amountWithoutVat'), align: 'right' },
           ]}
           rows={data.lines.map((line) => ({
             key: line.transactionId,
@@ -143,7 +155,9 @@ export function InvoiceDetail() {
           }))}
         />
         <dl className="ml-auto mt-4 grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm">
-          <dt className="font-semibold">{t('invoices.total')}</dt>
+          <dt className="font-semibold">
+            {t(vat ? 'invoices.total' : 'invoices.totalWithoutVat')}
+          </dt>
           <dd className="text-right font-semibold">{format.money(data.totals.grossCents)}</dd>
           {data.totals.vatBreakdown.map((block) => (
             <div key={block.rateBasisPoints} className="contents">
@@ -151,8 +165,12 @@ export function InvoiceDetail() {
               <dd className="text-right">{format.money(block.vatCents)}</dd>
             </div>
           ))}
-          <dt>{t('invoices.net')}</dt>
-          <dd className="text-right">{format.money(data.totals.netCents)}</dd>
+          {vat && (
+            <>
+              <dt>{t('invoices.net')}</dt>
+              <dd className="text-right">{format.money(data.totals.netCents)}</dd>
+            </>
+          )}
         </dl>
       </Card>
 
