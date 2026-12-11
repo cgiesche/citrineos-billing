@@ -1,3 +1,4 @@
+import { yearOf } from '../../shared/days.ts'
 import { type Override, referenceValueOn } from '../billing/reference-values.ts'
 import type { Day } from '../billing/rules.ts'
 import type { ReferenceValueSeries } from '../jurisdiction/jurisdiction.ts'
@@ -8,8 +9,6 @@ import type { ReferenceValueSeries } from '../jurisdiction/jurisdiction.ts'
  * retention horizon. Nothing here deletes anything: it says what a Purge may
  * take, and what goes with it. Needs no database.
  */
-
-const yearOf = (day: Day) => Number(day.slice(0, 4))
 
 /** The last day of the Retention Period of a document: it is counted from the end of the calendar year of Issue. */
 export function retainedUntil(issuedOn: Day, years: number): Day {

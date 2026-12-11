@@ -16,6 +16,7 @@ import {
 } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { LineBlock } from '../../shared/conditions.ts'
+import { yearOf } from '../../shared/days.ts'
 import type { Language } from '../../shared/i18n/index.ts'
 import { refuseArchivedCustomer } from '../api/customer-removal.ts'
 import { postgresErrorCode, refuse } from '../api/trpc.ts'
@@ -301,9 +302,7 @@ function costBasisOfPeriod(
   return {
     method,
     statutory:
-      valueE4 === undefined || valueE4 === null
-        ? null
-        : { year: Number(period.from.slice(0, 4)), valueE4 },
+      valueE4 === undefined || valueE4 === null ? null : { year: yearOf(period.from), valueE4 },
     householdPrices:
       method === 'householdSupplierPrice'
         ? householdPricesIn(period, costBasis.householdPrices).map(({ validFrom, priceE4 }) => ({
@@ -394,7 +393,7 @@ async function draftContent(db: Db, receipt: ReceiptRow, clock: Clock) {
         ...new Set(
           lines.flatMap((line) => {
             const startDay = dayOf(line.startedAt, timeZone)
-            return costBases.valuationOn(costBasis, startDay) ? [] : [Number(startDay.slice(0, 4))]
+            return costBases.valuationOn(costBasis, startDay) ? [] : [yearOf(startDay)]
           }),
         ),
       ]

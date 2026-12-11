@@ -1,4 +1,5 @@
 import { eq, isNotNull, ne } from 'drizzle-orm'
+import { yearOf } from '../../shared/days.ts'
 import { refuse } from '../api/trpc.ts'
 import { type Day, dayOf } from '../billing/rules.ts'
 import type { Database } from '../db/client.ts'
@@ -43,8 +44,6 @@ export type NumberRangeInput = NumberFormat & {
   /** The start value: the counter of the next number, in the current year where the format has one. */
   nextCounter: number
 }
-
-const yearOf = (day: Day) => Number(day.slice(0, 4))
 
 /** The format of a range, locked until the transaction ends so that numbers are handed out one by one. */
 async function lockedFormat(tx: Tx, range: NumberRange): Promise<NumberFormat> {

@@ -8,6 +8,7 @@ import { blankReceiptOnly, ReceiptOnlyFields, receiptOnlyPayload } from '@/compo
 import { DataTable } from '@/components/DataTable'
 import { Dialog } from '@/components/Dialog'
 import { Field } from '@/components/Field'
+import { PeriodFields } from '@/components/PeriodFields'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
@@ -172,49 +173,6 @@ function DismissGroupDialog({ group, onClose }: { group: TokenGroup; onClose: ()
   )
 }
 
-function PeriodFields({
-  fromLabel,
-  toLabel,
-  fromHint,
-  validFrom,
-  validTo,
-  onChange,
-}: {
-  fromLabel: string
-  toLabel: string
-  fromHint?: string
-  validFrom: string
-  validTo: string
-  onChange: (period: { validFrom: string; validTo: string }) => void
-}) {
-  return (
-    <>
-      <Field label={fromLabel} hint={fromHint}>
-        {(id) => (
-          <Input
-            id={id}
-            type="date"
-            required
-            value={validFrom}
-            onChange={(event) => onChange({ validFrom: event.target.value, validTo })}
-          />
-        )}
-      </Field>
-      <Field label={toLabel}>
-        {(id) => (
-          <Input
-            id={id}
-            type="date"
-            value={validTo}
-            min={validFrom || undefined}
-            onChange={(event) => onChange({ validFrom, validTo: event.target.value })}
-          />
-        )}
-      </Field>
-    </>
-  )
-}
-
 function DialogActions({
   submitLabel,
   pending,
@@ -338,8 +296,10 @@ function AssignDialog({
             fromLabel={t('assignments.validFrom')}
             toLabel={t('assignments.validTo')}
             fromHint={t('assignments.firstTransactionHint')}
-            {...period}
-            onChange={setPeriod}
+            from={period.validFrom}
+            to={period.validTo}
+            openEnded
+            onChange={({ from, to }) => setPeriod({ validFrom: from, validTo: to })}
           />
           <DialogActions
             submitLabel={t('unassigned.assign')}
@@ -385,8 +345,10 @@ function ExemptDialog({
         <PeriodFields
           fromLabel={t('exemptions.validFrom')}
           toLabel={t('exemptions.validTo')}
-          {...period}
-          onChange={setPeriod}
+          from={period.validFrom}
+          to={period.validTo}
+          openEnded
+          onChange={({ from, to }) => setPeriod({ validFrom: from, validTo: to })}
         />
         <DialogActions
           submitLabel={t('unassigned.exempt')}

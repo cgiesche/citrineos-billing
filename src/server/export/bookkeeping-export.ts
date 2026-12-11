@@ -9,6 +9,7 @@ import {
   invoices,
   transactions,
 } from '../db/schema.ts'
+import { batchesOf, PDF_BATCH } from './batches.ts'
 import {
   type ExportInvoice,
   type ExportReceipt,
@@ -28,14 +29,6 @@ import { pdfFileNameOf, type ZipFile, zip } from './zip.ts'
  * documents froze, with the payment status and the Withdrawals as of now, and
  * no internal database id. The same in every Jurisdiction.
  */
-
-/** How many documents one query asks for the PDFs of, so no answer grows without bound. */
-const PDF_BATCH = 50
-
-const batchesOf = <T>(all: readonly T[], size: number): T[][] =>
-  Array.from({ length: Math.ceil(all.length / size) }, (_, index) =>
-    all.slice(index * size, (index + 1) * size),
-  )
 
 /** A value Issue froze: absent only on a Draft, which no export reads. */
 function frozen<T>(value: T | null | undefined): T {

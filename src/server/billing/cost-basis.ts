@@ -1,4 +1,5 @@
 import { type CostBasisMethod, coreCostBasisMethods } from '../../shared/cost-basis.ts'
+import { dayBefore } from '../../shared/days.ts'
 import type { StatutoryCostBasis } from '../jurisdiction/jurisdiction.ts'
 import { type Override, referenceValueOn } from './reference-values.ts'
 import { type Day, type Period, priceVersionFor } from './rules.ts'
@@ -69,12 +70,6 @@ export function isOfferedMethod(
     (coreCostBasisMethods as readonly string[]).includes(method) ||
     statutoryCostBases.some((each) => each.code === method)
   )
-}
-
-function dayBefore(day: Day): Day {
-  return new Date(new Date(`${day}T00:00:00Z`).getTime() - 24 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 10)
 }
 
 /**

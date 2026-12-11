@@ -1,11 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Card, Notice } from '@/components/Card'
 import { Field } from '@/components/Field'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { api } from '@/lib/api'
+import { useToday } from '@/lib/format'
 import { exportPresets } from '../../shared/export-spans.ts'
 
 const presetNames = ['previousMonth', 'previousQuarter', 'previousYear'] as const
@@ -17,10 +16,7 @@ const presetNames = ['previousMonth', 'previousQuarter', 'previousYear'] as cons
  */
 export function BookkeepingExport() {
   const { t } = useTranslation()
-  const timeZone = useQuery(api.session.me.queryOptions()).data?.timeZone
-  // Today in the time zone of the instance, as `YYYY-MM-DD`.
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date())
-  const presets = exportPresets(today)
+  const presets = exportPresets(useToday())
   const [span, setSpan] = useState(presets.previousMonth)
   const complete = span.from !== '' && span.to !== ''
   const valid = complete && span.from <= span.to

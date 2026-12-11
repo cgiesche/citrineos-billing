@@ -8,6 +8,9 @@
  */
 
 import type { HoldReason, TransactionCondition } from '../../shared/conditions.ts'
+import { type Day, dayOf } from '../../shared/days.ts'
+
+export { type Day, dayOf, isDay } from '../../shared/days.ts'
 
 /**
  * The Label of an Authorization, as shown and printed: the Operator's own
@@ -22,30 +25,8 @@ export function labelOf(authorization: {
   return authorization.operatorLabel ?? authorization.citrineosName ?? authorization.tokenValue
 }
 
-/** Whether a text is a calendar day that exists, written `YYYY-MM-DD`. */
-export function isDay(text: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false
-  const date = new Date(`${text}T00:00:00Z`)
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text
-}
-
-/** A calendar day as `YYYY-MM-DD`; days compare as text. */
-export type Day = string
-
 /** A span of whole days, both included. */
 export type Period = { from: Day; to: Day }
-
-/** The calendar day an instant falls on in the instance's time zone. */
-export function dayOf(instant: Date, timeZone: string): Day {
-  const parts = new Intl.DateTimeFormat('en', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(instant)
-  const part = (type: string) => parts.find((p) => p.type === type)?.value
-  return `${part('year')}-${part('month')}-${part('day')}`
-}
 
 export type MeterReadings = {
   meterStartWh: number | null

@@ -5,14 +5,12 @@ import { Card, Notice } from '@/components/Card'
 import { Field } from '@/components/Field'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
 import { useLanguage } from '@/lib/jurisdiction'
 import { useFailureText } from '@/lib/refusal'
 
 type Settings = { replyTo: string; bcc: string; signatures: { de: string; en: string } }
-
-const textArea =
-  'min-h-24 w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50'
 
 /**
  * The email settings of the Operator (spec sections 6 and 8): Reply-To, BCC
@@ -102,11 +100,10 @@ function SettingsForm({
             hint={t('delivery.settings.signatureHint')}
           >
             {(id) => (
-              <textarea
+              <Textarea
                 id={id}
                 lang={language}
                 maxLength={1500}
-                className={textArea}
                 value={data.signatures[language]}
                 onChange={(event) =>
                   setData({

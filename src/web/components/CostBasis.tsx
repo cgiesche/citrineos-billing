@@ -8,7 +8,7 @@ import { Field } from '@/components/Field'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
-import { useFormat } from '@/lib/format'
+import { useFormat, useToday } from '@/lib/format'
 import { useFailureText } from '@/lib/refusal'
 
 const control =
@@ -203,11 +203,6 @@ type ReceiptOnlyAssignment = {
   costBasis: CostBasisView
 }
 
-const localToday = () => {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-}
-
 /**
  * The Cost Basis of a receipt-only Assignment: its methods by the day their
  * validity starts, the household supplier's dated prices, and the vehicle
@@ -257,6 +252,7 @@ export function CostBasisDialog({
     removePrice.isPending ||
     setDetailsOf.isPending
 
+  const today = useToday()
   /** The method in force on the day the form names, as things are. */
   const inForce = costBasis.methods.findLast((each) => each.validFrom <= methodFrom)
   const exact = costBasis.methods.find((each) => each.validFrom === methodFrom)
@@ -264,7 +260,7 @@ export function CostBasisDialog({
   const withinYear =
     inForce !== undefined &&
     inForce.method !== method &&
-    (exact ? exact.begun : methodFrom <= localToday())
+    (exact ? exact.begun : methodFrom <= today)
   const usesHouseholdPrice =
     costBasis.methods.some((each) => each.method === 'householdSupplierPrice') ||
     costBasis.householdPrices.length > 0

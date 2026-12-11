@@ -18,6 +18,7 @@ import {
 } from '../db/schema.ts'
 import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
 import { purgedNumbers } from '../retention/stubs.ts'
+import { batchesOf, PDF_BATCH } from './batches.ts'
 import { pdfFileNameOf, type ZipFile, zip } from './zip.ts'
 
 /**
@@ -39,15 +40,8 @@ import { pdfFileNameOf, type ZipFile, zip } from './zip.ts'
 /** The name of the JSON file in the ZIP. */
 export const CUSTOMER_DATA_FILE = 'customer-data.json'
 
-/** How many documents one query asks for the PDFs of, so no answer grows without bound. */
-const PDF_BATCH = 50
 /** How many documents one query asks for the Deliveries of. */
 const DELIVERY_BATCH = 500
-
-const batchesOf = <T>(all: readonly T[], size: number): T[][] =>
-  Array.from({ length: Math.ceil(all.length / size) }, (_, index) =>
-    all.slice(index * size, (index + 1) * size),
-  )
 
 type Options = { now: () => Date; timeZone: string; jurisdiction: Jurisdiction }
 
