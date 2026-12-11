@@ -60,6 +60,7 @@ describe('a document that names a purged one', () => {
   let browser: Browser
   let api: Api
   let carla: string
+  let assignmentId: string
   let anna: string
   /** Carla's Charging Receipt LB-2027-0001, withdrawn in 2028. */
   let withdrawn: string
@@ -125,14 +126,14 @@ describe('a document that names a purged one', () => {
       ...address,
       defaultBillingMode: 'receiptOnly',
     }))
-    const { id: assignmentId } = await api.mutate<{ id: string }>('assignments.create', {
+    ;({ id: assignmentId } = await api.mutate<{ id: string }>('assignments.create', {
       customerId: carla,
       authorizationId: cardId,
       validFrom: '2026-11-01',
       validTo: '2026-12-15',
       costBasis: { method: 'householdSupplierPrice', householdPrice: '0.3000' },
       vehicleReference: 'K-CB 1234 E',
-    })
+    }))
     ;({ id: anna } = await api.mutate<{ id: string }>('customers.create', {
       kind: 'private',
       name: 'Anna Beispiel',
@@ -197,6 +198,21 @@ describe('a document that names a purged one', () => {
       expect((await exportOf(carla)).chargingReceipts).toMatchObject([
         { number: 'LB-2028-0001', replacesNumber: 'LB-2027-0001' },
       ])
+    })
+  })
+
+  describe('the data export of a Customer', () => {
+    it('holds issued Charging Receipts only: a Draft is not in it', async () => {
+      await api.mutate('chargingReceipts.withdraw', { id: replacement, reason: 'Nochmals' })
+      const { ids } = await api.mutate<{ ids: string[] }>('chargingReceipts.createDrafts', {
+        assignmentId,
+        period: { from: '2026-12-01', to: '2026-12-31' },
+      })
+
+      const { chargingReceipts } = await exportOf(carla)
+      expect(chargingReceipts.map((each) => each.number)).toEqual(['LB-2028-0001'])
+
+      await api.mutate('chargingReceipts.deleteDraft', { id: ids[0] })
     })
   })
 

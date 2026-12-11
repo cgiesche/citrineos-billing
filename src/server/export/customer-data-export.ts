@@ -1,4 +1,4 @@
-import { asc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { labelOf } from '../billing/rules.ts'
 import { transactionViews } from '../billing/transaction-views.ts'
 import type { Database, Db } from '../db/client.ts'
@@ -135,7 +135,7 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
       }))
   }
 
-  /** The Invoices and Cancellation Invoices of the Customer, Drafts last, and the PDFs of the issued ones. */
+  /** The issued Invoices and Cancellation Invoices of the Customer, with their PDFs. */
   async function invoicesOf(db: Db, customerId: string) {
     const rows = await db
       .select({
@@ -160,8 +160,9 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
         cancellationReason: invoices.cancellationReason,
       })
       .from(invoices)
-      .where(eq(invoices.customerId, customerId))
-      .orderBy(sql`${invoices.number} asc nulls last`, asc(invoices.createdAt))
+      // Issued documents only (spec section 10): a Draft is not among them.
+      .where(and(eq(invoices.customerId, customerId), eq(invoices.state, 'issued')))
+      .orderBy(asc(invoices.number))
     const ids = rows.map((row) => row.id)
     const lines = ids.length
       ? await db
@@ -219,8 +220,7 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
     }))
 
     const pdfs = new Map<string, Buffer>()
-    const issued = documents.filter((document) => document.state === 'issued')
-    for (const batch of batchesOf(issued, PDF_BATCH)) {
+    for (const batch of batchesOf(documents, PDF_BATCH)) {
       const stored = await db
         .select({ id: invoices.id, pdf: invoices.pdf })
         .from(invoices)
@@ -235,7 +235,7 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
     return { documents, pdfs }
   }
 
-  /** The Charging Receipts of the Customer, Drafts last, and the PDFs of the issued ones. */
+  /** The issued Charging Receipts of the Customer, withdrawn ones included, with their PDFs. */
   async function receiptsOf(db: Db, customerId: string) {
     const rows = await db
       .select({
@@ -259,8 +259,9 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
       })
       .from(chargingReceipts)
       .innerJoin(assignments, eq(assignments.id, chargingReceipts.assignmentId))
-      .where(eq(assignments.customerId, customerId))
-      .orderBy(sql`${chargingReceipts.number} asc nulls last`, asc(chargingReceipts.createdAt))
+      // Issued documents only (spec section 10): a Draft is not among them.
+      .where(and(eq(assignments.customerId, customerId), eq(chargingReceipts.state, 'issued')))
+      .orderBy(asc(chargingReceipts.number))
     const ids = rows.map((row) => row.id)
     const lines = ids.length
       ? await db
@@ -323,8 +324,7 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
     )
 
     const pdfs = new Map<string, Buffer>()
-    const issued = documents.filter((document) => document.state === 'issued')
-    for (const batch of batchesOf(issued, PDF_BATCH)) {
+    for (const batch of batchesOf(documents, PDF_BATCH)) {
       const stored = await db
         .select({ id: chargingReceipts.id, pdf: chargingReceipts.pdf })
         .from(chargingReceipts)

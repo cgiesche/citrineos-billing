@@ -415,7 +415,7 @@ describe('the per-Customer data export', () => {
     ])
   })
 
-  it('holds a Cancellation Invoice with the Invoice it cancels, and a Draft without a PDF', async () => {
+  it('holds a Cancellation Invoice with the Invoice it cancels, and no Draft: issued documents only', async () => {
     await api.mutate('invoices.cancel', { id: ottosInvoice, reason: 'Falscher Zeitraum' })
     await api.mutate('invoices.createDraft', {
       customerId: otto,
@@ -435,8 +435,8 @@ describe('the per-Customer data export', () => {
         cancelsNumber: 'RE-2027-0003',
         pdfFile: 'invoices/RE-2027-0004.pdf',
       },
-      { number: null, kind: 'invoice', state: 'draft', pdfFile: null },
     ])
+    expect(ottos.data.invoices).toHaveLength(2)
   })
 
   it('records nothing: the database holds what it held before', async () => {
