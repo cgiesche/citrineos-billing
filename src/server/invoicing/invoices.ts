@@ -968,6 +968,8 @@ export function invoicing(db: Database, clock: Clock) {
             number: invoice.number,
             period: { from: invoice.periodFrom, to: invoice.periodTo },
             issuedOn: invoice.issuedOn,
+            /** The moment of Issue, which orders a list of issued documents. */
+            issuedAt: invoice.issuedAt,
             dueOn: invoice.dueOn,
             customerId: invoice.customerId,
             customerName: invoice.buyer?.name ?? customer.name,

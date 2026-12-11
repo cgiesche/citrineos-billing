@@ -91,8 +91,9 @@ test('a User archives a Customer, is told of a Transaction that turns up for it,
   // Cancelling its Invoice stays possible, and releases the Transaction to an Archived Customer.
   await api.mutate('invoices.cancel', { id: invoice.id, reason: 'Falscher Tarif' })
   await page.goto('/')
-  await expect(page.getByText(m.removal.tile_one.replace('{{count}}', '1'))).toBeVisible()
-  await page.getByRole('link', { name: m.removal.tileLink }).click()
+  const tile = page.getByRole('link', { name: m.overview.tiles.transactionsOfArchivedCustomers })
+  await expect(tile).toContainText('1')
+  await tile.click()
   await expect(page).toHaveURL(/\/transactions\?condition=ofArchivedCustomer$/)
 
   // One of the two options: restore the Customer.
@@ -100,5 +101,9 @@ test('a User archives a Customer, is told of a Transaction that turns up for it,
   await expect(page.getByText(m.transactions.emptyFilter)).toBeVisible()
   await page.goto('/')
   await expect(page.getByRole('heading', { name: m.nav.overview })).toBeVisible()
-  await expect(page.getByText(m.removal.tileHint)).toHaveCount(0)
+  // The tile is shown only while there are any.
+  await expect(page.getByRole('link', { name: m.overview.tiles.draftsToReview })).toBeVisible()
+  await expect(
+    page.getByRole('link', { name: m.overview.tiles.transactionsOfArchivedCustomers }),
+  ).toHaveCount(0)
 })
