@@ -3,6 +3,7 @@ import { assignmentCovering, dayOf } from '../billing/rules.ts'
 import { regimeSpanOn, type TaxRules } from '../billing/tax.ts'
 import type { Db } from '../db/client.ts'
 import { assignments, invoiceLines, invoices, transactions } from '../db/schema.ts'
+import type { Instance } from '../instance.ts'
 import { type DraftKey, draftKeyOf, draftPlans, sameDraft } from './draft-split.ts'
 import { tariffResolution } from './tariffs.ts'
 
@@ -19,7 +20,7 @@ import { tariffResolution } from './tariffs.ts'
 export async function settleDraftsToTaxRegimes(
   tx: Db,
   tax: TaxRules,
-  { timeZone, now }: { timeZone: string; now: () => Date },
+  { timeZone, now }: Pick<Instance, 'timeZone' | 'now'>,
 ): Promise<void> {
   // Holds the Drafts, so that none is issued while its lines are sorted anew.
   const drafts = await tx

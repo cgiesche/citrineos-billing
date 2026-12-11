@@ -22,8 +22,8 @@ import {
   releases,
   transactions,
 } from '../db/schema.ts'
+import type { Instance } from '../instance.ts'
 import { taxRules } from '../invoicing/taxation.ts'
-import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
 import { retentionHorizonYears } from './horizon.ts'
 import {
   pastHorizon,
@@ -42,8 +42,6 @@ import { deleteUsersWithoutActs } from './users.ts'
  * nothing is removed until a User selects from it and confirms. A Purge is
  * the only thing in the system that deletes an issued document.
  */
-
-type Instance = { jurisdiction: Jurisdiction; timeZone: string; now: () => Date }
 
 export type DocumentKind = 'invoice' | 'cancellationInvoice' | 'chargingReceipt'
 

@@ -68,6 +68,7 @@ import {
   type Logo,
   renderInvoicePdf,
 } from '../documents/invoice-pdf.ts'
+import type { Instance } from '../instance.ts'
 import type { InvoiceField, Jurisdiction, TaxRegime } from '../jurisdiction/jurisdiction.ts'
 import { purgedDocument } from '../retention/stubs.ts'
 import { negatedLine, negatedTotals } from './cancellation.ts'
@@ -92,9 +93,6 @@ import { taxRules } from './taxation.ts'
  * stores the PDF. An issued Invoice is corrected only by a Cancellation
  * Invoice (section 5.5, ADR 0004); its payment status is a record beside it.
  */
-
-/** The instance: its clock, its time zone and its Jurisdiction. */
-type Clock = { timeZone: string; now: () => Date; jurisdiction: Jurisdiction }
 
 /**
  * Why a Draft cannot be issued: master data the Tax Regime makes mandatory
@@ -310,7 +308,7 @@ function stationsOf(
 type InvoiceRow = Omit<typeof invoices.$inferSelect, 'pdf'>
 
 /** A Draft as it stands now: priced lines, totals, parties and what blocks Issue. */
-async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
+async function draftContent(db: Db, invoice: InvoiceRow, clock: Instance) {
   const [customer] = await db.select().from(customers).where(eq(customers.id, invoice.customerId))
   if (!customer) throw new Error(`Invoice ${invoice.id} has no Customer`)
   const sources = await db
@@ -510,7 +508,7 @@ function documentOf(
   invoice: InvoiceRow,
   content: DraftContent,
   issue: { number: string; issuedOn: Day } | undefined,
-  { timeZone, jurisdiction, now }: Clock,
+  { timeZone, jurisdiction, now }: Instance,
 ): InvoiceDocument {
   return {
     language: content.language,
@@ -583,7 +581,7 @@ async function invoiceRow(db: Db, id: string, lock = false): Promise<InvoiceRow>
  * is dismissed or exempt, or is on a Draft or an issued Invoice is never
  * among them. Asked for one Customer, it holds the Drafts of that Customer.
  */
-async function uninvoiced(db: Db, period: Period, clock: Clock, customerId?: string) {
+async function uninvoiced(db: Db, period: Period, clock: Instance, customerId?: string) {
   const { timeZone, jurisdiction } = clock
   const assigned = await db
     .select(getTableColumns(assignments))
@@ -683,7 +681,7 @@ async function uninvoiced(db: Db, period: Period, clock: Clock, customerId?: str
  * that start in the period it was requested for, ended under its Tax Regime
  * and, where that has VAT, are priced by a Tariff of its Price Kind.
  */
-async function uninvoicedFor(db: Db, invoice: InvoiceRow, clock: Clock) {
+async function uninvoicedFor(db: Db, invoice: InvoiceRow, clock: Instance) {
   const key = draftKeyOf(invoice, await taxRules(db, clock.jurisdiction))
   const plans = await uninvoiced(db, key.requested, clock, invoice.customerId)
   return plans.find((plan) => sameDraft(plan, key))?.transactions ?? []
@@ -694,7 +692,7 @@ async function uninvoicedFor(db: Db, invoice: InvoiceRow, clock: Clock) {
  * stands for yet. Where a Customer has the very Draft already, its refresh
  * pulls the Transactions in (spec section 5.1).
  */
-async function draftsToCreate(db: Db, period: Period, clock: Clock, customerId?: string) {
+async function draftsToCreate(db: Db, period: Period, clock: Instance, customerId?: string) {
   const tax = await taxRules(db, clock.jurisdiction)
   const drafts = (
     await db
@@ -726,7 +724,7 @@ const kindOf = (invoice: { cancelsInvoiceId: string | null }): InvoiceView['kind
   invoice.cancelsInvoiceId === null ? 'invoice' : 'cancellationInvoice'
 
 /** The payment status as of today; a Draft has none. */
-const paymentOf = (invoice: InvoiceRow, cancelled: boolean, clock: Clock) =>
+const paymentOf = (invoice: InvoiceRow, cancelled: boolean, clock: Instance) =>
   invoice.state === 'draft'
     ? null
     : paymentStatus(
@@ -739,7 +737,7 @@ const paymentOf = (invoice: InvoiceRow, cancelled: boolean, clock: Clock) =>
         dayOf(clock.now(), clock.timeZone),
       )
 
-export function invoicing(db: Database, clock: Clock) {
+export function invoicing(db: Database, clock: Instance) {
   /** Locks an issued Invoice that has a payment status, for setting it. */
   async function lockPayable(tx: Db, id: string) {
     const invoice = await invoiceRow(tx, id, true)

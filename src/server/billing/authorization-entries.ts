@@ -1,14 +1,9 @@
 import { asc, eq } from 'drizzle-orm'
 import type { PeriodConflict } from '../../shared/refusals.ts'
 import { refuse, refuseOverlap } from '../api/trpc.ts'
-import type { Database } from '../db/client.ts'
+import type { Db } from '../db/client.ts'
 import { assignments, authorizations, customers, exemptions } from '../db/schema.ts'
 import { conflictingEntry, type DayRange } from './rules.ts'
-
-type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
-
-/** The database, or a transaction on it. */
-type Db = Database | Transaction
 
 /** An Assignment or an Exemption of an Authorization: what occupies its days. */
 export type AuthorizationEntry = PeriodConflict & {
@@ -63,7 +58,7 @@ export async function authorizationEntries(
  * entry being changed is passed as `changing` and does not count.
  */
 export async function claimPeriod(
-  tx: Transaction,
+  tx: Db,
   authorizationId: string,
   period: DayRange,
   changing?: { id: string },

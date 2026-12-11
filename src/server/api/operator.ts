@@ -2,7 +2,7 @@ import { and, eq, notExists, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { languages } from '../../shared/i18n/index.ts'
 import { isBic, isIban, normalizeIban } from '../../shared/iban.ts'
-import type { Database } from '../db/client.ts'
+import type { Db } from '../db/client.ts'
 import { invoices, logos, operator } from '../db/schema.ts'
 import { imageTypeOf, printsLogo } from '../documents/invoice-pdf.ts'
 import { numberRangeSettings } from '../invoicing/number-ranges.ts'
@@ -47,8 +47,6 @@ const masterData = z.object({
   paymentTermDays: z.number().int().min(0).max(365).nullable(),
   footerTexts: z.object(perLanguage(() => footerText)),
 })
-
-type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
 
 /** A logo may be this large: it is embedded in every PDF. */
 const MAX_LOGO_BYTES = 512 * 1024
@@ -156,7 +154,7 @@ export const operatorRouter = router({
 })
 
 /** A logo stays for as long as the Operator or an issued Invoice points at it. */
-async function deleteUnusedLogos(tx: Tx) {
+async function deleteUnusedLogos(tx: Db) {
   await tx
     .delete(logos)
     .where(

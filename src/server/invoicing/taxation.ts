@@ -7,6 +7,7 @@ import { type Day, dayOf } from '../billing/rules.ts'
 import { type TaxRules, taxRegimeOn } from '../billing/tax.ts'
 import type { Database, Db } from '../db/client.ts'
 import { overrides, taxRegimeSettings, users } from '../db/schema.ts'
+import type { Instance } from '../instance.ts'
 import {
   type Jurisdiction,
   type ReferenceValueSeries,
@@ -20,8 +21,6 @@ import { settleDraftsToTaxRegimes } from './draft-regimes.ts'
  * The Tax Regime as the Operator's dated setting, and the Overrides of
  * Reference Values (spec sections 6 and 13.5), as the database holds them.
  */
-
-type Instance = { jurisdiction: Jurisdiction; timeZone: string; now: () => Date }
 
 /** The Overrides the Operator has not removed. */
 async function overridesInForce(db: Db) {

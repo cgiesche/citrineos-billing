@@ -16,7 +16,7 @@ import {
   tariffs,
   transactions,
 } from '../db/schema.ts'
-import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
+import type { Instance } from '../instance.ts'
 import { purgedNumbers } from '../retention/stubs.ts'
 import { batchesOf, PDF_BATCH } from './batches.ts'
 import { pdfFileNameOf, type ZipFile, zip } from './zip.ts'
@@ -43,15 +43,13 @@ export const CUSTOMER_DATA_FILE = 'customer-data.json'
 /** How many documents one query asks for the Deliveries of. */
 const DELIVERY_BATCH = 500
 
-type Options = { now: () => Date; timeZone: string; jurisdiction: Jurisdiction }
-
 /** A document as a Delivery names it. */
 type DeliveredDocument = {
   number: string | null
   type: 'invoice' | 'cancellationInvoice' | 'chargingReceipt'
 }
 
-export function customerDataExport(database: Database, { now, timeZone, jurisdiction }: Options) {
+export function customerDataExport(database: Database, { now, timeZone, jurisdiction }: Instance) {
   async function assignmentsOf(db: Db, customerId: string) {
     const rows = await db
       .select({ assignment: assignments, authorization: authorizations, tariffName: tariffs.name })

@@ -2,7 +2,7 @@ import { eq, isNotNull, ne } from 'drizzle-orm'
 import { yearOf } from '../../shared/days.ts'
 import { refuse } from '../api/trpc.ts'
 import { type Day, dayOf } from '../billing/rules.ts'
-import type { Database } from '../db/client.ts'
+import type { Database, Db } from '../db/client.ts'
 import {
   chargingReceipts,
   documentStubs,
@@ -10,7 +10,7 @@ import {
   numberCounters,
   numberRanges as rangeRows,
 } from '../db/schema.ts'
-import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
+import type { Instance } from '../instance.ts'
 import {
   type Counters,
   collidingNumber,
@@ -27,11 +27,6 @@ import {
  * through `assignNumber`, which Issue calls.
  */
 
-type Clock = { timeZone: string; now: () => Date; jurisdiction: Jurisdiction }
-
-/** A transaction on the database. */
-type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
-
 export type NumberRangeView = NumberFormat & {
   range: NumberRange
   /** The counter of the number the range hands out next, were it today. */
@@ -46,18 +41,18 @@ export type NumberRangeInput = NumberFormat & {
 }
 
 /** The format of a range, locked until the transaction ends so that numbers are handed out one by one. */
-async function lockedFormat(tx: Tx, range: NumberRange): Promise<NumberFormat> {
+async function lockedFormat(tx: Db, range: NumberRange): Promise<NumberFormat> {
   const [row] = await tx.select().from(rangeRows).where(eq(rangeRows.range, range)).for('update')
   if (!row) throw new Error(`the number range ${range} does not exist`)
   return row
 }
 
-async function countersOf(db: Database | Tx, range: NumberRange): Promise<Counters> {
+async function countersOf(db: Db, range: NumberRange): Promise<Counters> {
   const rows = await db.select().from(numberCounters).where(eq(numberCounters.range, range))
   return Object.fromEntries(rows.map((row) => [row.series, row.lastCounter]))
 }
 
-async function setCounter(tx: Tx, range: NumberRange, series: number, lastCounter: number) {
+async function setCounter(tx: Db, range: NumberRange, series: number, lastCounter: number) {
   await tx
     .insert(numberCounters)
     .values({ range, series, lastCounter })
@@ -72,7 +67,7 @@ async function setCounter(tx: Tx, range: NumberRange, series: number, lastCounte
  * those of the purged ones, whose stubs keep them for good (spec sections
  * 2.10 and 12.4).
  */
-async function existingNumbers(tx: Tx, range: NumberRange): Promise<string[]> {
+async function existingNumbers(tx: Db, range: NumberRange): Promise<string[]> {
   const documents = range === 'invoice' ? invoices : chargingReceipts
   const rows = await tx
     .select({ number: documents.number })
@@ -94,14 +89,14 @@ async function existingNumbers(tx: Tx, range: NumberRange): Promise<string[]> {
  * called within the transaction of Issue only, so a number is used up exactly
  * when a document gets it.
  */
-export async function assignNumber(tx: Tx, range: NumberRange, issuedOn: Day): Promise<string> {
+export async function assignNumber(tx: Db, range: NumberRange, issuedOn: Day): Promise<string> {
   const format = await lockedFormat(tx, range)
   const next = nextNumber(format, await countersOf(tx, range), yearOf(issuedOn))
   await setCounter(tx, range, next.series, next.counter)
   return next.number
 }
 
-export function numberRangeSettings(db: Database, clock: Clock) {
+export function numberRangeSettings(db: Database, clock: Instance) {
   const thisYear = () => yearOf(dayOf(clock.now(), clock.timeZone))
   return {
     async list(): Promise<NumberRangeView[]> {

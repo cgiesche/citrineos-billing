@@ -66,10 +66,11 @@ import {
   chargingReceiptLegal,
   renderChargingReceiptPdf,
 } from '../documents/charging-receipt-pdf.ts'
+import type { Instance } from '../instance.ts'
 import { currentOperator } from '../invoicing/invoices.ts'
 import { assignNumber } from '../invoicing/number-ranges.ts'
 import { issueAllCovers } from '../invoicing/run.ts'
-import type { Jurisdiction, StatutoryCostBasis } from '../jurisdiction/jurisdiction.ts'
+import type { StatutoryCostBasis } from '../jurisdiction/jurisdiction.ts'
 import { purgedDocument } from '../retention/stubs.ts'
 import {
   householdPricesIn,
@@ -93,9 +94,6 @@ import { replacedReceipt } from './replacement.ts'
  * the Charging Receipt issued for its Assignment and period afterwards is its
  * replacement and says so.
  */
-
-/** The instance: its clock, its time zone and its Jurisdiction. */
-type Clock = { timeZone: string; now: () => Date; jurisdiction: Jurisdiction }
 
 /**
  * Why a Draft cannot be issued: Operator name or address, Customer name or
@@ -314,7 +312,7 @@ function costBasisOfPeriod(
 }
 
 /** A Draft as it stands now: valued lines, total, parties and what blocks Issue. */
-async function draftContent(db: Db, receipt: ReceiptRow, clock: Clock) {
+async function draftContent(db: Db, receipt: ReceiptRow, clock: Instance) {
   const [found] = await db
     .select({ assignment: assignments, customer: customers })
     .from(assignments)
@@ -509,7 +507,7 @@ function documentOf(
   receipt: ReceiptRow,
   content: DraftContent,
   issue: { number: string; issuedOn: Day } | undefined,
-  { timeZone, jurisdiction }: Clock,
+  { timeZone, jurisdiction }: Instance,
 ): ChargingReceiptDocument {
   return {
     language: content.language,
@@ -556,7 +554,7 @@ function documentOf(
  * no Cost Basis value or a quantity of zero, is dismissed, or is on a Draft
  * or an issued document is never among them.
  */
-async function unreceiptedOf(db: Db, assignment: AssignmentRow, period: Period, clock: Clock) {
+async function unreceiptedOf(db: Db, assignment: AssignmentRow, period: Period, clock: Instance) {
   // A day of the time zone lies within a day either side of the same day in UTC.
   const dayMs = 24 * 60 * 60 * 1000
   const earliest = new Date(new Date(`${period.from}T00:00:00Z`).getTime() - dayMs)
@@ -626,7 +624,7 @@ async function draftPlans(
   db: Db,
   assignment: AssignmentRow,
   span: Period,
-  clock: Clock,
+  clock: Instance,
   missing: boolean,
 ) {
   const existing = missing
@@ -652,7 +650,7 @@ async function draftPlans(
   return plans
 }
 
-export function chargingReceiptsOf(db: Database, clock: Clock) {
+export function chargingReceiptsOf(db: Database, clock: Instance) {
   const service = {
     /**
      * Creates the Drafts of a receipt-only Assignment for a span of days: one
