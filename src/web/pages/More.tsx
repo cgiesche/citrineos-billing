@@ -4,10 +4,11 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { LogoutButton } from '@/components/LogoutButton'
 import { PageTitle } from '@/components/PageTitle'
+import { SyncStatus } from '@/components/SyncStatus'
 import { secondaryEntries } from '@/layout/navigation'
 import { api } from '@/lib/api'
 
-/** Behind "More" on a phone: the entries the tab bar has no room for, and logout. */
+/** Behind "More" on a phone: the entries the tab bar has no room for, the sync status and logout. */
 export function More() {
   const { t } = useTranslation()
   const me = useQuery(api.session.me.queryOptions())
@@ -25,6 +26,9 @@ export function More() {
           </li>
         ))}
       </ul>
+      <div className="mt-6 rounded-lg border bg-background px-4 py-3">
+        <SyncStatus />
+      </div>
       <div className="mt-6 flex items-center gap-3 rounded-lg border bg-background px-4 py-3">
         <div className="min-w-0 flex-1 text-sm">
           <div className="truncate font-medium">{me.data?.displayName}</div>

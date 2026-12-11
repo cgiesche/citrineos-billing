@@ -4,13 +4,19 @@ import type { Browser } from './browser.ts'
 /** The API refused: `message` is what the procedure said, `code` tRPC's error code. */
 export class ApiRefusal extends Error {
   code: string
-  constructor(message: string, code: string) {
+  /** The entry a period overlaps, where that is why the API refused. */
+  conflict: unknown
+  constructor(message: string, code: string, conflict?: unknown) {
     super(message)
     this.code = code
+    this.conflict = conflict
   }
 }
 
-type Answer = { result?: { data: unknown }; error?: { message: string; data?: { code?: string } } }
+type Answer = {
+  result?: { data: unknown }
+  error?: { message: string; data?: { code?: string; conflict?: unknown } }
+}
 
 /** Calls API procedures the way the web UI does, with the session of a test browser. */
 export function apiOf(app: FastifyInstance, browser: Browser) {
@@ -20,6 +26,7 @@ export function apiOf(app: FastifyInstance, browser: Browser) {
       throw new ApiRefusal(
         answer.error?.message ?? `status ${page.status}`,
         answer.error?.data?.code ?? '',
+        answer.error?.data?.conflict,
       )
     }
     return answer.result.data as T

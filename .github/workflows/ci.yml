@@ -25,6 +25,37 @@ jobs:
       # Unit tests, and integration tests against a Postgres from Testcontainers.
       - run: pnpm test
 
+  e2e:
+    name: Main flow in a browser
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      # Builds the web UI, then runs the Playwright suite at desktop and phone
+      # width against the application with a Postgres from Testcontainers.
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: playwright-traces
+          path: test-results/
+          retention-days: 7
+
+  compose:
+    name: Start the example Compose file
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Builds the image, starts deploy/compose.example.yml next to stand-ins
+      # for CitrineOS and waits for the healthcheck.
+      - run: test/deploy/compose-check.sh
+
   image:
     name: Build the multi-arch image
     runs-on: ubuntu-latest

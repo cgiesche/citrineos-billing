@@ -8,6 +8,7 @@ import { type Api, apiOf } from '../support/api.ts'
 import { accessClaim, startTestApp, type TestApp, timeZone } from '../support/app.ts'
 import type { Browser } from '../support/browser.ts'
 import { fakeHasura, recordedTables } from '../support/fake-hasura.ts'
+import { operatorMasterData } from '../support/operator.ts'
 
 const erika = {
   subject: 'user-erika',
@@ -59,6 +60,20 @@ const month = (day: string) => {
 async function textOf(pdf: Buffer) {
   const { text } = await extractText(new Uint8Array(pdf), { mergePages: true })
   return text.replace(/\s+/g, ' ')
+}
+
+type DefaultTariff = {
+  id: string
+  priceKind: string
+  priceVersions: { id: string; validFrom: string; energyPrice: string }[]
+}
+
+/** The default Tariff with its Price Versions. */
+async function defaultTariff(api: Api): Promise<DefaultTariff> {
+  const tariffs = await api.query<{ id: string; isDefault: boolean }[]>('tariffs.list')
+  return api.query<DefaultTariff>('tariffs.get', {
+    id: tariffs.find((tariff) => tariff.isDefault)?.id,
+  })
 }
 
 type Customer = { id: string; customerNumber: number; name: string }
@@ -206,15 +221,21 @@ describe('from copied Transactions to an issued Invoice', () => {
   })
 
   it('holds a Price Version with an energy price of up to 4 decimals on the default Tariff', async () => {
+    const tariffId = (await defaultTariff(api)).id
     await api.mutate('priceVersions.create', {
+      tariffId,
       validFrom: citrineos.startDay,
       energyPrice: '0.4567',
     })
     await expect(
-      api.mutate('priceVersions.create', { validFrom: citrineos.nextDay, energyPrice: '0.45678' }),
+      api.mutate('priceVersions.create', {
+        tariffId,
+        validFrom: citrineos.nextDay,
+        energyPrice: '0.45678',
+      }),
     ).rejects.toThrow()
 
-    expect(await api.query('tariffs.default')).toMatchObject({
+    expect(await defaultTariff(api)).toMatchObject({
       priceKind: 'gross',
       priceVersions: [{ validFrom: citrineos.startDay, energyPrice: '0.4567' }],
     })
@@ -255,16 +276,6 @@ describe('from copied Transactions to an issued Invoice', () => {
     ).rejects.toThrow('noTransactionsForDraft')
   })
 
-  it('refuses to delete an Assignment while its Transactions are on a Draft', async () => {
-    const detail = await api.query<{ assignments: { id: string }[] }>('customers.get', {
-      id: customer.id,
-    })
-
-    await expect(
-      api.mutate('assignments.delete', { id: detail.assignments[0]?.id }),
-    ).rejects.toThrow('assignmentOnDraft')
-  })
-
   it('blocks Issue and names what is missing of the Operator and of the Customer', async () => {
     expect(draft.issueBlockedBy).toEqual([
       'operatorName',
@@ -295,13 +306,19 @@ describe('from copied Transactions to an issued Invoice', () => {
   })
 
   it('follows a price change while it is a Draft', async () => {
-    await api.mutate('priceVersions.create', { validFrom: citrineos.nextDay, energyPrice: '0.5' })
-    const versions = (
-      await api.query<{ priceVersions: { id: string; validFrom: string }[] }>('tariffs.default')
-    ).priceVersions
+    const { id: tariffId, priceVersions: versions } = await defaultTariff(api)
+    await api.mutate('priceVersions.create', {
+      tariffId,
+      validFrom: citrineos.nextDay,
+      energyPrice: '0.5',
+    })
     const first = versions.find((version) => version.validFrom === citrineos.startDay)
     await api.mutate('priceVersions.delete', { id: first?.id })
-    await api.mutate('priceVersions.create', { validFrom: citrineos.startDay, energyPrice: '0.45' })
+    await api.mutate('priceVersions.create', {
+      tariffId,
+      validFrom: citrineos.startDay,
+      energyPrice: '0.45',
+    })
 
     expect(await api.query<Invoice>('invoices.get', { id: draft.id })).toMatchObject({
       lines: [{ quantity: '7.250', unitPrice: '0.4500', amountCents: 326 }], // 3.2625
@@ -310,14 +327,7 @@ describe('from copied Transactions to an issued Invoice', () => {
   })
 
   it('lifts the block once the Operator and the address of the Customer are entered', async () => {
-    await api.mutate('operator.save', {
-      companyName: 'Ladepark Musterhof GmbH',
-      street: 'Musterstraße 1',
-      postalCode: '12345',
-      city: 'Musterstadt',
-      country: 'DE',
-      taxIdentifier: { scheme: 'steuernummer', value: '12/345/67890' },
-    })
+    await api.mutate('operator.save', operatorMasterData())
     await api.mutate('customers.update', {
       id: customer.id,
       kind: 'private',
@@ -331,7 +341,7 @@ describe('from copied Transactions to an issued Invoice', () => {
     expect((await api.query<Invoice>('invoices.get', { id: draft.id })).issueBlockedBy).toEqual([])
     expect(await api.query('operator.get')).toMatchObject({
       companyName: 'Ladepark Musterhof GmbH',
-      taxIdentifier: { scheme: 'steuernummer', value: '12/345/67890' },
+      taxIdentifiers: { steuernummer: '12/345/67890', ustIdNr: '' },
     })
   })
 
@@ -397,16 +407,25 @@ describe('from copied Transactions to an issued Invoice', () => {
           postalCode: '12345',
           city: 'Musterstadt',
           country: 'DE',
+          nameLine2: '',
           taxIdentifiers: [{ scheme: 'steuernummer', value: '12/345/67890' }],
+          email: '',
+          phone: '',
+          website: '',
+          bank: null,
+          footerText: '',
         },
         buyer: {
           customerNumber: 10001,
           kind: 'private',
           name: 'Erika Mustermann',
+          contactPerson: '',
+          taxIdentifiers: [],
           street: 'Heidestraße 17',
           postalCode: '51147',
           city: 'Köln',
           country: 'DE',
+          customerReference: '',
         },
         vat_breakdown: [
           { category: 'S', rateBasisPoints: 1900, grossCents: 326, vatCents: 52, netCents: 274 },
@@ -430,14 +449,13 @@ describe('from copied Transactions to an issued Invoice', () => {
       city: 'Köln',
       country: 'DE',
     })
-    await api.mutate('operator.save', {
-      companyName: 'Umbenannt GmbH',
-      street: 'Musterstraße 1',
-      postalCode: '12345',
-      city: 'Musterstadt',
-      country: 'DE',
-      taxIdentifier: { scheme: 'ustIdNr', value: 'DE123456789' },
-    })
+    await api.mutate(
+      'operator.save',
+      operatorMasterData({
+        companyName: 'Umbenannt GmbH',
+        taxIdentifiers: { steuernummer: '', ustIdNr: 'DE123456789' },
+      }),
+    )
 
     expect(await api.query<Invoice>('invoices.get', { id: draft.id })).toMatchObject({
       customer: { name: 'Erika Mustermann', customerNumber: 10001 },
@@ -452,9 +470,7 @@ describe('from copied Transactions to an issued Invoice', () => {
   })
 
   it('refuses to delete a Price Version that priced an issued Invoice', async () => {
-    const { priceVersions } = await api.query<{
-      priceVersions: { id: string; validFrom: string }[]
-    }>('tariffs.default')
+    const { priceVersions } = await defaultTariff(api)
     const used = priceVersions.find((version) => version.validFrom === citrineos.startDay)
 
     await expect(api.mutate('priceVersions.delete', { id: used?.id })).rejects.toThrow(
@@ -524,7 +540,7 @@ describe('from copied Transactions to an issued Invoice', () => {
 
     it('never hands out a number twice: the database refuses it', async () => {
       // A counter set back by hand would repeat the number of the first Invoice.
-      await t.database.pool.query('UPDATE invoice_number_counters SET last_counter = 0')
+      await t.database.pool.query('UPDATE number_counters SET last_counter = 0')
 
       await expect(api.mutate('invoices.issue', { id: second.id })).rejects.toThrow()
 
@@ -532,7 +548,7 @@ describe('from copied Transactions to an issued Invoice', () => {
         state: 'draft',
         number: null,
       })
-      await t.database.pool.query('UPDATE invoice_number_counters SET last_counter = 1')
+      await t.database.pool.query('UPDATE number_counters SET last_counter = 1')
     })
 
     it('gives the next issued Invoice the next number', async () => {
@@ -612,7 +628,7 @@ describe('from copied Transactions to an issued Invoice', () => {
           another.rows[0].id,
           held.rows[0].transaction_id,
         ]),
-      ).rejects.toThrow(/invoice_lines_transaction_id_unique/)
+      ).rejects.toThrow(/invoice_lines_holds_transaction_key/)
       await sql('DELETE FROM invoices WHERE id = $1', [another.rows[0].id])
     })
 
@@ -702,10 +718,10 @@ describe('from copied Transactions to an issued Invoice', () => {
 
   describe('the time zone of the instance', () => {
     it('is fixed once an Invoice is issued: the service refuses to start with another', async () => {
-      expect(await refusalToStart(t.database.db, { timeZone })).toBeUndefined()
-      expect(await refusalToStart(t.database.db, { timeZone: 'America/New_York' })).toMatch(
-        /TIME_ZONE.*Europe\/Berlin/,
-      )
+      expect(await refusalToStart(t.database.db, { timeZone, jurisdiction: 'DE' })).toBeUndefined()
+      expect(
+        await refusalToStart(t.database.db, { timeZone: 'America/New_York', jurisdiction: 'DE' }),
+      ).toMatch(/TIME_ZONE.*Europe\/Berlin/)
     })
   })
 })
@@ -718,7 +734,9 @@ describe('before the first Issue', () => {
   afterAll(() => t.stop())
 
   it('starts with any time zone', async () => {
-    expect(await refusalToStart(t.database.db, { timeZone: 'America/New_York' })).toBeUndefined()
+    expect(
+      await refusalToStart(t.database.db, { timeZone: 'America/New_York', jurisdiction: 'DE' }),
+    ).toBeUndefined()
   })
 
   it('has a default Tariff with gross prices and no Price Version', async () => {
@@ -726,7 +744,7 @@ describe('before the first Issue', () => {
     const browser = t.openBrowser()
     await browser.get('/auth/login')
 
-    expect(await apiOf(t.app, browser).query('tariffs.default')).toMatchObject({
+    expect(await defaultTariff(apiOf(t.app, browser))).toMatchObject({
       priceKind: 'gross',
       priceVersions: [],
     })

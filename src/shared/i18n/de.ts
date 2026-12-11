@@ -1,3 +1,4 @@
+import type { HoldReason, TransactionCondition } from '../conditions.ts'
 import type { Refusal } from '../refusals.ts'
 
 /**
@@ -31,9 +32,6 @@ export const de = {
   session: {
     logout: 'Abmelden',
   },
-  placeholder: {
-    body: 'Dieser Bereich ist noch leer. Er folgt mit einer späteren Version.',
-  },
   notFound: {
     title: 'Seite nicht gefunden',
     body: 'Unter dieser Adresse gibt es nichts.',
@@ -54,8 +52,9 @@ export const de = {
     saved: 'Gespeichert.',
     cancel: 'Abbrechen',
     delete: 'Löschen',
-    add: 'Hinzufügen',
+    edit: 'Bearbeiten',
     back: 'Zurück',
+    search: 'Suchen',
     none: 'Keine Einträge.',
     failed: 'Das hat nicht geklappt. Versuchen Sie es bitte noch einmal.',
     invalidInput: 'Bitte prüfen Sie Ihre Eingaben.',
@@ -70,21 +69,106 @@ export const de = {
     country: 'Land (Kürzel, z. B. DE)',
   },
   refusals: {
+    notPurgeable:
+      'Etwas aus Ihrer Auswahl kann nicht mehr gelöscht werden. Die Löschliste wurde neu geladen; bitte wählen Sie erneut aus.',
+    purgeLeavesDocumentBehind:
+      'Ein ausgewähltes Dokument kann nur zusammen mit den daneben genannten Dokumenten gelöscht werden. Wählen Sie diese mit aus.',
+    horizonBeyondRetentionPeriod:
+      'Der Aufbewahrungshorizont kann nicht länger sein als die kürzeste Aufbewahrungsfrist: Die Synchronisierung würde die Ladevorgänge gelöschter Dokumente wieder zurückkopieren.',
+    retentionPeriodBelowHorizon:
+      'Damit wäre eine Aufbewahrungsfrist kürzer als der Aufbewahrungshorizont: Die Synchronisierung würde die Ladevorgänge gelöschter Dokumente wieder zurückkopieren. Verkürzen Sie zuerst den Aufbewahrungshorizont.',
+    userHasActs:
+      'Eine aufgezeichnete Handlung nennt diesen Benutzer. Der Eintrag kann nicht gelöscht werden.',
+    customerArchived:
+      'Dieser Kunde ist archiviert. Er erhält keine Zuordnungen und keine Entwürfe. Stellen Sie ihn zuerst wieder her.',
+    customerNotArchived: 'Dieser Kunde ist nicht archiviert.',
+    customerHasIssuedDocuments:
+      'An diesen Kunden wurden Dokumente ausgestellt. Er kann nicht gelöscht, sondern nur archiviert werden.',
+    customerWithoutIssuedDocuments:
+      'Dieser Kunde hat nie ein Dokument erhalten. Er wird nicht archiviert, sondern gelöscht.',
+    customerArchiveBlocked:
+      'Der Kunde hat noch Entwürfe oder Ladevorgänge, die nicht abgerechnet oder noch ohne Ladebeleg sind. Bringen Sie diese zuerst auf ein ausgestelltes Dokument oder verwerfen Sie sie.',
     notFound: 'Diesen Eintrag gibt es nicht mehr.',
     syncFailed:
       'CitrineOS konnte nicht gelesen werden. Es wurde nichts übernommen. Versuchen Sie es später noch einmal.',
+    syncRunning: 'Es läuft bereits eine Synchronisierung. Warten Sie, bis sie beendet ist.',
+    syncSchemaMismatch:
+      'Die Synchronisierung ist angehalten: CitrineOS stellt nicht mehr alles bereit, was gelesen wird.',
     noTransactionsForDraft:
-      'Für diesen Kunden gibt es im Abrechnungszeitraum keine Ladevorgänge, die abgerechnet werden können.',
+      'Im Zeitraum gibt es keine Ladevorgänge, die auf einen Entwurf kommen können.',
     issueBlocked: 'Der Entwurf kann noch nicht ausgestellt werden. Es fehlen Angaben.',
-    notADraft: 'Diese Rechnung ist kein Entwurf mehr.',
+    notADraft: 'Dieses Dokument ist kein Entwurf mehr.',
     priceVersionExists: 'Für diesen Tag gibt es bereits einen Preis.',
     priceVersionOnIssuedInvoice:
-      'Mit diesem Preis wurde bereits eine Rechnung ausgestellt. Er kann nicht mehr gelöscht werden.',
+      'Mit diesem Preis wurde bereits eine Rechnung ausgestellt. Er kann nicht mehr geändert oder gelöscht werden.',
+    tariffIsDefault:
+      'Das ist der Standardtarif. Er kann weder archiviert noch gelöscht werden. Machen Sie zuerst einen anderen Tarif zum Standardtarif.',
+    tariffArchived:
+      'Dieser Tarif ist archiviert. Er kann keiner Zuordnung neu gegeben werden und nicht Standardtarif sein.',
+    tariffOnIssuedInvoice:
+      'Mit diesem Tarif wurde bereits eine Rechnung ausgestellt. Er kann nicht mehr gelöscht, nur noch archiviert werden.',
+    tariffOnAssignment:
+      'Eine Zuordnung nennt diesen Tarif. Geben Sie ihr zuerst einen anderen Tarif.',
     assignmentOnIssuedInvoice:
-      'Ladevorgänge dieser Zuordnung stehen auf einer ausgestellten Rechnung. Sie kann nicht mehr gelöscht werden.',
-    assignmentOnDraft:
-      'Ladevorgänge dieser Zuordnung stehen auf einem Entwurf. Löschen Sie zuerst den Entwurf.',
+      'Ladevorgänge dieser Zuordnung stehen auf einem ausgestellten Dokument. Sie kann nicht mehr gelöscht werden.',
+    discrepancyNotOpen:
+      'Diese Abweichung ist bereits beendet: Sie wurde bestätigt oder hat sich von selbst erledigt.',
+    assignmentLeavesIssuedTransaction:
+      'Ladevorgänge dieser Zuordnung stehen auf einem ausgestellten Dokument. Die Zuordnung muss diese Ladevorgänge weiter abdecken: Sie kann frühestens am Tag des letzten von ihnen enden.',
     assignmentEndsBeforeItStarts: 'Das Ende der Zuordnung liegt vor ihrem Beginn.',
+    receiptOnlyHasNoTariff:
+      'Eine Zuordnung mit der Abrechnungsart „Nur Ladebeleg“ hat keinen Tarif. Ihre Ladevorgänge werden mit der Kostenbasis bewertet.',
+    assignmentNotReceiptOnly:
+      'Kostenbasis, Fahrzeug und Arbeitgeber gibt es nur bei einer Zuordnung mit der Abrechnungsart „Nur Ladebeleg“.',
+    costBasisMissing:
+      'Eine Zuordnung mit der Abrechnungsart „Nur Ladebeleg“ braucht eine Kostenbasis.',
+    costBasisMethodUnknown: 'Diese Kostenbasis gibt es hier nicht.',
+    costBasisMethodStart:
+      'Eine Kostenbasis gilt ab dem Beginn der Zuordnung oder ab einem späteren Tag, an dem ein neuer Belegzeitraum beginnen muss.',
+    periodEndsBeforeItStarts: 'Das Ende des Zeitraums liegt vor seinem Beginn.',
+    periodOverlap:
+      'Der Zeitraum überschneidet sich mit einer anderen Zuordnung oder Befreiung dieser Autorisierung.',
+    transactionOnIssuedDocument:
+      'Dieser Ladevorgang steht auf einem ausgestellten Dokument. Er kann nicht verworfen werden.',
+    transactionAlreadyDismissed: 'Dieser Ladevorgang ist bereits verworfen.',
+    transactionNotDismissed: 'Dieser Ladevorgang ist nicht verworfen.',
+    transactionNotHeld: 'Dieser Ladevorgang ist nicht zurückgehalten.',
+    transactionNotReleasable:
+      'Dieser Ladevorgang kann nicht freigegeben werden: Ein Zählerstand fehlt, oder der Zählerstand am Ende liegt unter dem am Beginn. Er kann nur verworfen werden.',
+    ibanInvalid: 'Die IBAN ist nicht gültig. Bitte prüfen Sie die Eingabe.',
+    bicInvalid: 'Der BIC ist nicht gültig. Ein BIC hat 8 oder 11 Zeichen.',
+    logoTooLarge: 'Die Datei ist zu groß. Ein Logo darf höchstens 512 KB haben.',
+    logoUnreadable:
+      'Diese Datei kann nicht als Logo verwendet werden. Erlaubt sind PNG- und JPEG-Dateien.',
+    numberCouldRepeat:
+      'Mit diesem Format und Startwert könnte eine bereits vergebene Nummer noch einmal entstehen. Wählen Sie einen höheren Startwert oder ein anderes Präfix.',
+    numberFormatOfOtherRange:
+      'Der andere Nummernkreis hat bereits dieses Format. Wählen Sie ein anderes Präfix.',
+    numberFormatNotAllowed:
+      'Dieses Format ist nach dem Recht, das für diese Instanz gilt, für diesen Nummernkreis nicht zulässig.',
+    overrideExists:
+      'Für diesen Referenzwert gibt es ab diesem Tag bereits eine Überschreibung. Entfernen Sie sie zuerst.',
+    overrideNotForAYear:
+      'Dieser Referenzwert gilt je Kalenderjahr. Eine Überschreibung gilt für ein ganzes Jahr.',
+    notAnIssuedInvoice: 'Diese Rechnung ist noch nicht ausgestellt.',
+    notAnIssuedChargingReceipt: 'Dieser Ladebeleg ist noch nicht ausgestellt.',
+    chargingReceiptAlreadyWithdrawn: 'Dieser Ladebeleg ist bereits zurückgezogen.',
+    costBasisMethodBlocked:
+      'Es ist ein Ladebeleg ausgestellt, der mit der Kostenbasis bewertet wurde, die Sie ändern. Sie lässt sich erst ändern, wenn alle diese Ladebelege zurückgezogen sind.',
+    invoiceAlreadyCancelled: 'Diese Rechnung ist bereits storniert.',
+    cancellationInvoiceCannotBeCancelled:
+      'Dieses Dokument storniert selbst eine Rechnung ({{cancellationInvoice}}). Es kann nicht storniert werden.',
+    noPaymentStatus:
+      'Eine stornierte Rechnung und das Dokument, das sie storniert ({{cancellationInvoice}}), haben keinen Zahlungsstatus.',
+    emailNotConfigured:
+      'Diese Instanz versendet keine E-Mails: Es sind keine SMTP-Einstellungen hinterlegt.',
+    cancelledInvoiceNotEmailed:
+      'Eine stornierte Rechnung kann nicht mehr per E-Mail versendet werden. Sie bleibt herunterladbar.',
+    withdrawnChargingReceiptNotEmailed:
+      'Ein zurückgezogener Ladebeleg kann nicht mehr per E-Mail versendet werden. Er bleibt herunterladbar.',
+    archivedCustomerNotEmailed:
+      'Die Dokumente eines archivierten Kunden können nicht per E-Mail versendet werden. Sie bleiben herunterladbar.',
+    userWithoutEmail: 'Zu Ihrem Benutzer ist keine E-Mail-Adresse bekannt.',
   } satisfies Record<Refusal, string>,
   sync: {
     run: 'Jetzt synchronisieren',
@@ -93,6 +177,15 @@ export const de = {
       '{{count}} neuer Ladevorgang übernommen ({{authorizations}} Autorisierungen, {{stations}} Ladestationen gelesen).',
     done_other:
       '{{count}} neue Ladevorgänge übernommen ({{authorizations}} Autorisierungen, {{stations}} Ladestationen gelesen).',
+    lastSuccess: 'Letzte Synchronisierung',
+    never: 'noch nie',
+    bySystem: 'System',
+    stale:
+      'Die letzte erfolgreiche Synchronisierung ist älter als 24 Stunden. Neuere Ladevorgänge können fehlen.',
+    schemaMismatch:
+      'Die Synchronisierung ist angehalten: CitrineOS stellt nicht mehr alles bereit, was gelesen wird. Es fehlt: {{missing}}. Die Anwendung arbeitet mit den bereits übernommenen Daten weiter.',
+    failed:
+      'Die Synchronisierung vom {{time}} ist fehlgeschlagen. Es wurde nichts übernommen; sie wird automatisch wiederholt. Fehler: {{message}}',
   },
   transactions: {
     intro:
@@ -105,7 +198,76 @@ export const de = {
     meterStop: 'Zählerstand Ende (kWh)',
     quantity: 'Menge (kWh)',
     noAuthorization: 'ohne Autorisierung',
+    notPriceableHint:
+      'Nicht bepreisbar: Der Tarif der Zuordnung hat für den Tag des Beginns keinen Preis. Solche Ladevorgänge kommen auf keinen Entwurf, bis unter „Tarife“ ein Preis ergänzt ist. Bei der Abrechnungsart „Nur Ladebeleg“ fehlt der Kostenbasis ein Wert: der Strompreis des Haushalts für den Tag des Beginns (beim Kunden unter „Zuordnungen“) oder der gesetzliche Wert für das Jahr (unter „Einstellungen“).',
     empty: 'Noch keine Ladevorgänge. Starten Sie eine Synchronisierung.',
+    restoreCustomer: 'Kunde wiederherstellen',
+    ofArchivedCustomerHint:
+      'Für einen archivierten Kunden wird nichts erstellt. Stellen Sie den Kunden wieder her oder verwerfen Sie den Ladevorgang.',
+    emptyFilter: 'Kein Ladevorgang ist in diesem Zustand.',
+    customer: 'Kunde',
+    condition: 'Zustand',
+    allConditions: 'Alle Zustände',
+    conditions: {
+      ofArchivedCustomer: 'Ladevorgang eines archivierten Kunden',
+      zeroQuantity: 'Keine Menge',
+      dismissed: 'Verworfen',
+      held: 'Zurückgehalten',
+      unassigned: 'Nicht zugeordnet',
+      exempt: 'Befreit',
+      notPriceable: 'Nicht bepreisbar',
+      uninvoiced: 'Nicht abgerechnet',
+      unreceipted: 'Noch ohne Ladebeleg',
+      onDraft: 'Auf einem Entwurf',
+      onIssuedDocument: 'Auf einer ausgestellten Rechnung',
+    } satisfies Record<TransactionCondition, string>,
+    dismiss: 'Verwerfen',
+    dismissTitle: 'Ladevorgang verwerfen',
+    dismissIntro:
+      'Ein verworfener Ladevorgang kommt auf kein Dokument, bis er wiederhergestellt wird. Grund, Benutzer und Zeitpunkt werden festgehalten.',
+    dismissReason: 'Grund',
+    restore: 'Wiederherstellen',
+    dismissedBy: '{{reason}} ({{user}}, {{time}})',
+    holdReasons: {
+      readingMissing: 'Ein Zählerstand fehlt.',
+      readingsBackwards: 'Der Zählerstand am Ende liegt unter dem am Beginn.',
+      totalContradicts:
+        'Die Differenz der Zählerstände weicht um mehr als 0,01 kWh von der Summe ab, die CitrineOS meldet.',
+    } satisfies Record<HoldReason, string>,
+    citrineosTotal: 'CitrineOS meldet {{total}} kWh.',
+    releasedBy: 'Freigegeben von {{user}}, {{time}}. Grund der Zurückhaltung:',
+    release: 'Freigeben',
+    releaseTitle: 'Ladevorgang freigeben',
+    releaseIntro:
+      'Mit der Freigabe gilt die Differenz der Zählerstände als Menge: {{quantity}} kWh. Eine Menge wird nie von Hand eingegeben. Benutzer und Zeitpunkt werden festgehalten; die Freigabe lässt sich nicht zurücknehmen, der Ladevorgang aber weiterhin verwerfen.',
+    releaseStale:
+      'Bringt eine spätere Synchronisierung andere Zählerstände, gilt die Freigabe für sie nicht.',
+    heldHint:
+      'Zurückgehalten: Die Menge ist zweifelhaft, deshalb kommt der Ladevorgang auf keinen Entwurf. Er verlässt den Zustand von selbst, sobald eine Synchronisierung stimmige Daten bringt. Liegen beide Zählerstände vor und laufen sie nicht rückwärts, können Sie ihn freigeben; sonst nur verwerfen.',
+  },
+  unassigned: {
+    title: 'Nicht zugeordnete Ladevorgänge',
+    intro:
+      'Ladevorgänge, deren Autorisierung am Tag ihres Beginns weder einem Kunden zugeordnet noch befreit war. Sie kommen auf kein Dokument, bis die Autorisierung zugeordnet oder befreit ist.',
+    empty: 'Alle Ladevorgänge sind zugeordnet oder befreit.',
+    count: 'Ladevorgänge',
+    totalKwh: 'Summe (kWh)',
+    firstUse: 'Erste Nutzung',
+    lastUse: 'Letzte Nutzung',
+    assign: 'Zuordnen',
+    exempt: 'Befreien',
+    assignTitle: '{{label}} zuordnen',
+    exemptTitle: '{{label}} befreien',
+    noCustomers: 'Es gibt noch keine Kunden. Legen Sie zuerst unter „Kunden“ einen an.',
+    withoutAuthorization: 'Ohne Autorisierung',
+    noRawToken: 'kein Token festgehalten',
+    withoutAuthorizationHint:
+      'Ladevorgänge ohne Autorisierung wurden mit einem Token gestartet, das CitrineOS nicht kennt. Sie lassen sich weder zuordnen noch befreien, nur verwerfen. Legen Sie die Autorisierung in CitrineOS an, damit künftige Ladevorgänge dieses Tokens zugeordnet werden können.',
+    dismissGroupTitle: 'Ladevorgänge ohne Autorisierung verwerfen',
+    dismissGroupIntro_one:
+      'Verwirft den einen nicht zugeordneten Ladevorgang dieses Tokens ({{token}}). Grund, Benutzer und Zeitpunkt werden festgehalten.',
+    dismissGroupIntro_other:
+      'Verwirft die {{count}} nicht zugeordneten Ladevorgänge dieses Tokens ({{token}}). Grund, Benutzer und Zeitpunkt werden festgehalten.',
   },
   customers: {
     new: 'Neuer Kunde',
@@ -116,8 +278,48 @@ export const de = {
     kinds: { private: 'Privatperson', business: 'Unternehmen' },
     city: 'Ort',
     masterData: 'Stammdaten',
+    companyName: 'Firmenname',
+    contactPerson: 'Ansprechperson (optional)',
+    email: 'E-Mail-Adresse (optional)',
+    emailHint:
+      'Höchstens eine Adresse. Mit ihr erklären Sie, dass der Kunde Dokumente per E-Mail annimmt.',
+    defaultBillingMode: 'Abrechnungsart für neue Zuordnungen',
+    taxIdentifier: '{{label}} (optional)',
+    search: 'Name oder Kundennummer',
+    showArchived: 'Archivierte Kunden anzeigen',
+    emptyArchived: 'Es gibt keine archivierten Kunden.',
+    noMatch: 'Kein Kunde passt zu dieser Suche.',
     addressHint: 'Die Anschrift ist nötig, um eine Rechnung auszustellen.',
+    customerReference: 'Kundenreferenz',
+    customerReferenceHint:
+      'Optional, etwa eine Kostenstelle oder Bestellnummer. Steht auf Rechnungen als „Ihr Zeichen“ oder „Your reference“.',
+    documentLanguage: 'Dokumentsprache',
+    documentLanguageHint:
+      'Die Sprache der Dokumente dieses Kunden. Ein Dokument hat genau eine Sprache; sie wird beim Ausstellen festgeschrieben. Eine Änderung wirkt nur auf künftige Dokumente.',
     empty: 'Noch keine Kunden.',
+  },
+  removal: {
+    deleteTitle: 'Kunde löschen',
+    deleteIntro:
+      'Dieser Kunde hat nie ein Dokument erhalten. Mit ihm werden seine Zuordnungen und Entwürfe gelöscht; seine Ladevorgänge sind danach wieder nicht zugeordnet. Seine Kundennummer wird nicht neu vergeben.',
+    delete: 'Kunde löschen',
+    deleteConfirm: 'Soll der Kunde „{{name}}“ endgültig gelöscht werden?',
+    archiveTitle: 'Kunde archivieren',
+    archiveIntro:
+      'An diesen Kunden wurden Dokumente ausgestellt. Er kann deshalb nicht gelöscht, sondern nur archiviert werden: Er verschwindet aus Listen und Auswahlfeldern, alle Zuordnungen enden heute, und er erhält keine neuen Entwürfe und keine E-Mails. Seine ausgestellten Dokumente bleiben lesbar und herunterladbar, seine Stammdaten unverändert.',
+    archive: 'Kunde archivieren',
+    archiveConfirm: 'Soll der Kunde „{{name}}“ archiviert werden? Alle Zuordnungen enden heute.',
+    blocked:
+      'Der Kunde kann noch nicht archiviert werden. Rechnen Sie Folgendes zuerst ab oder verwerfen Sie es:',
+    drafts: {
+      invoice: 'Rechnungsentwurf für {{period}}',
+      chargingReceipt: 'Ladebeleg-Entwurf für {{period}}',
+    },
+    transaction: 'Ladevorgang vom {{time}} ({{condition}})',
+    archived:
+      'Dieser Kunde ist seit {{time}} archiviert. Er erhält keine Zuordnungen, keine Entwürfe und keine E-Mails; seine ausgestellten Dokumente bleiben erhalten.',
+    restore: 'Kunde wiederherstellen',
+    restoreHint: 'Beendete Zuordnungen bleiben beendet.',
   },
   assignments: {
     title: 'Zuordnungen',
@@ -128,6 +330,28 @@ export const de = {
     validFrom: 'Gültig ab',
     validTo: 'Gültig bis (optional)',
     period: 'Zeitraum',
+    billingMode: 'Abrechnungsart',
+    billingModes: { invoiced: 'Rechnung', receiptOnly: 'Nur Ladebeleg' },
+    billingModeHint: 'Die Abrechnungsart lässt sich später nicht mehr ändern.',
+    tariff: 'Tarif',
+    tariffOrCostBasis: 'Tarif oder Kostenbasis',
+    customer: 'Kunde',
+    chooseCustomer: 'Kunde wählen …',
+    label: 'Bezeichnung der Autorisierung',
+    change: 'Zeitraum ändern',
+    edit: 'Zeitraum der Zuordnung von {{label}} ändern',
+    editIntro:
+      'Eine Änderung wirkt nur auf Ladevorgänge, die auf keiner ausgestellten Rechnung stehen. Um eine Zuordnung zu beenden, setzen Sie ihr „Gültig bis“.',
+    earliestEnd:
+      'Ladevorgänge dieser Zuordnung stehen auf einer ausgestellten Rechnung. Sie kann nicht mehr gelöscht werden und frühestens am {{day}} enden.',
+    tariffHint:
+      'Ohne Auswahl gilt der Standardtarif. Eine Änderung wirkt nur auf Ladevorgänge, die auf keiner ausgestellten Rechnung stehen.',
+    defaultTariff: 'Standardtarif ({{name}})',
+    archivedTariff: '{{name}} (archiviert)',
+    netTariffForPrivateCustomer:
+      'Dieser Kunde ist eine Privatperson, aber ein Tarif mit Nettopreisen gilt für die Zuordnung von {{labels}}. Das ist zulässig; die Rechnung weist dann Nettopreise aus und schlägt die Umsatzsteuer auf.',
+    bothPriceKinds:
+      'Die aktuellen Zuordnungen dieses Kunden führen zu Tarifen mit Brutto- und mit Nettopreisen. Der Kunde erhält je Abrechnungszeitraum zwei Rechnungen: eine mit Bruttopreisen und eine mit Nettopreisen.',
     add: 'Autorisierung zuordnen',
     choose: 'Autorisierung wählen …',
     firstTransactionHint: 'Vorbelegt mit dem Tag des ersten Ladevorgangs dieser Autorisierung.',
@@ -135,48 +359,599 @@ export const de = {
     noAuthorizations:
       'Es sind noch keine Autorisierungen bekannt. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
   },
-  tariffs: {
-    defaultTariff: 'Standardtarif',
+  costBasis: {
+    title: 'Kostenbasis',
+    change: 'Kostenbasis ändern',
+    dialogTitle: 'Kostenbasis der Zuordnung von {{label}}',
+    receiptOnlyExplanation:
+      '„Nur Ladebeleg“ ist für das Laden zu Hause gedacht: Der Haushalt bezahlt den Strom selbst, und der Ladebeleg dient zum Beispiel der Erstattung durch den Arbeitgeber. Er ist keine Rechnung und begründet keine Forderung. Wer den Strom bei Ihnen bezahlt, sollte eine Rechnung bekommen und diese beim Arbeitgeber einreichen.',
+    method: 'Kostenbasis',
+    methods: {
+      householdSupplierPrice: 'Strompreis des Haushalts',
+      quantityOnly: 'Nur Mengen, ohne Preis',
+    },
+    chooseMethod: 'Kostenbasis wählen …',
+    methodHint:
+      'Womit die Energie auf dem Ladebeleg bewertet wird. Ein Tarif gilt für diese Zuordnung nicht.',
+    householdPrice: 'Strompreis je kWh',
+    firstPriceHint:
+      'Aus dem Stromliefervertrag des Haushalts, gültig ab Beginn der Zuordnung. Bis zu 4 Nachkommastellen. Lässt sich später ergänzen und ändern.',
+    householdPrices: 'Strompreise des Haushalts',
+    householdPriceHint:
+      'Der Preis je kWh aus dem Stromliefervertrag des Haushalts, jeweils ab einem Tag. Einen Grundpreisanteil oder den Durchschnitt eines dynamischen Tarifs rechnen Sie selbst ein. Preise lassen sich jederzeit ändern.',
+    noHouseholdPrice:
+      'Noch kein Preis. Ladevorgänge mit dieser Kostenbasis sind bis dahin nicht bepreisbar.',
+    setPrice: 'Preis speichern',
+    perKwh: '{{price}} je kWh',
+    noValue: 'kein Wert',
+    vehicleReference: 'Fahrzeug',
+    vehicleReferenceHint:
+      'Zum Beispiel das Kennzeichen. Ohne diese Angabe lässt sich kein Ladebeleg ausstellen.',
+    employerName: 'Arbeitgeber (optional)',
+    employerAddress: 'Anschrift des Arbeitgebers (optional)',
+    detailsTitle: 'Fahrzeug und Arbeitgeber',
+    methodsTitle: 'Kostenbasis nach Zeitraum',
+    validFrom: 'Gültig ab',
+    fromStart: '{{day}} (Beginn der Zuordnung)',
+    methodStartHint:
+      'Der Beginn der Zuordnung oder ein späterer Tag, an dem ein neuer Belegzeitraum beginnen muss.',
+    setMethod: 'Kostenbasis speichern',
+    changeWithinYear:
+      'Diese Änderung gilt ab einem Tag, der schon begonnen hat. Die Ladevorgänge ab diesem Tag werden dann anders bewertet als bisher. Ist für sie ein Ladebeleg ausgestellt, ist die Änderung gesperrt.',
+    close: 'Schließen',
+  },
+  periodConflict: {
+    assignment:
+      'Der Zeitraum überschneidet sich mit der Zuordnung dieser Autorisierung zu {{customer}} ({{period}}).',
+    exemption:
+      'Der Zeitraum überschneidet sich mit einer Befreiung dieser Autorisierung ({{period}}).',
+  },
+  authorizations: {
     intro:
-      'Der Standardtarif gilt für alle Zuordnungen. Seine Preise sind Bruttopreise, enthalten also die Umsatzsteuer.',
+      'Jede Autorisierung, die eine Synchronisierung in CitrineOS gesehen hat. Sie bleibt hier bestehen, auch wenn sie in CitrineOS geändert oder gelöscht wird.',
+    label: 'Bezeichnung',
+    token: 'Kennung',
+    status: 'Status in CitrineOS',
+    current: 'Heute',
+    assignedTo: 'zugeordnet: {{customer}}',
+    exempt: 'befreit',
+    neither: 'weder zugeordnet noch befreit',
+    empty: 'Noch keine Autorisierungen. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
+    labelIntro:
+      'Die Bezeichnung steht in Listen und auf Dokumenten. Ohne eigenen Text gilt der Name aus CitrineOS, sonst die Kennung. Ein ausgestelltes Dokument behält die Bezeichnung, die bei der Ausstellung galt.',
+    ownLabel: 'Eigener Text (optional)',
+    citrineosNameHint: 'Name in CitrineOS: {{name}}',
+    resetToCitrineosName: 'Auf CitrineOS-Namen zurücksetzen',
+    entries: 'Zuordnungen und Befreiungen',
+    entriesIntro:
+      'An jedem Tag ist eine Autorisierung einem Kunden zugeordnet, befreit oder keines von beidem. Die Zeiträume überschneiden sich nie. Zuordnungen werden beim Kunden verwaltet.',
+    kind: 'Art',
+    kinds: { assignment: 'Zuordnung', exemption: 'Befreiung' },
+    customer: 'Kunde',
+    period: 'Zeitraum',
+    noEntries: 'Diese Autorisierung ist weder zugeordnet noch befreit.',
+  },
+  stations: {
+    intro:
+      'Jede Ladestation, die CitrineOS kennt. Name, Protokoll und Zählernummer stammen aus CitrineOS und lassen sich hier nicht ändern. Die Messangabe ist Ihre eigene Erklärung, wie die Ladestation misst. Die Anwendung prüft sie nicht, lässt ihretwegen keinen Ladevorgang aus und ändert keinen Preis. Sie bestimmt, wie ein Dokument die Herkunft der Energiemengen beschreibt. Ein ausgestelltes Dokument behält die Messangabe, die bei der Ausstellung galt.',
+    name: 'Name',
+    protocol: 'Protokoll',
+    meterSerialNumber: 'Zählernummer',
+    meteringStatement: 'Messangabe',
+    meteringStatementOf: 'Messangabe der Ladestation {{station}}',
+    statements: {
+      signedRecords: 'Signierte Messdatensätze',
+      conformityAssessedMeter: 'Konformitätsbewerteter Zähler',
+      notStated: 'Keine Angabe',
+    },
+    notStatedMark: 'Messangabe: keine Angabe',
+    changed: 'geändert von {{user}}, {{time}}',
+    empty: 'Noch keine Ladestationen. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
+  },
+  bookkeepingExport: {
+    title: 'Buchhaltungsexport',
+    intro:
+      'Ein ZIP für die Steuerberatung oder eine Betriebsprüfung: Tabellen (CSV) aller Dokumente, die in der Spanne ausgestellt wurden, mit den Original-PDFs und einer Beschreibung. Der Export wird nicht gespeichert und nirgends vermerkt.',
+    from: 'Ausgestellt von',
+    to: 'Ausgestellt bis',
+    presets: {
+      previousMonth: 'Letzter Monat',
+      previousQuarter: 'Letztes Quartal',
+      previousYear: 'Letztes Jahr',
+    },
+    download: 'Export herunterladen',
+    invalidSpan: 'Die Spanne endet vor ihrem Beginn.',
+  },
+  customerDataExport: {
+    title: 'Kundendaten exportieren',
+    intro:
+      'Ein ZIP für die Auskunft an den Kunden über seine Daten: eine JSON-Datei mit den Stammdaten samt Kundennummer, den Zuordnungen, den Ladevorgängen und den Zustellungen sowie die Original-PDFs aller Dokumente, die diesem Kunden ausgestellt wurden. Der Export wird nicht gespeichert und nirgends vermerkt.',
+    download: 'Kundendaten exportieren',
+  },
+  exemptions: {
+    add: 'Befreiung hinzufügen',
+    edit: 'Befreiung ändern',
+    change: 'Ändern',
+    intro:
+      'Ladevorgänge, die in einer Befreiung beginnen, werden nicht abgerechnet, zum Beispiel die der eigenen Karte des Betreibers.',
+    validFrom: 'Befreit ab',
+    validTo: 'Befreit bis (optional)',
+  },
+  retention: {
+    horizon: {
+      title: 'Aufbewahrungshorizont',
+      intro:
+        'Ladevorgänge, die nie auf ein Dokument kommen (nicht zugeordnete, verworfene, zurückgehaltene und befreite Ladevorgänge sowie solche ohne Menge), können so viele Jahre nach dem Ende des Jahres gelöscht werden, in dem sie begonnen haben. Die Synchronisierung ignoriert ältere Ladevorgänge, damit gelöschte Ladevorgänge nicht wieder aus CitrineOS kopiert werden.',
+      years: 'Jahre nach Jahresende',
+      hint: 'Standard: {{years}} Jahre. Heute kopiert die Synchronisierung Ladevorgänge, die am {{day}} oder später begonnen haben.',
+      limit:
+        'Höchstens {{years}} Jahre, die kürzeste Aufbewahrungsfrist: Die Ladevorgänge eines gelöschten Dokuments bleiben älter als der Horizont, die Synchronisierung kopiert sie also nie zurück.',
+    },
+    purge: {
+      title: 'Löschliste',
+      intro:
+        'Was seine Aufbewahrungsfrist oder den Aufbewahrungshorizont überschritten hat. Nichts wird automatisch gelöscht: Sie wählen aus und bestätigen. Eine Löschung kann nicht rückgängig gemacht werden. Eine offene Steuerfestsetzung oder Prüfung kann die Aufbewahrungspflicht verlängern; prüfen Sie das vor dem Löschen.',
+      empty: 'Nichts hat seine Aufbewahrungsfrist oder den Aufbewahrungshorizont überschritten.',
+      documents: 'Dokumente nach Ablauf der Aufbewahrungsfrist',
+      transactions: 'Ladevorgänge auf keinem Dokument, jenseits des Aufbewahrungshorizonts',
+      assignments: 'Beendete Zuordnungen, auf die sich nichts mehr bezieht',
+      exemptions: 'Beendete Befreiungen, auf die sich nichts mehr bezieht',
+      select: 'Auswählen',
+      selectAll: 'Alle auswählen',
+      selectNone: 'Keine auswählen',
+      number: 'Nummer',
+      kind: 'Art',
+      kinds: {
+        invoice: 'Rechnung',
+        cancellationInvoice: '{{cancellationInvoice}}',
+        chargingReceipt: 'Ladebeleg',
+      },
+      issuedOn: 'Ausstellungsdatum',
+      retainedUntil: 'Aufzubewahren bis',
+      customer: 'Kunde',
+      together: 'nur zusammen mit {{numbers}}',
+      started: 'Beginn',
+      station: 'Ladestation',
+      authorization: 'Autorisierung',
+      condition: 'Zustand',
+      period: 'Zeitraum',
+      purge: 'Auswahl löschen ({{count}})',
+      confirmTitle: 'Endgültig löschen',
+      confirm:
+        'Sie löschen endgültig: {{documents}} Dokumente mit ihren PDFs, Zustellungen und Ladevorgänge, {{transactions}} Ladevorgänge auf keinem Dokument, {{assignments}} Zuordnungen und {{exemptions}} Befreiungen. Von jedem Dokument bleiben nur Nummer, Art, Ausstellungsdatum, Kundennummer und diese Löschung mit Ihrem Namen. Das kann nicht rückgängig gemacht werden.',
+      confirmButton: 'Jetzt löschen',
+      done: 'Gelöscht: {{documents}} Dokumente, {{transactions}} Ladevorgänge, {{assignments}} Zuordnungen, {{exemptions}} Befreiungen, {{customers}} archivierte Kunden.',
+    },
+    users: {
+      title: 'Benutzer',
+      intro:
+        'Alle, die sich angemeldet haben. Ein Benutzer wird bei der ersten Anmeldung angelegt und kann hier nicht bearbeitet werden; der Zugang wird im Anmeldedienst verwaltet. Ein Eintrag bleibt, solange eine aufbewahrte Handlung ihn nennt. Ein Benutzer, der nie eine aufgezeichnete Handlung vorgenommen hat, kann gelöscht werden.',
+      name: 'Name',
+      email: 'E-Mail',
+      firstLogin: 'Erste Anmeldung',
+      lastLogin: 'Letzte Anmeldung',
+      delete: 'Löschen',
+      deleteTitle: 'Benutzer löschen',
+      deleteConfirm:
+        'Den Benutzer {{name}} löschen? Eine offene Sitzung dieses Benutzers endet. Meldet sich die Person erneut an, wird ein neuer Eintrag angelegt.',
+      named: 'in aufgezeichneten Handlungen genannt',
+    },
+  },
+  tariffs: {
+    intro:
+      'Ein Tarif enthält die Preise, zu denen Ladevorgänge abgerechnet werden. Der Standardtarif gilt für jede Zuordnung, die keinen anderen Tarif nennt. Jeder Tarif hat eine Preisart: Seine Preise sind Bruttopreise, enthalten also die Umsatzsteuer, oder Nettopreise, zu denen die Umsatzsteuer hinzukommt.',
+    priceKind: 'Preisart',
+    priceKinds: { gross: 'Bruttopreise', net: 'Nettopreise' },
+    priceKindWords: { gross: 'brutto', net: 'netto' },
+    priceKindHint:
+      'Bruttopreise enthalten die Umsatzsteuer, zu Nettopreisen kommt sie hinzu. Die Preisart lässt sich nach dem Anlegen nicht mehr ändern. Unter einer Besteuerungsart ohne Umsatzsteuer hat sie keine Wirkung.',
+    defaultMakesBothPriceKinds:
+      'Durch diese Änderung führen die aktuellen Zuordnungen dieser Kunden zu Tarifen mit Brutto- und mit Nettopreisen. Jeder von ihnen erhält je Abrechnungszeitraum zwei Rechnungen: {{customers}}',
+    name: 'Name',
+    nameHint: 'Der Name dient nur Ihrer Übersicht. Er wird nirgends gedruckt.',
+    currentPrice: 'Preis je kWh heute',
+    currentFlatFee: 'Pauschale heute',
+    noPrice: 'kein Preis',
+    status: 'Status',
+    default: 'Standardtarif',
+    archived: 'Archiviert',
+    new: 'Neuer Tarif',
+    create: 'Tarif anlegen',
+    empty: 'Noch keine Tarife.',
+    rename: 'Umbenennen',
+    makeDefault: 'Zum Standardtarif machen',
+    makeDefaultHint:
+      'Der Standardtarif gilt für jede Zuordnung ohne eigenen Tarif. Ein Wechsel wirkt nur auf Ladevorgänge, die auf keiner ausgestellten Rechnung stehen.',
+    isDefaultHint:
+      'Dies ist der Standardtarif. Er kann weder archiviert noch gelöscht werden, solange er es ist.',
+    archive: 'Archivieren',
+    archiveHint:
+      'Ein archivierter Tarif wird bei neuen Zuordnungen nicht mehr angeboten. Zuordnungen, die ihn nennen, behalten ihn.',
+    restore: 'Wiederherstellen',
+    delete: 'Tarif löschen',
+    deleteHint: 'Löschen ist möglich, solange mit dem Tarif keine Rechnung ausgestellt wurde.',
+    usedHint:
+      'Mit diesem Tarif wurde bereits eine Rechnung ausgestellt. Er kann nicht mehr gelöscht, nur noch archiviert werden.',
+    manage: 'Standardtarif, Archiv und Löschen',
     priceVersions: 'Preise',
     validFrom: 'Gültig ab',
-    energyPrice: 'Preis je kWh (brutto, in EUR)',
-    energyPriceHint: 'Bis zu 4 Nachkommastellen, zum Beispiel 0,45 oder 0,4567.',
+    energyPrice: 'Preis je kWh ({{kind}}, in {{currency}})',
+    energyPriceHint: 'Bis zu 4 Nachkommastellen, zum Beispiel 0,45 oder 0,4567. 0 ist erlaubt.',
+    flatFee: 'Pauschale je Ladevorgang ({{kind}}, in {{currency}})',
+    flatFeeHint:
+      'Optional, mit bis zu 2 Nachkommastellen, zum Beispiel 1,50. Leer bedeutet: keine Pauschale.',
+    noFlatFee: 'keine',
     add: 'Preis hinzufügen',
-    empty:
-      'Noch kein Preis. Ohne Preis für den Tag ihres Beginns kommen Ladevorgänge auf keinen Entwurf.',
-    priceHint: 'Ein Ladevorgang wird mit dem Preis abgerechnet, der am Tag seines Beginns gilt.',
+    editPriceVersion: 'Preis ändern',
+    locked: 'gesperrt',
+    lockedHint:
+      'Gesperrte Preise haben einen Ladevorgang auf einer ausgestellten Rechnung bepreist. Sie können nicht mehr geändert oder gelöscht werden. Für einen neuen Preis fügen Sie einen weiteren mit späterem Beginn hinzu.',
+    noPriceVersions:
+      'Noch kein Preis. Ohne Preis für den Tag ihres Beginns sind Ladevorgänge nicht bepreisbar und kommen auf keinen Entwurf.',
+    priceHint:
+      'Ein Ladevorgang wird vollständig mit dem Preis abgerechnet, der am Tag seines Beginns gilt. Er wird nie über einen Preiswechsel hinweg geteilt.',
   },
   settings: {
-    operator: 'Betreiber',
+    operator: 'Firmenstammdaten',
     intro:
-      'Diese Angaben stehen auf jeder Rechnung. Name, Anschrift und eine Steuerkennung sind nötig, um eine Rechnung auszustellen.',
+      'Diese Angaben stehen auf jedem Dokument und werden beim Ausstellen festgeschrieben: Spätere Änderungen wirken nur auf künftige Dokumente. Firmenname, Anschrift und eine Steuerangabe sind nötig, um eine Rechnung auszustellen.',
     companyName: 'Firmenname',
-    taxIdentifier: 'Steuerkennung',
-    taxIdentifierScheme: 'Art der Steuerkennung',
-    schemes: { steuernummer: 'Steuernummer', ustIdNr: 'USt-IdNr.' },
+    nameLine2: 'Zweite Namenszeile (optional)',
+    nameLine2Hint: 'Zum Beispiel der Inhaber eines Einzelunternehmens.',
+    taxRegime: {
+      title: 'Besteuerungsart',
+      intro:
+        'Die Besteuerungsart gilt ab einem Tag, bis eine andere beginnt. Der Tag, an dem ein Ladevorgang endet, entscheidet über seine Besteuerungsart und seinen Umsatzsteuersatz. Ausgestellte Rechnungen bleiben unverändert.',
+      current: 'Heute gilt: {{name}}',
+      initial: 'von Anfang an',
+      validFrom: 'Gilt ab',
+      regime: 'Besteuerungsart',
+      withoutVat: 'ohne Umsatzsteuer',
+      add: 'Besteuerungsart festlegen',
+      remove: 'Entfernen',
+      priceWarning:
+        'Eingegebene Preise bleiben unverändert: Ein Wechsel der Besteuerungsart oder des Umsatzsteuersatzes rechnet keinen Preis um. Legen Sie in den Tarifen einen neuen Preis ab dem Tag des Wechsels an, wenn sich der Preis ändern soll.',
+      tariffs: 'Zu den Tarifen',
+    },
+    referenceValues: {
+      title: 'Referenzwerte und Überschreibungen',
+      intro:
+        'Referenzwerte sind Zahlen, die das Gesetz oder eine Behörde veröffentlicht. Sie werden mit jeder Version dieser Anwendung ausgeliefert. Mit einer Überschreibung ersetzen Sie einen Referenzwert oder ergänzen einen fehlenden; sie gilt, bis Sie sie entfernen, auch wenn eine spätere Version einen Wert für denselben Zeitraum ausliefert. Überschreiben lassen sich nur Zahlen, keine Regeln und keine Rechtstexte.',
+      source: 'Quelle: {{source}}',
+      shipped: 'Ausgeliefert',
+      shippedFrom: 'ab {{day}}',
+      shippedYear: '{{year}}',
+      noneShipped: 'kein Wert ausgeliefert',
+      current: 'Heute gilt',
+      currentNone: 'kein Wert',
+      byOverride: 'Überschreibung',
+      overrides: 'Überschreibungen',
+      noOverrides: 'Keine Überschreibungen.',
+      overrideFrom: 'ab {{day}}',
+      overrideYear: 'für {{year}}',
+      reason: 'Grund',
+      besideShipped: 'Ausgeliefert für diesen Zeitraum:',
+      differs: 'weicht vom ausgelieferten Wert ab',
+      sameAsShipped: 'entspricht dem ausgelieferten Wert',
+      createdBy: 'angelegt von {{user}} am {{time}}',
+      removedBy: 'entfernt von {{user}} am {{time}}',
+      removed: 'entfernt',
+      add: 'Überschreibung anlegen',
+      validFrom: 'Gilt ab',
+      year: 'Kalenderjahr',
+      value: { percent: 'Wert in Prozent', pricePerKwh: 'Wert je kWh', years: 'Wert in Jahren' },
+      valueInvalid: 'Bitte geben Sie eine Zahl ein.',
+      remove: 'Entfernen',
+      years_one: '{{count}} Jahr',
+      years_other: '{{count}} Jahre',
+    },
+    email: 'E-Mail (optional)',
+    phone: 'Telefon (optional)',
+    website: 'Website (optional)',
+    contactHint: 'E-Mail, Telefon und Website stehen im Absenderblock, wenn sie ausgefüllt sind.',
+    logo: 'Logo',
+    logoIntro:
+      'Optional. Das Logo steht über dem Absenderblock. Erlaubt sind PNG- und JPEG-Dateien bis 512 KB.',
+    logoAlt: 'Logo des Betreibers',
+    logoNone: 'Es ist kein Logo hinterlegt.',
+    logoFile: 'Datei für das Logo',
+    logoRemove: 'Logo entfernen',
+    bank: 'Bankverbindung',
+    bankIntro:
+      'Optional: Eine Rechnung lässt sich auch ohne Bankverbindung ausstellen, etwa bei Barzahlung. Die Bankverbindung steht nur auf Rechnungen.',
+    accountHolder: 'Kontoinhaber',
+    accountHolderHint: 'Leer lassen, wenn der Firmenname der Kontoinhaber ist.',
+    iban: 'IBAN',
+    bic: 'BIC (optional)',
+    bankName: 'Name der Bank (optional)',
+    payment: 'Zahlungsziel',
+    paymentTermDays: 'Zahlungsziel in Tagen',
+    paymentTermHint:
+      'Eine ganze Zahl von Tagen ab dem Rechnungsdatum, für alle Kunden gleich. 0 bedeutet: sofort fällig. Ohne Zahlungsziel kann keine Rechnung ausgestellt werden.',
+    footer: 'Fußtext',
+    footerIntro:
+      'Der Fußtext steht auf jedem Dokument, in der Sprache des Dokuments. Hierher gehören die rechtlichen Angaben einer eingetragenen Gesellschaft: Rechtsform, Sitz, Registergericht und Registernummer, Geschäftsführung. Für den Inhalt sind Sie verantwortlich.',
+    footerTexts: {
+      de: 'Fußtext für deutsche Dokumente',
+      en: 'Fußtext für englische Dokumente',
+    },
+    numberRanges: 'Nummernkreise',
+    numberRangesIntro:
+      'Eine Nummer besteht aus Präfix, Jahr und Zähler, zum Beispiel RE-2026-0001. Das Jahr stammt aus dem Dokumentdatum; enthält das Format das Jahr, beginnt der Zähler in jedem Jahr neu bei 1. Eine Änderung gilt nur für künftige Nummern. Nummern werden erst beim Ausstellen vergeben.',
+    ranges: {
+      invoice: 'Rechnungen (einschließlich {{cancellationInvoice}})',
+      chargingReceipt: 'Ladebelege',
+    },
+    prefix: 'Präfix',
+    withYear: 'Jahr in der Nummer',
+    counterDigits: 'Stellen des Zählers',
+    nextCounter: 'Startwert',
+    nextCounterHint: 'Der Zähler der nächsten Nummer.',
+    nextNumber: 'Nächste Nummer: {{number}}',
+    nextNumberAfterSave: 'Nächste Nummer nach dem Speichern: {{number}}',
+  },
+  run: {
+    title: 'Entwürfe für einen Zeitraum erstellen',
+    intro:
+      'Die Abrechnung synchronisiert zuerst mit CitrineOS, zeigt, was vorher behoben werden sollte, und erstellt dann je Kunde einen Rechnungsentwurf mit den nicht abgerechneten Ladevorgängen des Zeitraums und je Zuordnung mit der Abrechnungsart „Nur Ladebeleg“ einen Ladebeleg-Entwurf mit den Ladevorgängen, die noch ohne Ladebeleg sind. Nichts davon läuft von selbst: Nur Sie starten sie.',
+    start: 'Abrechnung starten',
+    syncing: 'Synchronisiere mit CitrineOS …',
+    syncNotDone:
+      'Die Synchronisierung vor der Abrechnung ist nicht gelungen: Es können Ladevorgänge fehlen. Sie können trotzdem fortfahren.',
+    syncOutcomes: {
+      running: 'Es lief bereits eine andere Synchronisierung.',
+      schemaMismatch:
+        'Die Synchronisierung ist angehalten: CitrineOS stellt nicht mehr alles bereit, was gelesen wird.',
+      failed: 'CitrineOS konnte nicht gelesen werden.',
+    },
+    period: 'Zeitraum',
+    periodChosen: 'Zeitraum {{from}} – {{to}}',
+    preCheckTitle: 'Vor dem Erstellen sollte Folgendes behoben werden:',
+    preCheckProceed: 'Sie können die Entwürfe trotzdem erstellen.',
+    preCheckClean: 'Für diesen Zeitraum ist vorher nichts zu beheben.',
+    items: {
+      ofArchivedCustomer_one:
+        '{{count}} Ladevorgang eines archivierten Kunden: Für ihn wird nichts erstellt.',
+      ofArchivedCustomer_other:
+        '{{count}} Ladevorgänge archivierter Kunden: Für sie wird nichts erstellt.',
+      unassigned_one: '{{count}} nicht zugeordneter Ladevorgang.',
+      unassigned_other: '{{count}} nicht zugeordnete Ladevorgänge.',
+      held_one: '{{count}} zurückgehaltener Ladevorgang.',
+      held_other: '{{count}} zurückgehaltene Ladevorgänge.',
+      noPriceVersion_one: '{{count}} Ladevorgang ohne Preis für seinen Starttag.',
+      noPriceVersion_other: '{{count}} Ladevorgänge ohne Preis für ihren Starttag.',
+      noCostBasisValue_one:
+        '{{count}} Ladevorgang ohne Wert der Kostenbasis: Er kommt auf keinen Ladebeleg.',
+      noCostBasisValue_other:
+        '{{count}} Ladevorgänge ohne Wert der Kostenbasis: Sie kommen auf keinen Ladebeleg.',
+      bareTokenLabel:
+        'Autorisierungen ohne Bezeichnung: Auf dem Dokument steht der bloße Token-Wert.',
+      noIban_one:
+        '{{count}} Rechnungsentwurf hat einen positiven Gesamtbetrag, aber es ist keine IBAN hinterlegt.',
+      noIban_other:
+        '{{count}} Rechnungsentwürfe haben einen positiven Gesamtbetrag, aber es ist keine IBAN hinterlegt.',
+      meteringStatement:
+        'Ladestationen mit kWh-Zeilen auf Rechnungsentwürfen, deren Messangabe nicht „Signierte Messdatensätze“ ist:',
+      receiptMeteringStatement:
+        'Ladestationen mit Zeilen auf Ladebeleg-Entwürfen, für die keine Messangabe festgelegt ist:',
+      taxRegimeSwitch:
+        'Die Besteuerungsart wechselt am {{days}}. Diese Kunden erhalten deshalb zwei Entwürfe, einen bis zum Tag davor und einen ab diesem Tag:',
+    },
+    fix: {
+      ofArchivedCustomer: 'Wiederherstellen oder verwerfen',
+      unassigned: 'Zuordnen oder befreien',
+      held: 'Ladevorgänge ansehen',
+      noPriceVersion: 'Tarife ansehen',
+      noCostBasisValue: 'Referenzwerte ansehen',
+      noIban: 'Bankverbindung eintragen',
+      meteringStatement: 'Messangabe festlegen',
+    },
+    draftsDue_one: 'Es wird {{count}} Entwurf erstellt.',
+    draftsDue_other: 'Es werden {{count}} Entwürfe erstellt.',
+    nothingDue:
+      'In diesem Zeitraum gibt es keine Ladevorgänge, die nicht abgerechnet oder noch ohne Ladebeleg sind und für die ein Entwurf fehlt.',
+    createDrafts: 'Entwürfe erstellen',
+    createDraftsAnyway: 'Entwürfe trotzdem erstellen',
+    created_one: '{{count}} Entwurf erstellt.',
+    created_other: '{{count}} Entwürfe erstellt.',
+    singleTitle: 'Einzelner Kunde mit freiem Zeitraum',
+    createCustomerDrafts: 'Entwürfe für diesen Kunden erstellen',
+    singleIntro:
+      'Erstellt die Entwürfe eines Kunden für den Zeitraum: Rechnungsentwürfe für seine nicht abgerechneten Ladevorgänge und Ladebeleg-Entwürfe für die Ladevorgänge seiner Zuordnungen mit der Abrechnungsart „Nur Ladebeleg“, die noch ohne Ladebeleg sind, je Zuordnung und Belegzeitraum.',
+    reviewTitle: 'Entwürfe prüfen und ausstellen',
+    selectDraft: 'Wählen Sie einen Entwurf, um ihn mit seiner Vorschau zu prüfen.',
+    missingData: 'Angaben fehlen',
+    kinds: { invoice: 'Rechnung', chargingReceipt: 'Ladebeleg' },
+    issueAll: 'Alle ausstellen',
+    issueAllConfirm_one:
+      '{{count}} Entwurf ohne fehlende Angaben wird ausgestellt. Das lässt sich nicht rückgängig machen: Jedes Dokument erhält seine Nummer und das heutige Datum, und das PDF wird unveränderlich gespeichert.',
+    issueAllConfirm_other:
+      '{{count}} Entwürfe ohne fehlende Angaben werden ausgestellt, Rechnungen wie Ladebelege. Das lässt sich nicht rückgängig machen: Jedes Dokument erhält seine Nummer und das heutige Datum, und das PDF wird unveränderlich gespeichert.',
+    issueAllSkips_one: '{{count}} Entwurf mit fehlenden Angaben wird übersprungen.',
+    issueAllSkips_other: '{{count}} Entwürfe mit fehlenden Angaben werden übersprungen.',
+    issueAllNow: 'Alle endgültig ausstellen',
+    issuedAll: 'Ausgestellt: {{issued}}. Übersprungen: {{skipped}}.',
+    backToList: 'Zurück zur Liste',
+    previewOf: 'Vorschau des Entwurfs für {{name}}',
+  },
+  documents: {
+    filterLabel: 'Dokumente filtern',
+    filters: {
+      all: 'Alle',
+      invoices: 'Rechnungen',
+      chargingReceipts: 'Ladebelege',
+      open: 'Offen',
+      toCheck: 'Zu prüfen',
+    },
+    empty: 'Noch keine ausgestellten Dokumente.',
+    emptyFilter: 'Kein Dokument passt zu diesem Filter.',
+    number: 'Nummer',
+    type: 'Art',
+    types: { invoice: 'Rechnung', chargingReceipt: 'Ladebeleg' },
+    date: 'Datum',
+    period: 'Zeitraum',
+    total: 'Betrag',
+    issued: 'ausgestellt',
+  },
+  overview: {
+    tilesLabel: 'Was zu tun ist',
+    tiles: {
+      unassignedTransactions: 'Nicht zugeordnete Ladevorgänge',
+      heldTransactions: 'Zurückgehaltene Ladevorgänge',
+      draftsToReview: 'Entwürfe zu prüfen',
+      openInvoices: 'Offene Rechnungen',
+      documentsToCheck: 'Dokumente zu prüfen',
+      transactionsOfArchivedCustomers: 'Ladevorgänge archivierter Kunden',
+    },
+    recentlyIssued: 'Zuletzt ausgestellte Dokumente',
+    allDocuments: 'Alle Dokumente',
+  },
+  discrepancies: {
+    title: 'Abweichungen',
+    intro:
+      'Die aktuellen Daten weichen von diesem Dokument ab. Das Dokument bleibt unverändert. Korrigieren Sie es, oder bestätigen Sie, dass es bestehen bleibt.',
+    badge_one: '{{count}} Abweichung',
+    badge_other: '{{count}} Abweichungen',
+    line: 'Position {{position}}',
+    oldValue: 'Laut Dokument',
+    newValue: 'Aktuell',
+    noValue: 'kein Wert',
+    raisedAt: 'festgestellt am {{time}}',
+    causes: {
+      sync: 'Die Synchronisierung hat den Ladevorgang in CitrineOS verändert vorgefunden.',
+      assignment: 'Eine Zuordnung oder Befreiung wurde geändert.',
+      householdPrice: 'Der Strompreis des Haushalts wurde geändert.',
+    },
+    fields: {
+      citrineosTransactionId: 'Kennung des Ladevorgangs',
+      citrineosStationId: 'Ladestation (CitrineOS-Kennung)',
+      authorization: 'Autorisierung',
+      rawToken: 'Token',
+      startedAt: 'Beginn',
+      endedAt: 'Ende',
+      meterStartWh: 'Zählerstand Beginn (kWh)',
+      meterStopWh: 'Zählerstand Ende (kWh)',
+      citrineosTotalKwh: 'Gesamtmenge laut CitrineOS (kWh)',
+      stopReason: 'Grund des Endes',
+      stationName: 'Name der Ladestation',
+      meterSerialNumber: 'Zählernummer',
+      locationName: 'Standort: Name',
+      locationStreet: 'Standort: Straße',
+      locationPostalCode: 'Standort: Postleitzahl',
+      locationCity: 'Standort: Ort',
+      locationCountry: 'Standort: Land',
+      belonging: 'Zuordnung des Ladevorgangs',
+      householdPrice: 'Strompreis des Haushalts je kWh',
+    },
+    belonging: {
+      unassigned: 'Nicht zugeordnet',
+      exempt: 'Befreit',
+      assigned: '{{customer}} ({{number}}), {{billingMode}}',
+    },
+    note: 'Notiz (optional)',
+    acknowledge: 'Geprüft, das Dokument bleibt bestehen',
+    acknowledged: 'Bestätigt von {{name}}, {{time}}.',
+  },
+  chargingReceipts: {
+    chargingReceipt: 'Ladebeleg',
+    ofCustomer: 'Ladebelege dieses Kunden',
+    intro:
+      'Ein Ladebeleg ist keine Rechnung: Er weist keine Umsatzsteuer aus, begründet keine Forderung und hat keinen Zahlungsstatus. Er gilt für eine Zuordnung mit der Abrechnungsart „Nur Ladebeleg“ und einen Belegzeitraum.',
+    create: 'Ladebeleg erstellen',
+    createFor: 'Ladebeleg-Entwurf für {{label}}',
+    createIntro:
+      'Ein Entwurf enthält die Ladevorgänge dieser Zuordnung, die im Belegzeitraum begonnen haben, einen Wert der Kostenbasis haben und auf keinem anderen Ladebeleg stehen. Ein Zeitraum über eine Grenze, die kein Belegzeitraum überschreiten darf, ergibt einen Entwurf je Teil.',
+    createDraft: 'Entwurf erstellen',
+    draftsCreated_one: 'Ein Entwurf wurde erstellt.',
+    draftsCreated_other:
+      '{{count}} Entwürfe wurden erstellt: Der Zeitraum reicht über eine Grenze, die kein Belegzeitraum überschreiten darf.',
+    receiptPeriod: 'Belegzeitraum',
+    draftOf: 'Ladebeleg-Entwurf für {{name}}',
+    number: 'Belegnummer',
+    date: 'Belegdatum',
+    vehicle: 'Fahrzeug',
+    employer: 'Arbeitgeber',
+    costBasis: 'Kostenbasis',
+    statutoryValue: '{{year}}: {{price}} je kWh',
+    householdPriceFrom: 'ab {{day}}: {{price}} je kWh',
+    unitPrice: 'Preis je kWh',
+    amount: 'Betrag',
+    subtotal: 'Zwischensumme {{month}}',
+    totalQuantity: 'Gesamtmenge',
+    total: 'Gesamtbetrag',
+    noTotal: 'nur Mengen',
+    previewHint:
+      'Die Vorschau ist die echte Darstellung des Ladebelegs, mit Wasserzeichen und ohne Nummer. Sie wird bei jedem Öffnen neu erzeugt.',
+    previewOf: 'Vorschau des Ladebelegs für {{name}}',
+    issueConfirm:
+      'Ausstellen lässt sich nicht rückgängig machen: Der Ladebeleg erhält seine Nummer und das heutige Datum, und das PDF wird unveränderlich gespeichert.',
+    blockers: {
+      operatorName: 'Der Firmenname des Betreibers fehlt.',
+      operatorAddress: 'Die Anschrift des Betreibers ist unvollständig.',
+      customerName: 'Der Name des Kunden fehlt.',
+      vehicleReference: 'Die Fahrzeugangabe der Zuordnung fehlt. Tragen Sie sie beim Kunden ein:',
+      blockedLine:
+        'Der Entwurf hat eine gesperrte Zeile. Beheben Sie die Ursache oder entfernen Sie die Zeile vom Entwurf.',
+      referenceValueMissing:
+        'Die Kostenbasis hat für das Jahr weder einen ausgelieferten Wert noch eine Überschreibung. Der Wert eines anderen Jahres wird nicht verwendet. Legen Sie eine Überschreibung an:',
+    },
+    missingReferenceValue: '{{name}} {{year}}: es fehlt ein Wert.',
+    blockedNoValue: 'Gesperrt: Die Kostenbasis hat keinen Wert für den Starttag des Ladevorgangs.',
+    refreshHint:
+      'Im Belegzeitraum gibt es Ladevorgänge dieser Zuordnung ohne Ladebeleg, die nicht auf dem Entwurf stehen (Anzahl: {{count}}).',
+    withdrawn: 'zurückgezogen',
+    withdrawnNotice:
+      'Dieser Ladebeleg wurde zurückgezogen. Er bleibt gespeichert und abrufbar; sein PDF ist unverändert.',
+    withdrawnByUser: 'Zurückgezogen von',
+    withdrawalReason: 'Grund der Rücknahme',
+    replaces: 'Ersetzt Ladebeleg',
+    replacedBy: 'Ersetzt durch Ladebeleg',
+    willReplace:
+      'Für diese Zuordnung und diesen Belegzeitraum wurde der Ladebeleg {{number}} vom {{date}} zurückgezogen. Dieser Entwurf ersetzt ihn: Der Ladebeleg nennt beim Ausstellen dessen Nummer und Datum.',
+    withdraw: {
+      title: 'Zurückziehen',
+      intro:
+        'Ein ausgestellter Ladebeleg wird nie geändert. Zur Korrektur wird er zurückgezogen; danach können seine Ladevorgänge auf einen neuen Ladebeleg, der ihn ersetzt.',
+      action: 'Ladebeleg zurückziehen …',
+      confirm:
+        'Zurückziehen lässt sich nicht rückgängig machen. Es entsteht kein Dokument und keine Nummer, und es wird keine E-Mail versendet: Der Ladebeleg wird als zurückgezogen markiert, und seine Ladevorgänge sind wieder ohne Ladebeleg. Der Empfänger erfährt davon erst durch den Ladebeleg, der diesen ersetzt.',
+      reasonHint: 'Der Grund wird gespeichert und auf kein Dokument gedruckt.',
+      now: 'Endgültig zurückziehen',
+    },
   },
   invoices: {
     createDraft: 'Entwurf erstellen',
-    createDraftIntro:
-      'Ein Entwurf enthält die Ladevorgänge eines Kunden, die im Abrechnungszeitraum begonnen haben, einen Preis haben und auf keiner anderen Rechnung stehen.',
     customer: 'Kunde',
     chooseCustomer: 'Kunde wählen …',
     billingPeriod: 'Abrechnungszeitraum',
-    drafts: 'Entwürfe',
     noDrafts: 'Keine Entwürfe.',
     draft: 'Entwurf',
     draftOf: 'Entwurf für {{name}}',
     number: 'Rechnungsnummer',
     invoiceDate: 'Rechnungsdatum',
     total: 'Gesamtbetrag (brutto)',
+    totalWithoutVat: 'Gesamtbetrag',
     includedVat: 'darin enthaltene Umsatzsteuer ({{rate}})',
     net: 'Nettobetrag',
+    grossAtRate: 'davon zu {{rate}} (brutto)',
+    netAtRate: 'Nettobetrag zu {{rate}}',
+    taxRegime: 'Besteuerungsart',
     lines: 'Ladevorgänge',
     unitPrice: 'Preis je kWh (brutto)',
+    flatFee: 'Pauschale (brutto)',
     amount: 'Betrag (brutto)',
-    noAmount: 'kein Betrag',
+    unitPriceWithoutVat: 'Preis je kWh',
+    flatFeeWithoutVat: 'Pauschale',
+    amountWithoutVat: 'Betrag',
+    unitPriceNet: 'Preis je kWh (netto)',
+    flatFeeNet: 'Pauschale (netto)',
+    amountNet: 'Betrag (netto)',
+    netSum: 'Summe (netto)',
+    addedVat: 'zuzüglich Umsatzsteuer ({{rate}})',
+    netSumAtRate: 'davon zu {{rate}} (netto)',
+    priceKinds: { gross: 'Bruttopreise', net: 'Nettopreise' },
+    severalDraftsCreated:
+      'Für diesen Kunden sind {{count}} Entwürfe entstanden: Rechnungsentwürfe je Besteuerungsart und Preisart, Ladebeleg-Entwürfe je Zuordnung und Belegzeitraum. Jeder Entwurf wird für sich geprüft und ausgestellt.',
     review: 'Prüfen',
     preview: 'Vorschau',
     openPreview: 'Vorschau öffnen',
@@ -190,18 +965,145 @@ export const de = {
     blockers: {
       operatorName: 'Der Firmenname des Betreibers fehlt.',
       operatorAddress: 'Die Anschrift des Betreibers ist unvollständig.',
-      operatorTaxIdentifier: 'Steuernummer oder USt-IdNr. des Betreibers fehlt (Einstellungen).',
+      operatorTaxIdentifier: 'Eine Steuerangabe des Betreibers fehlt ({{identifiers}}).',
+      customerName: 'Der Name des Kunden fehlt.',
       customerAddress: 'Die Anschrift des Kunden ist unvollständig.',
+      paymentTerm: 'Das Zahlungsziel fehlt.',
       lineWithoutAmount:
-        'Ein Ladevorgang hat keinen Betrag mehr, weil sein Preis oder seine Zählerstände fehlen.',
+        'Der Entwurf hat eine gesperrte Zeile. Beheben Sie die Ursache oder entfernen Sie die Zeile vom Entwurf.',
+      referenceValueMissing:
+        'Ein Referenzwert, den dieser Entwurf braucht, hat für den Zeitraum weder einen ausgelieferten Wert noch eine Überschreibung. Legen Sie eine Überschreibung an:',
+      twoTaxRegimes:
+        'Die Besteuerungsart wurde geändert, seit dieser Entwurf erstellt wurde: Seine Ladevorgänge fallen nun unter zwei Besteuerungsarten. Löschen Sie den Entwurf und erstellen Sie die Entwürfe für den Zeitraum neu; je Besteuerungsart entsteht dann einer.',
+      twoPriceKinds:
+        'Die Besteuerungsart wurde geändert, seit dieser Entwurf erstellt wurde: Er enthält nun Ladevorgänge zu Bruttopreisen und zu Nettopreisen. Löschen Sie den Entwurf und erstellen Sie die Entwürfe für den Zeitraum neu; je Preisart entsteht dann einer.',
     },
+    missingReferenceValue: '{{name}} am {{day}}: es fehlt ein Wert.',
+    blockedLine: 'gesperrte Zeile',
+    blockedHeld: 'Gesperrt: Der Ladevorgang ist zurückgehalten. {{reason}}',
+    blockedNoPrice: 'Gesperrt: Der Ladevorgang hat keinen Preis für seinen Starttag.',
+    removeLine: 'Entfernen',
+    refreshHint:
+      'Im Abrechnungszeitraum gibt es nicht abgerechnete Ladevorgänge dieses Kunden, die nicht auf dem Entwurf stehen (Anzahl: {{count}}).',
+    refresh: 'Entwurf aktualisieren',
     deleteDraft: 'Entwurf löschen',
-    issued: 'Ausgestellte Rechnungen',
-    noIssued: 'Noch keine ausgestellten Rechnungen.',
     openPdf: 'PDF öffnen',
     ofCustomer: 'Rechnungen dieses Kunden',
-    testInstanceHint:
-      'Diese Version kann Rechnungen noch nicht stornieren. Stellen Sie Rechnungen deshalb nur in einer Testinstallation aus.',
+    invoice: 'Rechnung',
+    issuedByUser: 'Ausgestellt von',
+    cancelledByUser: 'Storniert von',
+    dueOn: 'Fällig am',
+    cancels: 'Storniert die Rechnung',
+    cancelledBy: 'Diese Rechnung wurde storniert: {{cancellationInvoice}} {{number}} vom {{date}}.',
+    showCancellationInvoice: '{{cancellationInvoice}} anzeigen',
+    cancellationReason: 'Grund der Stornierung',
+    status: {
+      label: 'Status',
+      open: 'offen',
+      overdue: 'offen, überfällig',
+      paid: 'bezahlt',
+      cancelled: 'storniert',
+    },
+    payment: {
+      title: 'Zahlungsstatus',
+      intro:
+        'Der Zahlungsstatus wird von Hand gesetzt und lässt sich jederzeit zurücknehmen. Es gibt keine Teilzahlungen und keine Beträge.',
+      paidDate: 'Bezahlt am',
+      note: 'Notiz',
+      noteOptional: 'Notiz (optional)',
+      markPaid: 'Als bezahlt markieren',
+      markOpen: 'Wieder als offen markieren',
+      paidOn: 'Bezahlt am {{date}}.',
+      overdueHint: 'Das Fälligkeitsdatum ist überschritten.',
+    },
+    cancel: {
+      title: 'Stornieren',
+      intro:
+        'Eine ausgestellte Rechnung wird nie geändert. Zur Korrektur wird sie vollständig storniert; danach können ihre Ladevorgänge neu abgerechnet werden.',
+      action: 'Rechnung stornieren …',
+      confirm:
+        'Stornieren lässt sich nicht rückgängig machen: Das Dokument, das sie storniert ({{cancellationInvoice}}), wird sofort mit der nächsten Rechnungsnummer und dem heutigen Datum ausgestellt, und die Ladevorgänge dieser Rechnung sind wieder nicht abgerechnet.',
+      paidWarning:
+        'Diese Rechnung ist als bezahlt markiert. Eine Erstattung müssen Sie außerhalb dieser Anwendung vornehmen.',
+      reasonHint: 'Der Grund wird gespeichert und auf kein Dokument gedruckt.',
+      now: 'Endgültig stornieren',
+    },
+  },
+  delivery: {
+    title: 'Zustellung',
+    intro:
+      'Jede Zustellung, per E-Mail oder als Download, wird festgehalten. Bekannt ist nur, was der Mailserver beim Senden antwortet: ob die E-Mail ankommt, erfährt die Anwendung nicht.',
+    notYetSent: 'Noch nicht versendet',
+    download: 'Herunterladen',
+    send: 'Per E-Mail senden',
+    none: 'Noch keine Zustellung.',
+    blocked: {
+      cancelled:
+        'Eine stornierte Rechnung kann nicht mehr per E-Mail versendet werden. Sie bleibt herunterladbar.',
+      withdrawn:
+        'Ein zurückgezogener Ladebeleg kann nicht mehr per E-Mail versendet werden. Er bleibt herunterladbar.',
+      customerArchived:
+        'Die Dokumente eines archivierten Kunden können nicht per E-Mail versendet werden. Sie bleiben herunterladbar.',
+    },
+    columns: {
+      time: 'Zeitpunkt',
+      user: 'Benutzer',
+      channel: 'Weg',
+      recipients: 'Empfänger',
+      outcome: 'Ergebnis',
+    },
+    channels: { email: 'E-Mail', download: 'Download' },
+    outcomes: { accepted: 'An den Mailserver übergeben', failed: 'Fehlgeschlagen' },
+    bcc: 'BCC: {{address}}',
+    dialog: {
+      title: '{{number}} per E-Mail senden',
+      recipients: 'Empfänger',
+      recipientsHint:
+        'Mehrere Adressen mit Komma trennen. Die Angabe gilt nur für diese Zustellung; die Adresse des Kunden bleibt, wie sie ist.',
+      noCustomerEmail: 'Beim Kunden ist keine E-Mail-Adresse hinterlegt.',
+      bccNote: 'Eine Blindkopie geht an {{address}}.',
+      attachment:
+        'Das PDF wird angehängt. Der Text der E-Mail ist fest und in der Sprache des Dokuments.',
+      sendNow: 'Senden',
+      close: 'Schließen',
+    },
+    result: {
+      accepted: 'An den Mailserver übergeben.',
+      failed: 'Die Zustellung ist fehlgeschlagen. Antwort des Mailservers: {{response}}',
+    },
+    sendAll: {
+      title: 'Alle senden',
+      intro:
+        'Die soeben ausgestellten Dokumente, die noch nicht versendet sind, gehen jeweils als eine E-Mail an die Adresse des Kunden.',
+      action: 'Alle senden',
+      confirm_one: '{{count}} Dokument wird jetzt per E-Mail versendet:',
+      confirm_other: '{{count}} Dokumente werden jetzt per E-Mail versendet:',
+      nothingToSend: 'Kein Dokument der Liste hat einen Empfänger.',
+      downloadOnly: 'keine E-Mail-Adresse: nur Download, wird übersprungen',
+      now: 'Jetzt senden',
+      sending: 'Wird gesendet …',
+      done: '{{accepted}} an den Mailserver übergeben, {{failed}} fehlgeschlagen, {{skipped}} übersprungen.',
+      forget: 'Liste leeren',
+    },
+    settings: {
+      title: 'E-Mail',
+      intro:
+        'Dokumente gehen als PDF-Anhang einer E-Mail mit festem Text an den Kunden. Absender ist {{from}} mit dem Firmennamen als Anzeigenamen.',
+      downloadOnly:
+        'Für diese Instanz sind keine SMTP-Einstellungen hinterlegt: Dokumente lassen sich nur herunterladen. Die Angaben hier gelten, sobald das Senden von E-Mails eingerichtet ist.',
+      replyTo: 'Antwortadresse (Reply-To, optional)',
+      replyToHint: 'Leer: Antworten gehen an die Absenderadresse.',
+      bcc: 'BCC-Adresse (optional)',
+      bccHint: 'Erhält eine Blindkopie jeder ausgehenden E-Mail.',
+      signatures: { de: 'Signatur, deutsch', en: 'Signatur, englisch' },
+      signatureHint:
+        'Leer: Es wird eine Signatur aus Firmenname, Anschrift und Antwortadresse erzeugt.',
+      generated: 'Erzeugte Signatur:',
+      test: 'Test-E-Mail senden',
+      testIntro: 'Die Test-E-Mail geht an Ihre eigene Adresse.',
+      testAccepted: 'An den Mailserver übergeben, für {{recipient}}.',
+      testFailed: 'Die Test-E-Mail ist fehlgeschlagen. Antwort des Mailservers: {{response}}',
+    },
   },
 }
 
