@@ -7,10 +7,12 @@ import { Card, Notice } from '@/components/Card'
 import { DraftPane } from '@/components/DraftPane'
 import { Field } from '@/components/Field'
 import { PageTitle } from '@/components/PageTitle'
+import { SendAll } from '@/components/SendAll'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { previousMonth, useFormat } from '@/lib/format'
+import { rememberIssued } from '@/lib/just-issued'
 import { useFailureText } from '@/lib/refusal'
 import { cn } from '@/lib/utils'
 import { ChargingReceiptDetail } from './ChargingReceiptDetail.tsx'
@@ -368,7 +370,14 @@ function ReviewDrafts({ selected }: { selected: { kind: DocumentKind; id: string
   const complete = drafts.filter((draft) => !draft.issueBlocked).length
   const [confirming, setConfirming] = useState(false)
   const issueAll = useMutation(
-    api.invoicingRun.issueAll.mutationOptions({ onSettled: () => setConfirming(false) }),
+    api.invoicingRun.issueAll.mutationOptions({
+      // "Send all" covers them.
+      onSuccess: ({ issued }) =>
+        rememberIssued(
+          drafts.flatMap(({ kind, id }) => (issued.includes(id) ? [{ kind, id }] : [])),
+        ),
+      onSettled: () => setConfirming(false),
+    }),
   )
 
   return (
@@ -508,6 +517,7 @@ export function InvoicingRun({ selects = 'invoice' }: { selects?: DocumentKind }
       <PageTitle>{t('nav.invoicingRun')}</PageTitle>
       <CreateDrafts />
       <ReviewDrafts selected={id ? { kind: selects, id } : undefined} />
+      <SendAll />
       <CreateSingleDraft />
     </>
   )

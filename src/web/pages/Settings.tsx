@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AddressFields } from '@/components/AddressFields'
 import { Card, Notice } from '@/components/Card'
+import { EmailSettings } from '@/components/EmailSettings'
 import { Field } from '@/components/Field'
 import { PageTitle } from '@/components/PageTitle'
 import { ReferenceValuesCard, TaxRegimeCard } from '@/components/TaxSettings'
@@ -86,6 +87,7 @@ export function Settings() {
         )}
       </Card>
       <ReferenceValuesCard />
+      <EmailSettings />
     </>
   )
 }
