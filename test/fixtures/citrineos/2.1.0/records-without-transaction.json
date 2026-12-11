@@ -1,0 +1,10 @@
+{
+  "query": "{\n  StartTransactions(where: {transactionDatabaseId: {_is_null: true}}, order_by: {id: asc}) { connectorDatabaseId createdAt id idTokenDatabaseId meterStart ocppConnectionName reservationId tenantId timestamp transactionCreatedAt transactionDatabaseId updatedAt }\n  StopTransactions(where: {transactionDatabaseId: {_is_null: true}}, order_by: {id: asc}) { createdAt id idTokenType idTokenValue meterStop ocppConnectionName reason tenantId timestamp transactionCreatedAt transactionDatabaseId updatedAt }\n  MeterValues(where: {transactionDatabaseId: {_is_null: true}}, order_by: {id: asc}) { connectorId createdAt id sampledValue stopTransactionDatabaseId tariffId tenantId timestamp transactionCreatedAt transactionDatabaseId transactionEventId transactionId updatedAt }\n}",
+  "response": {
+    "data": {
+      "StartTransactions": [],
+      "StopTransactions": [],
+      "MeterValues": []
+    }
+  }
+}

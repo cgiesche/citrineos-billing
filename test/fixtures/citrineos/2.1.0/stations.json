@@ -1,0 +1,143 @@
+{
+  "query": "{\n  ChargingStations(order_by: {id: asc}) {\n    capabilities chargeBoxSerialNumber chargePointModel chargePointSerialNumber chargePointVendor connectedWebsocketServerConfigId coordinates createdAt firmwareVersion floorLevel iccid id imsi isOnline lastConnectedAt latestOcppMessageTimestamp locationId meterSerialNumber meterType ocppConnectionName parkingRestrictions protocol tenantId updatedAt use16StatusNotification0\n    Evses(order_by: {id: asc}) {\n      createdAt evseId evseTypeId id physicalReference removed stationId tenantId updatedAt\n      Connectors(order_by: {id: asc}) { connectorId createdAt errorCode evseId evseTypeConnectorId format id info latestStatusNotificationId maximumAmperage maximumPowerWatts maximumVoltage powerType stationId status tariffId tenantId termsAndConditionsUrl timestamp type updatedAt vendorErrorCode vendorId }\n    }\n  }\n}",
+  "response": {
+    "data": {
+      "ChargingStations": [
+        {
+          "capabilities": null,
+          "chargeBoxSerialNumber": null,
+          "chargePointModel": "Scripted 1.6",
+          "chargePointSerialNumber": "SIM-16-0001",
+          "chargePointVendor": "Simulator",
+          "connectedWebsocketServerConfigId": null,
+          "coordinates": null,
+          "createdAt": "2026-12-11T07:13:16.543+00:00",
+          "firmwareVersion": "1.0.0",
+          "floorLevel": null,
+          "iccid": null,
+          "id": 2,
+          "imsi": null,
+          "isOnline": false,
+          "lastConnectedAt": "2026-12-11T07:13:16.543+00:00",
+          "latestOcppMessageTimestamp": "2026-12-11T07:13:17.632+00:00",
+          "locationId": 1,
+          "meterSerialNumber": "SIM-METER-16-0001",
+          "meterType": null,
+          "ocppConnectionName": "SIM-16",
+          "parkingRestrictions": null,
+          "protocol": "ocpp1.6",
+          "tenantId": 1,
+          "updatedAt": "2026-12-11T07:13:17.785+00:00",
+          "use16StatusNotification0": true,
+          "Evses": [
+            {
+              "createdAt": "2026-12-11T07:13:16.647+00:00",
+              "evseId": null,
+              "evseTypeId": null,
+              "id": 1,
+              "physicalReference": null,
+              "removed": null,
+              "stationId": 2,
+              "tenantId": 1,
+              "updatedAt": "2026-12-11T07:13:16.647+00:00",
+              "Connectors": [
+                {
+                  "connectorId": 1,
+                  "createdAt": "2026-12-11T07:13:16.655+00:00",
+                  "errorCode": "NoError",
+                  "evseId": 1,
+                  "evseTypeConnectorId": null,
+                  "format": null,
+                  "id": 1,
+                  "info": null,
+                  "latestStatusNotificationId": 1,
+                  "maximumAmperage": null,
+                  "maximumPowerWatts": null,
+                  "maximumVoltage": null,
+                  "powerType": null,
+                  "stationId": 2,
+                  "status": "Available",
+                  "tariffId": null,
+                  "tenantId": 1,
+                  "termsAndConditionsUrl": null,
+                  "timestamp": "2026-12-11T03:08:16.525+00:00",
+                  "type": null,
+                  "updatedAt": "2026-12-11T07:13:16.659+00:00",
+                  "vendorErrorCode": null,
+                  "vendorId": null
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "capabilities": null,
+          "chargeBoxSerialNumber": null,
+          "chargePointModel": "Scripted 2.0.1",
+          "chargePointSerialNumber": "SIM-201-0001",
+          "chargePointVendor": "Simulator",
+          "connectedWebsocketServerConfigId": null,
+          "coordinates": null,
+          "createdAt": "2026-12-11T07:13:16.562+00:00",
+          "firmwareVersion": "1.0.0",
+          "floorLevel": null,
+          "iccid": null,
+          "id": 3,
+          "imsi": null,
+          "isOnline": false,
+          "lastConnectedAt": "2026-12-11T07:13:16.562+00:00",
+          "latestOcppMessageTimestamp": "2026-12-11T07:13:17.73+00:00",
+          "locationId": 1,
+          "meterSerialNumber": null,
+          "meterType": null,
+          "ocppConnectionName": "SIM-201",
+          "parkingRestrictions": null,
+          "protocol": "ocpp2.0.1",
+          "tenantId": 1,
+          "updatedAt": "2026-12-11T07:13:17.786+00:00",
+          "use16StatusNotification0": true,
+          "Evses": [
+            {
+              "createdAt": "2026-12-11T07:13:16.727+00:00",
+              "evseId": null,
+              "evseTypeId": 1,
+              "id": 2,
+              "physicalReference": null,
+              "removed": null,
+              "stationId": 3,
+              "tenantId": 1,
+              "updatedAt": "2026-12-11T07:13:16.727+00:00",
+              "Connectors": [
+                {
+                  "connectorId": null,
+                  "createdAt": "2026-12-11T07:13:16.742+00:00",
+                  "errorCode": "NoError",
+                  "evseId": 2,
+                  "evseTypeConnectorId": 1,
+                  "format": null,
+                  "id": 2,
+                  "info": null,
+                  "latestStatusNotificationId": 2,
+                  "maximumAmperage": null,
+                  "maximumPowerWatts": null,
+                  "maximumVoltage": null,
+                  "powerType": null,
+                  "stationId": 3,
+                  "status": "Available",
+                  "tariffId": null,
+                  "tenantId": 1,
+                  "termsAndConditionsUrl": null,
+                  "timestamp": "2026-12-11T03:08:16.525+00:00",
+                  "type": null,
+                  "updatedAt": "2026-12-11T07:13:16.745+00:00",
+                  "vendorErrorCode": null,
+                  "vendorId": null
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

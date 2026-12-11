@@ -1,0 +1,39 @@
+{
+  "query": "{\n  Locations(order_by: {id: asc}) { address city coordinates country createdAt facilities id name openingHours parkingType postalCode publishUpstream state tenantId timeZone updatedAt }\n}",
+  "response": {
+    "data": {
+      "Locations": [
+        {
+          "address": "Musterstraße 1",
+          "city": "Musterstadt",
+          "coordinates": {
+            "type": "Point",
+            "crs": {
+              "type": "name",
+              "properties": {
+                "name": "urn:ogc:def:crs:EPSG::4326"
+              }
+            },
+            "coordinates": [
+              10.4515,
+              51.1657
+            ]
+          },
+          "country": "DE",
+          "createdAt": "2026-12-11T07:13:16.509476+00:00",
+          "facilities": null,
+          "id": 1,
+          "name": "Musterhof",
+          "openingHours": null,
+          "parkingType": null,
+          "postalCode": "12345",
+          "publishUpstream": true,
+          "state": "",
+          "tenantId": 1,
+          "timeZone": "Europe/Berlin",
+          "updatedAt": "2026-12-11T07:13:16.509476+00:00"
+        }
+      ]
+    }
+  }
+}

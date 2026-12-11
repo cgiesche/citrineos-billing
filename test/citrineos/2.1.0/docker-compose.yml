@@ -1,0 +1,99 @@
+# Test CitrineOS for fixture capture (spec sections 15.5 and 16): CitrineOS
+# release 2.1.0 with the Hasura it ships its metadata for. Started and torn
+# down by `pnpm capture:fixtures`; nothing here is meant to stay running, and
+# nothing is stored outside the containers.
+#
+# Every password below is a throwaway value of this local stack.
+name: citrineos-billing-capture-2-1-0
+
+services:
+  citrine:
+    image: ghcr.io/citrineos/citrineos-server:v2.1.0
+    environment:
+      APP_NAME: "all"
+      DB_STRATEGY: "migrate"
+      CITRINEOS_HOST: "0.0.0.0"
+      CITRINEOS_DATABASE_HOST: "ocpp-db"
+      CITRINEOS_MESSAGEBROKER_AMQP_URL: "amqp://guest:guest@amqp-broker:5672"
+      CITRINEOS_FILEACCESS_LOCAL_DEFAULTFILEPATH: "/usr/local/apps/citrineos/apps/ocpp-server/dist/assets"
+      CITRINEOS_SWAGGER_LOGOPATH: "/usr/local/apps/citrineos/apps/ocpp-server/dist/assets/logo.png"
+    depends_on:
+      ocpp-db:
+        condition: service_healthy
+      amqp-broker:
+        condition: service_healthy
+    ports:
+      # 8081 is the websocket server without station authentication (security
+      # profile 0) that accepts unknown Stations.
+      - "127.0.0.1:${CAPTURE_OCPP_PORT:-18081}:8081"
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - node -e "require('net').createConnection(8080, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+
+  amqp-broker:
+    image: rabbitmq:3-management
+    environment:
+      RABBITMQ_DEFAULT_USER: "guest"
+      RABBITMQ_DEFAULT_PASS: "guest"
+    healthcheck:
+      test: rabbitmq-diagnostics -q check_port_connectivity
+      interval: 5s
+      timeout: 10s
+      retries: 12
+
+  ocpp-db:
+    image: postgis/postgis:16-3.5
+    platform: linux/amd64
+    environment:
+      POSTGRES_DB: citrine
+      POSTGRES_USER: citrine
+      POSTGRES_PASSWORD: "citrine"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432 -U citrine -d citrine"]
+      interval: 5s
+      timeout: 10s
+      retries: 12
+      start_period: 10s
+
+  # The Hasura metadata belongs to the release: it is copied out of the server
+  # image, the way the CitrineOS Kubernetes setup does it.
+  hasura-metadata:
+    image: ghcr.io/citrineos/citrineos-server:v2.1.0
+    entrypoint:
+      - sh
+      - -c
+      - cp -r /usr/local/apps/citrineos/apps/ocpp-server/db/hasura-metadata/. /hasura-metadata/
+    volumes:
+      - hasura-metadata:/hasura-metadata
+
+  graphql-engine:
+    image: hasura/graphql-engine:v2.40.3.cli-migrations-v3
+    volumes:
+      - hasura-metadata:/hasura-metadata
+    depends_on:
+      citrine:
+        condition: service_healthy
+      hasura-metadata:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${CAPTURE_HASURA_PORT:-18090}:8080"
+    environment:
+      HASURA_GRAPHQL_DATABASE_URL: postgres://citrine:citrine@ocpp-db:5432/citrine
+      # With an admin secret set, the capture can ask as the role `user` of
+      # tenant 1, which is what the billing service's token carries.
+      HASURA_GRAPHQL_ADMIN_SECRET: "capture-only"
+      HASURA_GRAPHQL_ENABLE_TELEMETRY: "false"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
+      start_period: 10s
+
+volumes:
+  hasura-metadata:

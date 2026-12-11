@@ -187,7 +187,7 @@ Tickets: [CitrineOS data access surface](https://github.com/cgiesche/citrineos-b
 - Station name, meter serial number and Location data on a Transaction follow CitrineOS until Issue freezes them on the document.
 - Meter readings by protocol:
   - OCPP 1.6: from the Station's start and stop records. Verified on the live instance.
-  - OCPP 2.0.1: the first and last energy register value of the Transaction (UA-2). A Transaction whose readings cannot be determined is a Held Transaction.
+  - OCPP 2.0.1: the first and last energy register value of the Transaction, from its meter values (UA-2, confirmed with a simulated Station). A Transaction whose readings cannot be determined is a Held Transaction.
 - Facts about the source data the adapter must respect: CitrineOS mixes units (`Transactions.meterStart` in kWh, start and stop records and meter values in Wh); `timeSpentCharging` is the duration, not charging time, and is not used; `Evses.evseId` is not an EVSE ID in the public format and is not printed.
 
 ### 3.4 Changes after import
@@ -757,7 +757,7 @@ Environment variables, validated at startup with one clear error per missing or 
 
 Documents are tested on the template input and on text extracted from the rendered PDF, not by pixel comparison. A small Playwright suite covers the main flow (assign, run, review, issue) against a fake OIDC provider.
 
-**Fixture capture comes first.** The first implementation issue of the CitrineOS adapter sets up a test CitrineOS in Docker Compose with a station simulator, provokes a Transaction without an Authorization and an OCPP 2.0.1 Transaction, and records the Hasura responses as fixtures. It also records a plain OCPP 1.6 Transaction from the simulator: every fixture in the repo comes from the test CitrineOS, none from the Operator's live instance. The capture precedes all adapter code, including the first runnable slice (section 22). The changes-after-Issue comparison is tested with altered copies of the fixtures. The choice of simulator is left to that issue.
+**Fixture capture comes first.** The first implementation issue of the CitrineOS adapter sets up a test CitrineOS in Docker Compose with a station simulator, provokes a Transaction without an Authorization and an OCPP 2.0.1 Transaction, and records the Hasura responses as fixtures. It also records a plain OCPP 1.6 Transaction from the simulator: every fixture in the repo comes from the test CitrineOS, none from the Operator's live instance. The capture precedes all adapter code, including the first runnable slice (section 22). The changes-after-Issue comparison is tested with altered copies of the fixtures. The simulator is a scripted OCPP client in the repo; the reasons and the capture command are in `test/citrineos/README.md`, what the capture found in `docs/findings/`.
 
 ## 17. Calibration law: the Operator's responsibility
 
@@ -786,12 +786,14 @@ Tickets: [Calibration-law rules for kWh billing without signed meter values](htt
 
 Decided in [Unverified ingestion cases](https://github.com/cgiesche/citrineos-billing/issues/19). None was observed on the live instance, which holds one clean OCPP 1.6 Transaction. Every implementation issue that touches a case links to its entry.
 
+UA-1 and UA-2 were checked by the fixture capture against a test CitrineOS 2.1.0 with simulated Stations; the entries below say what it found, and [the findings note](findings/citrineos-2.1.0-fixture-capture.md) holds the detail.
+
 When a check contradicts the reasoning: if the decided behaviour still holds, the adapter is fixed within the build and the entry is updated. If it cannot hold, the build of that case stops, the question goes back to the Operator as a new issue, and the safe outcome ships.
 
 | | Assumption | If it is wrong | Check |
 | --- | --- | --- | --- |
-| **UA-1** Transactions without an Authorization | A Transaction started with a token unknown to CitrineOS is stored with no Authorization link, and the raw token is readable from the Transaction's event or start record. | The adapter reads the row differently. The behaviour holds either way: an Unassigned Transaction that can only be dismissed. | Fixture capture: provoke one with a station simulator and record the Hasura response. |
-| **UA-2** OCPP 2.0.1 meter readings | The start and end readings are the first and last energy register value of the Transaction, reachable through Hasura. | Readings cannot be determined and the Transaction is a Held Transaction that can only be dismissed. If register values are not reachable at all, the case goes back to the Operator. | Fixture capture with a simulated 2.0.1 Station. A simulator shows where CitrineOS puts the values, not what a real Station reports. |
+| **UA-1** Transactions without an Authorization | A Transaction started with a token unknown to CitrineOS is stored with no Authorization link, and the raw token is readable from the Transaction's event or start record. **Checked: holds in part.** An OCPP 2.0.1 Transaction is stored with no Authorization link. Its token is on no record of the Transaction; CitrineOS holds it only in its log of OCPP messages. An OCPP 1.6 start with an unknown token is refused and stored as no Transaction at all. | The adapter reads the row differently. The behaviour holds either way: an Unassigned Transaction that can only be dismissed. **OCPP 2.0.1: it holds**; where the token comes from, if from anywhere, is settled with the adapter. **OCPP 1.6: there is no Transaction** for the behaviour to apply to; the question is back with the Operator in [OCPP 1.6 starts with a token unknown to CitrineOS leave no Transaction](https://github.com/cgiesche/citrineos-billing/issues/69). | Fixture capture: provoke one with a station simulator and record the Hasura response. **Done.** |
+| **UA-2** OCPP 2.0.1 meter readings | The start and end readings are the first and last energy register value of the Transaction, reachable through Hasura. **Checked: holds.** The values are the Transaction's meter values, in the unit the Station sent. | Readings cannot be determined and the Transaction is a Held Transaction that can only be dismissed. If register values are not reachable at all, the case goes back to the Operator. **They are reachable; nothing went back.** | Fixture capture with a simulated 2.0.1 Station. **Done.** A simulator shows where CitrineOS puts the values, not what a real Station reports. |
 | **UA-3** Changes after Issue | Comparing every copied field detects whatever CitrineOS changes on a finished Transaction, without knowing which changes it makes. | The mark fires too often or not at all. Documents stay untouched in either case; noise is adjusted after the first real months. | Adapter tests with altered copies of the fixtures. |
 
 ### 19.2 Legal and tax

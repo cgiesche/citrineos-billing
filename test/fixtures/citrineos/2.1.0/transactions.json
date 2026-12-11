@@ -1,0 +1,719 @@
+{
+  "query": "{\n  Transactions(order_by: {id: asc}) {\n    authorizationId chargingState connectorId createdAt customData endTime evseId id isActive locationId meterStart remoteStartId startTime stationId stoppedReason tariffId tenantId timeSpentCharging totalCost totalKwh transactionId transactionLimit updatedAt\n    StartTransaction { connectorDatabaseId createdAt id idTokenDatabaseId meterStart ocppConnectionName reservationId tenantId timestamp transactionCreatedAt transactionDatabaseId updatedAt }\n    StopTransaction { createdAt id idTokenType idTokenValue meterStop ocppConnectionName reason tenantId timestamp transactionCreatedAt transactionDatabaseId updatedAt }\n    TransactionEvents(order_by: {seqNo: asc}) { cableMaxCurrent createdAt eventType evseId id idTokenType idTokenValue numberOfPhasesUsed ocppConnectionName offline reservationId seqNo tenantId timestamp transactionCreatedAt transactionDatabaseId transactionInfo triggerReason updatedAt }\n    MeterValues(order_by: [{timestamp: asc}, {id: asc}]) { connectorId createdAt id sampledValue stopTransactionDatabaseId tariffId tenantId timestamp transactionCreatedAt transactionDatabaseId transactionEventId transactionId updatedAt }\n  }\n}",
+  "response": {
+    "data": {
+      "Transactions": [
+        {
+          "authorizationId": 1,
+          "chargingState": null,
+          "connectorId": 1,
+          "createdAt": "2026-12-11T07:13:16.849+00:00",
+          "customData": null,
+          "endTime": "2026-12-11T04:43:16.525+00:00",
+          "evseId": 1,
+          "id": 2,
+          "isActive": false,
+          "locationId": 1,
+          "meterStart": 1500,
+          "remoteStartId": null,
+          "startTime": "2026-12-11T03:13:16.525+00:00",
+          "stationId": 2,
+          "stoppedReason": "Local",
+          "tariffId": null,
+          "tenantId": 1,
+          "timeSpentCharging": 5400,
+          "totalCost": 0,
+          "totalKwh": 7.25,
+          "transactionId": "1",
+          "transactionLimit": null,
+          "updatedAt": "2026-12-11T07:13:17.027+00:00",
+          "StartTransaction": {
+            "connectorDatabaseId": 1,
+            "createdAt": "2026-12-11T07:13:16.852+00:00",
+            "id": 2,
+            "idTokenDatabaseId": null,
+            "meterStart": 1500000,
+            "ocppConnectionName": "SIM-16",
+            "reservationId": null,
+            "tenantId": 1,
+            "timestamp": "2026-12-11T03:13:16.525+00:00",
+            "transactionCreatedAt": "2026-12-11T07:13:16.849+00:00",
+            "transactionDatabaseId": 2,
+            "updatedAt": "2026-12-11T07:13:16.852+00:00"
+          },
+          "StopTransaction": {
+            "createdAt": "2026-12-11T07:13:17.007+00:00",
+            "id": 2,
+            "idTokenType": null,
+            "idTokenValue": null,
+            "meterStop": 1507250,
+            "ocppConnectionName": "SIM-16",
+            "reason": "Local",
+            "tenantId": 1,
+            "timestamp": "2026-12-11T04:43:16.525+00:00",
+            "transactionCreatedAt": "2026-12-11T07:13:16.849+00:00",
+            "transactionDatabaseId": 2,
+            "updatedAt": "2026-12-11T07:13:17.007+00:00"
+          },
+          "TransactionEvents": [],
+          "MeterValues": [
+            {
+              "connectorId": 1,
+              "createdAt": "2026-12-11T07:13:16.892+00:00",
+              "id": 2,
+              "sampledValue": [
+                {
+                  "value": 1502400,
+                  "context": "Sample.Periodic",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unitOfMeasure": {
+                    "unit": "Wh",
+                    "multiplier": 0
+                  }
+                }
+              ],
+              "stopTransactionDatabaseId": null,
+              "tariffId": null,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T03:43:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:16.849+00:00",
+              "transactionDatabaseId": 2,
+              "transactionEventId": null,
+              "transactionId": "1",
+              "updatedAt": "2026-12-11T07:13:16.892+00:00"
+            },
+            {
+              "connectorId": 1,
+              "createdAt": "2026-12-11T07:13:16.942+00:00",
+              "id": 3,
+              "sampledValue": [
+                {
+                  "value": 1504900,
+                  "context": "Sample.Periodic",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unitOfMeasure": {
+                    "unit": "Wh",
+                    "multiplier": 0
+                  }
+                }
+              ],
+              "stopTransactionDatabaseId": null,
+              "tariffId": null,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T04:13:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:16.849+00:00",
+              "transactionDatabaseId": 2,
+              "transactionEventId": null,
+              "transactionId": "1",
+              "updatedAt": "2026-12-11T07:13:16.942+00:00"
+            }
+          ]
+        },
+        {
+          "authorizationId": 2,
+          "chargingState": "EVConnected",
+          "connectorId": 2,
+          "createdAt": "2026-12-11T07:13:17.117+00:00",
+          "customData": null,
+          "endTime": "2026-12-11T05:23:16.525+00:00",
+          "evseId": 2,
+          "id": 3,
+          "isActive": false,
+          "locationId": 1,
+          "meterStart": 820,
+          "remoteStartId": null,
+          "startTime": "2026-12-11T03:23:16.525+00:00",
+          "stationId": 3,
+          "stoppedReason": "Local",
+          "tariffId": null,
+          "tenantId": 1,
+          "timeSpentCharging": 7200,
+          "totalCost": null,
+          "totalKwh": 11.5,
+          "transactionId": "3f1c2a50-0000-4000-8000-000000000001",
+          "transactionLimit": null,
+          "updatedAt": "2026-12-11T07:13:17.291+00:00",
+          "StartTransaction": null,
+          "StopTransaction": null,
+          "TransactionEvents": [
+            {
+              "cableMaxCurrent": null,
+              "createdAt": "2026-12-11T07:13:17.119+00:00",
+              "eventType": "Started",
+              "evseId": null,
+              "id": 2,
+              "idTokenType": "ISO14443",
+              "idTokenValue": "04F6E5D4C3B2A1",
+              "numberOfPhasesUsed": null,
+              "ocppConnectionName": "SIM-201",
+              "offline": false,
+              "reservationId": null,
+              "seqNo": 0,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T03:23:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.117+00:00",
+              "transactionDatabaseId": 3,
+              "transactionInfo": {
+                "transactionId": "3f1c2a50-0000-4000-8000-000000000001",
+                "chargingState": "Charging"
+              },
+              "triggerReason": "Authorized",
+              "updatedAt": "2026-12-11T07:13:17.119+00:00"
+            },
+            {
+              "cableMaxCurrent": null,
+              "createdAt": "2026-12-11T07:13:17.172+00:00",
+              "eventType": "Updated",
+              "evseId": null,
+              "id": 3,
+              "idTokenType": null,
+              "idTokenValue": null,
+              "numberOfPhasesUsed": null,
+              "ocppConnectionName": "SIM-201",
+              "offline": false,
+              "reservationId": null,
+              "seqNo": 1,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T04:03:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.117+00:00",
+              "transactionDatabaseId": 3,
+              "transactionInfo": {
+                "transactionId": "3f1c2a50-0000-4000-8000-000000000001",
+                "chargingState": "Charging"
+              },
+              "triggerReason": "MeterValuePeriodic",
+              "updatedAt": "2026-12-11T07:13:17.172+00:00"
+            },
+            {
+              "cableMaxCurrent": null,
+              "createdAt": "2026-12-11T07:13:17.223+00:00",
+              "eventType": "Updated",
+              "evseId": null,
+              "id": 4,
+              "idTokenType": null,
+              "idTokenValue": null,
+              "numberOfPhasesUsed": null,
+              "ocppConnectionName": "SIM-201",
+              "offline": false,
+              "reservationId": null,
+              "seqNo": 2,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T04:43:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.117+00:00",
+              "transactionDatabaseId": 3,
+              "transactionInfo": {
+                "transactionId": "3f1c2a50-0000-4000-8000-000000000001",
+                "chargingState": "Charging"
+              },
+              "triggerReason": "MeterValuePeriodic",
+              "updatedAt": "2026-12-11T07:13:17.223+00:00"
+            },
+            {
+              "cableMaxCurrent": null,
+              "createdAt": "2026-12-11T07:13:17.279+00:00",
+              "eventType": "Ended",
+              "evseId": null,
+              "id": 5,
+              "idTokenType": "ISO14443",
+              "idTokenValue": "04F6E5D4C3B2A1",
+              "numberOfPhasesUsed": null,
+              "ocppConnectionName": "SIM-201",
+              "offline": false,
+              "reservationId": null,
+              "seqNo": 3,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T05:23:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.117+00:00",
+              "transactionDatabaseId": 3,
+              "transactionInfo": {
+                "transactionId": "3f1c2a50-0000-4000-8000-000000000001",
+                "chargingState": "EVConnected",
+                "stoppedReason": "Local"
+              },
+              "triggerReason": "StopAuthorized",
+              "updatedAt": "2026-12-11T07:13:17.279+00:00"
+            }
+          ],
+          "MeterValues": [
+            {
+              "connectorId": null,
+              "createdAt": "2026-12-11T07:13:17.121+00:00",
+              "id": 4,
+              "sampledValue": [
+                {
+                  "value": 820000,
+                  "context": "Transaction.Begin",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unitOfMeasure": {
+                    "unit": "Wh",
+                    "multiplier": 0
+                  }
+                }
+              ],
+              "stopTransactionDatabaseId": null,
+              "tariffId": null,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T03:23:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.117+00:00",
+              "transactionDatabaseId": 3,
+              "transactionEventId": 2,
+              "transactionId": "3f1c2a50-0000-4000-8000-000000000001",
+              "updatedAt": "2026-12-11T07:13:17.121+00:00"
+            },
+            {
+              "connectorId": null,
+              "createdAt": "2026-12-11T07:13:17.173+00:00",
+              "id": 5,
+              "sampledValue": [
+                {
+                  "value": 823800,
+                  "context": "Sample.Periodic",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unitOfMeasure": {
+                    "unit": "Wh",
+                    "multiplier": 0
+                  }
+                }
+              ],
+              "stopTransactionDatabaseId": null,
+              "tariffId": null,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T04:03:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.117+00:00",
+              "transactionDatabaseId": 3,
+              "transactionEventId": 3,
+              "transactionId": "3f1c2a50-0000-4000-8000-000000000001",
+              "updatedAt": "2026-12-11T07:13:17.173+00:00"
+            },
+            {
+              "connectorId": null,
+              "createdAt": "2026-12-11T07:13:17.224+00:00",
+              "id": 6,
+              "sampledValue": [
+                {
+                  "value": 827700,
+                  "context": "Sample.Periodic",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unitOfMeasure": {
+                    "unit": "Wh",
+                    "multiplier": 0
+                  }
+                }
+              ],
+              "stopTransactionDatabaseId": null,
+              "tariffId": null,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T04:43:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.117+00:00",
+              "transactionDatabaseId": 3,
+              "transactionEventId": 4,
+              "transactionId": "3f1c2a50-0000-4000-8000-000000000001",
+              "updatedAt": "2026-12-11T07:13:17.224+00:00"
+            },
+            {
+              "connectorId": null,
+              "createdAt": "2026-12-11T07:13:17.28+00:00",
+              "id": 7,
+              "sampledValue": [
+                {
+                  "value": 831500,
+                  "context": "Transaction.End",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unitOfMeasure": {
+                    "unit": "Wh",
+                    "multiplier": 0
+                  }
+                }
+              ],
+              "stopTransactionDatabaseId": null,
+              "tariffId": null,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T05:23:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.117+00:00",
+              "transactionDatabaseId": 3,
+              "transactionEventId": 5,
+              "transactionId": "3f1c2a50-0000-4000-8000-000000000001",
+              "updatedAt": "2026-12-11T07:13:17.28+00:00"
+            }
+          ]
+        },
+        {
+          "authorizationId": null,
+          "chargingState": "EVConnected",
+          "connectorId": 2,
+          "createdAt": "2026-12-11T07:13:17.389+00:00",
+          "customData": null,
+          "endTime": "2026-12-11T06:13:16.525+00:00",
+          "evseId": 2,
+          "id": 4,
+          "isActive": false,
+          "locationId": 1,
+          "meterStart": 831.5,
+          "remoteStartId": null,
+          "startTime": "2026-12-11T05:33:16.525+00:00",
+          "stationId": 3,
+          "stoppedReason": "Local",
+          "tariffId": null,
+          "tenantId": 1,
+          "timeSpentCharging": 2400,
+          "totalCost": null,
+          "totalKwh": 3,
+          "transactionId": "3f1c2a50-0000-4000-8000-000000000002",
+          "transactionLimit": null,
+          "updatedAt": "2026-12-11T07:13:17.496+00:00",
+          "StartTransaction": null,
+          "StopTransaction": null,
+          "TransactionEvents": [
+            {
+              "cableMaxCurrent": null,
+              "createdAt": "2026-12-11T07:13:17.392+00:00",
+              "eventType": "Started",
+              "evseId": null,
+              "id": 6,
+              "idTokenType": null,
+              "idTokenValue": null,
+              "numberOfPhasesUsed": null,
+              "ocppConnectionName": "SIM-201",
+              "offline": false,
+              "reservationId": null,
+              "seqNo": 0,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T05:33:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.389+00:00",
+              "transactionDatabaseId": 4,
+              "transactionInfo": {
+                "transactionId": "3f1c2a50-0000-4000-8000-000000000002",
+                "chargingState": "Charging"
+              },
+              "triggerReason": "Authorized",
+              "updatedAt": "2026-12-11T07:13:17.392+00:00"
+            },
+            {
+              "cableMaxCurrent": null,
+              "createdAt": "2026-12-11T07:13:17.435+00:00",
+              "eventType": "Updated",
+              "evseId": null,
+              "id": 7,
+              "idTokenType": null,
+              "idTokenValue": null,
+              "numberOfPhasesUsed": null,
+              "ocppConnectionName": "SIM-201",
+              "offline": false,
+              "reservationId": null,
+              "seqNo": 1,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T05:53:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.389+00:00",
+              "transactionDatabaseId": 4,
+              "transactionInfo": {
+                "transactionId": "3f1c2a50-0000-4000-8000-000000000002",
+                "chargingState": "Charging"
+              },
+              "triggerReason": "MeterValuePeriodic",
+              "updatedAt": "2026-12-11T07:13:17.435+00:00"
+            },
+            {
+              "cableMaxCurrent": null,
+              "createdAt": "2026-12-11T07:13:17.487+00:00",
+              "eventType": "Ended",
+              "evseId": null,
+              "id": 8,
+              "idTokenType": null,
+              "idTokenValue": null,
+              "numberOfPhasesUsed": null,
+              "ocppConnectionName": "SIM-201",
+              "offline": false,
+              "reservationId": null,
+              "seqNo": 2,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T06:13:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.389+00:00",
+              "transactionDatabaseId": 4,
+              "transactionInfo": {
+                "transactionId": "3f1c2a50-0000-4000-8000-000000000002",
+                "chargingState": "EVConnected",
+                "stoppedReason": "Local"
+              },
+              "triggerReason": "StopAuthorized",
+              "updatedAt": "2026-12-11T07:13:17.487+00:00"
+            }
+          ],
+          "MeterValues": [
+            {
+              "connectorId": null,
+              "createdAt": "2026-12-11T07:13:17.393+00:00",
+              "id": 8,
+              "sampledValue": [
+                {
+                  "value": 831500,
+                  "context": "Transaction.Begin",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unitOfMeasure": {
+                    "unit": "Wh",
+                    "multiplier": 0
+                  }
+                }
+              ],
+              "stopTransactionDatabaseId": null,
+              "tariffId": null,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T05:33:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.389+00:00",
+              "transactionDatabaseId": 4,
+              "transactionEventId": 6,
+              "transactionId": "3f1c2a50-0000-4000-8000-000000000002",
+              "updatedAt": "2026-12-11T07:13:17.393+00:00"
+            },
+            {
+              "connectorId": null,
+              "createdAt": "2026-12-11T07:13:17.435+00:00",
+              "id": 9,
+              "sampledValue": [
+                {
+                  "value": 833000,
+                  "context": "Sample.Periodic",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unitOfMeasure": {
+                    "unit": "Wh",
+                    "multiplier": 0
+                  }
+                }
+              ],
+              "stopTransactionDatabaseId": null,
+              "tariffId": null,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T05:53:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.389+00:00",
+              "transactionDatabaseId": 4,
+              "transactionEventId": 7,
+              "transactionId": "3f1c2a50-0000-4000-8000-000000000002",
+              "updatedAt": "2026-12-11T07:13:17.435+00:00"
+            },
+            {
+              "connectorId": null,
+              "createdAt": "2026-12-11T07:13:17.487+00:00",
+              "id": 10,
+              "sampledValue": [
+                {
+                  "value": 834500,
+                  "context": "Transaction.End",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unitOfMeasure": {
+                    "unit": "Wh",
+                    "multiplier": 0
+                  }
+                }
+              ],
+              "stopTransactionDatabaseId": null,
+              "tariffId": null,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T06:13:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.389+00:00",
+              "transactionDatabaseId": 4,
+              "transactionEventId": 8,
+              "transactionId": "3f1c2a50-0000-4000-8000-000000000002",
+              "updatedAt": "2026-12-11T07:13:17.487+00:00"
+            }
+          ]
+        },
+        {
+          "authorizationId": 1,
+          "chargingState": null,
+          "connectorId": 1,
+          "createdAt": "2026-12-11T07:13:17.596+00:00",
+          "customData": null,
+          "endTime": null,
+          "evseId": 1,
+          "id": 5,
+          "isActive": true,
+          "locationId": 1,
+          "meterStart": 1509.25,
+          "remoteStartId": null,
+          "startTime": "2026-12-11T06:23:16.525+00:00",
+          "stationId": 2,
+          "stoppedReason": null,
+          "tariffId": null,
+          "tenantId": 1,
+          "timeSpentCharging": 1200,
+          "totalCost": null,
+          "totalKwh": 1.75,
+          "transactionId": "2",
+          "transactionLimit": null,
+          "updatedAt": "2026-12-11T07:13:17.643+00:00",
+          "StartTransaction": {
+            "connectorDatabaseId": 1,
+            "createdAt": "2026-12-11T07:13:17.597+00:00",
+            "id": 3,
+            "idTokenDatabaseId": null,
+            "meterStart": 1509250,
+            "ocppConnectionName": "SIM-16",
+            "reservationId": null,
+            "tenantId": 1,
+            "timestamp": "2026-12-11T06:23:16.525+00:00",
+            "transactionCreatedAt": "2026-12-11T07:13:17.596+00:00",
+            "transactionDatabaseId": 5,
+            "updatedAt": "2026-12-11T07:13:17.597+00:00"
+          },
+          "StopTransaction": null,
+          "TransactionEvents": [],
+          "MeterValues": [
+            {
+              "connectorId": 1,
+              "createdAt": "2026-12-11T07:13:17.636+00:00",
+              "id": 11,
+              "sampledValue": [
+                {
+                  "value": 1511000,
+                  "context": "Sample.Periodic",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unitOfMeasure": {
+                    "unit": "Wh",
+                    "multiplier": 0
+                  }
+                }
+              ],
+              "stopTransactionDatabaseId": null,
+              "tariffId": null,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T06:43:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.596+00:00",
+              "transactionDatabaseId": 5,
+              "transactionEventId": null,
+              "transactionId": "2",
+              "updatedAt": "2026-12-11T07:13:17.636+00:00"
+            }
+          ]
+        },
+        {
+          "authorizationId": 2,
+          "chargingState": "Charging",
+          "connectorId": 2,
+          "createdAt": "2026-12-11T07:13:17.69+00:00",
+          "customData": null,
+          "endTime": null,
+          "evseId": 2,
+          "id": 6,
+          "isActive": true,
+          "locationId": 1,
+          "meterStart": 834.5,
+          "remoteStartId": null,
+          "startTime": "2026-12-11T06:23:16.525+00:00",
+          "stationId": 3,
+          "stoppedReason": null,
+          "tariffId": null,
+          "tenantId": 1,
+          "timeSpentCharging": 1200,
+          "totalCost": null,
+          "totalKwh": 1.6000000000000227,
+          "transactionId": "3f1c2a50-0000-4000-8000-000000000003",
+          "transactionLimit": null,
+          "updatedAt": "2026-12-11T07:13:17.746+00:00",
+          "StartTransaction": null,
+          "StopTransaction": null,
+          "TransactionEvents": [
+            {
+              "cableMaxCurrent": null,
+              "createdAt": "2026-12-11T07:13:17.693+00:00",
+              "eventType": "Started",
+              "evseId": null,
+              "id": 9,
+              "idTokenType": "ISO14443",
+              "idTokenValue": "04F6E5D4C3B2A1",
+              "numberOfPhasesUsed": null,
+              "ocppConnectionName": "SIM-201",
+              "offline": false,
+              "reservationId": null,
+              "seqNo": 0,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T06:23:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.69+00:00",
+              "transactionDatabaseId": 6,
+              "transactionInfo": {
+                "transactionId": "3f1c2a50-0000-4000-8000-000000000003",
+                "chargingState": "Charging"
+              },
+              "triggerReason": "Authorized",
+              "updatedAt": "2026-12-11T07:13:17.693+00:00"
+            },
+            {
+              "cableMaxCurrent": null,
+              "createdAt": "2026-12-11T07:13:17.735+00:00",
+              "eventType": "Updated",
+              "evseId": null,
+              "id": 10,
+              "idTokenType": null,
+              "idTokenValue": null,
+              "numberOfPhasesUsed": null,
+              "ocppConnectionName": "SIM-201",
+              "offline": false,
+              "reservationId": null,
+              "seqNo": 1,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T06:43:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.69+00:00",
+              "transactionDatabaseId": 6,
+              "transactionInfo": {
+                "transactionId": "3f1c2a50-0000-4000-8000-000000000003",
+                "chargingState": "Charging"
+              },
+              "triggerReason": "MeterValuePeriodic",
+              "updatedAt": "2026-12-11T07:13:17.735+00:00"
+            }
+          ],
+          "MeterValues": [
+            {
+              "connectorId": null,
+              "createdAt": "2026-12-11T07:13:17.694+00:00",
+              "id": 12,
+              "sampledValue": [
+                {
+                  "value": 834500,
+                  "context": "Transaction.Begin",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unitOfMeasure": {
+                    "unit": "Wh",
+                    "multiplier": 0
+                  }
+                }
+              ],
+              "stopTransactionDatabaseId": null,
+              "tariffId": null,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T06:23:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.69+00:00",
+              "transactionDatabaseId": 6,
+              "transactionEventId": 9,
+              "transactionId": "3f1c2a50-0000-4000-8000-000000000003",
+              "updatedAt": "2026-12-11T07:13:17.694+00:00"
+            },
+            {
+              "connectorId": null,
+              "createdAt": "2026-12-11T07:13:17.736+00:00",
+              "id": 13,
+              "sampledValue": [
+                {
+                  "value": 836100,
+                  "context": "Sample.Periodic",
+                  "measurand": "Energy.Active.Import.Register",
+                  "unitOfMeasure": {
+                    "unit": "Wh",
+                    "multiplier": 0
+                  }
+                }
+              ],
+              "stopTransactionDatabaseId": null,
+              "tariffId": null,
+              "tenantId": 1,
+              "timestamp": "2026-12-11T06:43:16.525+00:00",
+              "transactionCreatedAt": "2026-12-11T07:13:17.69+00:00",
+              "transactionDatabaseId": 6,
+              "transactionEventId": 10,
+              "transactionId": "3f1c2a50-0000-4000-8000-000000000003",
+              "updatedAt": "2026-12-11T07:13:17.736+00:00"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

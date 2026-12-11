@@ -26,7 +26,8 @@ To run against a real provider and database, copy [`.env.example`](.env.example)
 - `src/web`: the React single-page app (Vite, Tailwind CSS, shadcn/ui), served by the same process.
 - `src/shared/i18n`: one typed message catalogue per language.
 - `migrations`: SQL migrations, applied at startup. After changing `src/server/db/schema.ts`, run `pnpm db:generate`.
-- `test/support`: the fake OIDC provider and the test harness; `test/integration`: tests against a real Postgres.
+- `test/support`: the fake OIDC provider, the test harness and the loader of the CitrineOS fixtures; `test/integration`: tests against a real Postgres.
+- `test/citrineos`: the test CitrineOS and the station simulator that record the adapter's fixtures into `test/fixtures/citrineos`, one folder per tested CitrineOS version. `pnpm capture:fixtures` re-records them; see [`test/citrineos/README.md`](test/citrineos/README.md).
 
 ## Configuration
 

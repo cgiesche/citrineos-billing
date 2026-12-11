@@ -1,0 +1,64 @@
+{
+  "query": "{\n  Authorizations(order_by: {id: asc}) { additionalInfo cacheExpiryDateTime chargingPriority concurrentTransaction createdAt groupAuthorizationId id idToken idTokenType isPrepaid language1 language2 personalMessage prepaidBalance realTimeAuth realTimeAuthLastAttempt realTimeAuthTimeout realTimeAuthUrl status tariffId tenantId tenantPartnerId updatedAt }\n}",
+  "response": {
+    "data": {
+      "Authorizations": [
+        {
+          "additionalInfo": [
+            {
+              "type": "name",
+              "additionalIdToken": "Testkarte Blau"
+            }
+          ],
+          "cacheExpiryDateTime": null,
+          "chargingPriority": null,
+          "concurrentTransaction": false,
+          "createdAt": "2026-12-11T07:13:16.509476+00:00",
+          "groupAuthorizationId": null,
+          "id": 1,
+          "idToken": "04A1B2C3D4E5F6",
+          "idTokenType": "ISO14443",
+          "isPrepaid": false,
+          "language1": null,
+          "language2": null,
+          "personalMessage": null,
+          "prepaidBalance": null,
+          "realTimeAuth": null,
+          "realTimeAuthLastAttempt": null,
+          "realTimeAuthTimeout": null,
+          "realTimeAuthUrl": null,
+          "status": "Accepted",
+          "tariffId": null,
+          "tenantId": 1,
+          "tenantPartnerId": null,
+          "updatedAt": "2026-12-11T07:13:16.509476+00:00"
+        },
+        {
+          "additionalInfo": null,
+          "cacheExpiryDateTime": null,
+          "chargingPriority": null,
+          "concurrentTransaction": false,
+          "createdAt": "2026-12-11T07:13:16.509476+00:00",
+          "groupAuthorizationId": null,
+          "id": 2,
+          "idToken": "04F6E5D4C3B2A1",
+          "idTokenType": "ISO14443",
+          "isPrepaid": false,
+          "language1": null,
+          "language2": null,
+          "personalMessage": null,
+          "prepaidBalance": null,
+          "realTimeAuth": null,
+          "realTimeAuthLastAttempt": null,
+          "realTimeAuthTimeout": null,
+          "realTimeAuthUrl": null,
+          "status": "Accepted",
+          "tariffId": null,
+          "tenantId": 1,
+          "tenantPartnerId": null,
+          "updatedAt": "2026-12-11T07:13:16.509476+00:00"
+        }
+      ]
+    }
+  }
+}
