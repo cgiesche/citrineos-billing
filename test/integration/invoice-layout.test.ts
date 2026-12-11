@@ -20,7 +20,8 @@ const dayMs = 24 * 60 * 60 * 1000
 /**
  * The recorded CitrineOS with five finished OCPP 1.6 Transactions of one
  * Authorization, one per day from the day of the recorded one on. The one of
- * the third day is of a second Station, which stands at a second Location.
+ * the third day is of a second Station, which stands at a second Location and
+ * has no meter serial number.
  */
 function testCitrineos() {
   const tables = recordedTables('2.1.0')
@@ -43,6 +44,7 @@ function testCitrineos() {
     ...tables.ChargingStations.find((station) => station.ocppConnectionName === 'SIM-16'),
     id: 77,
     ocppConnectionName: 'SIM-17',
+    meterSerialNumber: null,
     locationId: 77,
   })
   for (const days of [1, 2, 3, 4]) {
@@ -237,11 +239,15 @@ describe('the complete Invoice layout', () => {
     })
 
     it('names the Station once with the name and address of its Location', async () => {
-      expect(text).toContain('SIM-16: Musterhof, Musterstraße 1, 12345 Musterstadt')
+      expect(text).toContain(
+        'SIM-16, Zählernummer SIM-METER-16-0001: Musterhof, Musterstraße 1, 12345 Musterstadt',
+      )
       expect(text.split('Musterhof,').length - 1).toBe(1)
       expect((await stored(id)).stations).toEqual([
         {
           name: 'SIM-16',
+          meterSerialNumber: 'SIM-METER-16-0001',
+          meteringStatement: 'notStated',
           location: {
             name: 'Musterhof',
             street: 'Musterstraße 1',
@@ -305,7 +311,9 @@ describe('the complete Invoice layout', () => {
 
     it('names each of its two Stations once, each with its own Location', async () => {
       // The first Location carries the name the sync has read since.
-      expect(text).toContain('SIM-16: Neuer Hof, Musterstraße 1, 12345 Musterstadt')
+      expect(text).toContain(
+        'SIM-16, Zählernummer SIM-METER-16-0001: Neuer Hof, Musterstraße 1, 12345 Musterstadt',
+      )
       expect(text).toContain('SIM-17: Parkhaus Nord, Nordring 9, 1010 Wien, Österreich')
       expect(text.split('Nordring 9').length - 1).toBe(1)
       expect(text.split('Neuer Hof').length - 1).toBe(1)

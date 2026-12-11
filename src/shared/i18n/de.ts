@@ -211,6 +211,23 @@ export const de = {
     period: 'Zeitraum',
     noEntries: 'Diese Autorisierung ist weder zugeordnet noch befreit.',
   },
+  stations: {
+    intro:
+      'Jede Ladestation, die CitrineOS kennt. Name, Protokoll und Zählernummer stammen aus CitrineOS und lassen sich hier nicht ändern. Die Messangabe ist Ihre eigene Erklärung, wie die Ladestation misst. Die Anwendung prüft sie nicht, lässt ihretwegen keinen Ladevorgang aus und ändert keinen Preis. Sie bestimmt, wie ein Dokument die Herkunft der Energiemengen beschreibt. Ein ausgestelltes Dokument behält die Messangabe, die bei der Ausstellung galt.',
+    name: 'Name',
+    protocol: 'Protokoll',
+    meterSerialNumber: 'Zählernummer',
+    meteringStatement: 'Messangabe',
+    meteringStatementOf: 'Messangabe der Ladestation {{station}}',
+    statements: {
+      signedRecords: 'Signierte Messdatensätze',
+      conformityAssessedMeter: 'Konformitätsbewerteter Zähler',
+      notStated: 'Keine Angabe',
+    },
+    notStatedMark: 'Messangabe offen',
+    changed: 'geändert von {{user}}, {{time}}',
+    empty: 'Noch keine Ladestationen. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
+  },
   exemptions: {
     add: 'Befreiung hinzufügen',
     edit: 'Befreiung ändern',

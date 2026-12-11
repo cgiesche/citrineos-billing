@@ -18,6 +18,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
+import { type MeteringStatement, meteringStatements } from '../../shared/metering-statement.ts'
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
 
@@ -71,15 +72,34 @@ const day = (name: string) => date(name, { mode: 'string' })
 
 const bytes = customType<{ data: Buffer }>({ dataType: () => 'bytea' })
 
-/** A Station as the sync last saw it in CitrineOS. */
-export const stations = pgTable('stations', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  citrineosId: integer('citrineos_id').notNull().unique(),
-  /** CitrineOS's connection name. */
-  name: text('name').notNull(),
-  protocol: text('protocol'),
-  meterSerialNumber: text('meter_serial_number'),
-})
+export const meteringStatement = pgEnum('metering_statement', meteringStatements)
+
+/**
+ * A Station as the sync last saw it in CitrineOS, with its Metering
+ * Statement, which is the Operator's and which no sync writes.
+ */
+export const stations = pgTable(
+  'stations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    citrineosId: integer('citrineos_id').notNull().unique(),
+    /** CitrineOS's connection name. */
+    name: text('name').notNull(),
+    protocol: text('protocol'),
+    meterSerialNumber: text('meter_serial_number'),
+    /** One current value; a newly synced Station starts as "not stated". */
+    meteringStatement: meteringStatement('metering_statement').notNull().default('notStated'),
+    /** The User who last changed the Metering Statement, and when; absent until it is changed. */
+    meteringStatementChangedBy: uuid('metering_statement_changed_by').references(() => users.id),
+    meteringStatementChangedAt: instant('metering_statement_changed_at'),
+  },
+  (t) => [
+    check(
+      'stations_metering_statement_change_check',
+      sql`num_nulls(${t.meteringStatementChangedBy}, ${t.meteringStatementChangedAt}) IN (0, 2)`,
+    ),
+  ],
+)
 
 /**
  * The extension's own record of an Authorization the sync has seen. It
@@ -379,10 +399,18 @@ export type FrozenBuyer = FrozenParty & {
 /** A Location as CitrineOS held it; a part it did not hold is empty. */
 export type FrozenLocation = FrozenParty
 /**
- * A Station as an Invoice names it, once for all of its lines: its name and
- * its Location, which is absent where CitrineOS held none.
+ * A Station as an Invoice names it, once for all of its lines: its name, its
+ * meter serial number where CitrineOS held one, its Metering Statement, which
+ * words the disclosure text, and its Location, which is absent where CitrineOS
+ * held none. An Invoice issued before the disclosure text was printed holds
+ * neither meter serial number nor Metering Statement.
  */
-export type FrozenStation = { name: string; location: FrozenLocation | null }
+export type FrozenStation = {
+  name: string
+  meterSerialNumber: string | null
+  meteringStatement: MeteringStatement
+  location: FrozenLocation | null
+}
 /** One entry of the VAT breakdown of the EN 16931 model: a category and a rate. */
 export type VatBreakdownEntry = {
   /** UNCL 5305, e.g. `S` for the standard rate. */
