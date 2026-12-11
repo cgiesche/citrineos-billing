@@ -5,6 +5,8 @@
 export const refusals = [
   'notFound',
   'syncFailed',
+  'syncRunning',
+  'syncSchemaMismatch',
   'noTransactionsForDraft',
   'issueBlocked',
   'notADraft',

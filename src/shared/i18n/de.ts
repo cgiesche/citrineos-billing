@@ -73,6 +73,9 @@ export const de = {
     notFound: 'Diesen Eintrag gibt es nicht mehr.',
     syncFailed:
       'CitrineOS konnte nicht gelesen werden. Es wurde nichts übernommen. Versuchen Sie es später noch einmal.',
+    syncRunning: 'Es läuft bereits eine Synchronisierung. Warten Sie, bis sie beendet ist.',
+    syncSchemaMismatch:
+      'Die Synchronisierung ist angehalten: CitrineOS stellt nicht mehr alles bereit, was gelesen wird.',
     noTransactionsForDraft:
       'Für diesen Kunden gibt es im Abrechnungszeitraum keine Ladevorgänge, die abgerechnet werden können.',
     issueBlocked: 'Der Entwurf kann noch nicht ausgestellt werden. Es fehlen Angaben.',
@@ -93,6 +96,15 @@ export const de = {
       '{{count}} neuer Ladevorgang übernommen ({{authorizations}} Autorisierungen, {{stations}} Ladestationen gelesen).',
     done_other:
       '{{count}} neue Ladevorgänge übernommen ({{authorizations}} Autorisierungen, {{stations}} Ladestationen gelesen).',
+    lastSuccess: 'Letzte Synchronisierung',
+    never: 'noch nie',
+    bySystem: 'System',
+    stale:
+      'Die letzte erfolgreiche Synchronisierung ist älter als 24 Stunden. Neuere Ladevorgänge können fehlen.',
+    schemaMismatch:
+      'Die Synchronisierung ist angehalten: CitrineOS stellt nicht mehr alles bereit, was gelesen wird. Es fehlt: {{missing}}. Die Anwendung arbeitet mit den bereits übernommenen Daten weiter.',
+    failed:
+      'Die Synchronisierung vom {{time}} ist fehlgeschlagen. Es wurde nichts übernommen; sie wird automatisch wiederholt. Fehler: {{message}}',
   },
   transactions: {
     intro:

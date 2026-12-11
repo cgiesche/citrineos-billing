@@ -20,6 +20,19 @@ A new capture differs from the last one in every time, because the Stations stam
 
 What the recordings show about CitrineOS is written down in [`docs/findings/citrineos-2.1.0-fixture-capture.md`](../../docs/findings/citrineos-2.1.0-fixture-capture.md). `fixtures.test.ts` confirms that every case is in the fixtures.
 
+## The adapter against a live CitrineOS
+
+The adapter's contract tests run against the fixtures. `live.test.ts` holds the same contract for a live stack: the schema check finds every table and field the adapter reads, and the snapshot query is answered in the shape the adapter expects, with the Transactions, Authorizations and Stations of the scenarios. It is run by hand, against the test CitrineOS of the capture, and skipped by `pnpm test`:
+
+```sh
+pnpm capture:fixtures --keep
+LIVE_HASURA_URL=http://127.0.0.1:18090/v1/graphql pnpm test:live
+docker compose -f test/citrineos/2.1.0/docker-compose.yml down --volumes
+git checkout test/fixtures    # unless the new recordings are wanted
+```
+
+It asks Hasura the way the capture does, as the role `user` of tenant 1 with the admin secret of the Compose file. `LIVE_HASURA_ADMIN_SECRET` and `LIVE_HASURA_TENANT_ID` change the two for another test stack. It only reads. It is not meant for an Operator's instance: the expected Transactions are those of `scenarios.ts`.
+
 ## The fixtures
 
 Each file holds the query sent and Hasura's answer. The queries ask for every column the role can read, so the fixtures do not anticipate what the adapter will select.

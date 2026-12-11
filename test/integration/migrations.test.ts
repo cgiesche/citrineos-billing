@@ -24,6 +24,7 @@ it('applies the checked-in migrations to an empty database, and again without ch
     'price_versions',
     'sessions',
     'stations',
+    'sync_status',
     'tariffs',
     'transactions',
     'users',

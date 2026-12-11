@@ -63,26 +63,100 @@ export type CitrineosStation = {
   meterSerialNumber: string | null
 }
 
-export type CitrineosReader = { read(): Promise<CitrineosSnapshot> }
+export type CitrineosReader = {
+  /**
+   * What the adapter reads and CitrineOS's schema does not have, found by
+   * introspection: a table as `Transactions`, a field as
+   * `Transactions.stoppedReason`. Empty when everything is there.
+   */
+  missingFromSchema(): Promise<string[]>
+  read(): Promise<CitrineosSnapshot>
+}
+
+/** The fields read of a table; a nested entry is a related table and its fields. */
+type Selection = { [field: string]: true | Selection }
 
 /**
- * Every GraphQL document the adapter sends. `Transactions.meterStart` is not
- * read: CitrineOS keeps it in kWh, while the start and stop records hold the
+ * Every table and field the adapter reads: the one source of both the
+ * snapshot query and the schema check. `Transactions.meterStart` is not read:
+ * CitrineOS keeps it in kWh, while the start and stop records hold the
  * Station's readings in Wh. `timeSpentCharging`, CitrineOS tariffs and
  * `totalCost` are not read either.
  */
+const selections: Record<string, Selection> = {
+  Transactions: {
+    id: true,
+    transactionId: true,
+    stationId: true,
+    locationId: true,
+    authorizationId: true,
+    startTime: true,
+    endTime: true,
+    totalKwh: true,
+    stoppedReason: true,
+    StartTransaction: { meterStart: true },
+    StopTransaction: { meterStop: true, idTokenValue: true },
+  },
+  Authorizations: {
+    id: true,
+    idToken: true,
+    idTokenType: true,
+    status: true,
+    additionalInfo: true,
+  },
+  ChargingStations: { id: true, ocppConnectionName: true, protocol: true, meterSerialNumber: true },
+  Locations: { id: true, name: true, address: true, postalCode: true, city: true, country: true },
+}
+
+/** Only finished Transactions are read; `isActive` is read by this filter alone. */
+const filters: Record<string, { field: string; argument: string }> = {
+  Transactions: { field: 'isActive', argument: 'where: {isActive: {_eq: false}}, ' },
+}
+
+function graphqlOf(selection: Selection): string {
+  return Object.entries(selection)
+    .map(([field, nested]) => (nested === true ? field : `${field} { ${graphqlOf(nested)} }`))
+    .join(' ')
+}
+
+/** Every GraphQL document the adapter sends. */
 export const citrineosQueries = {
   snapshot: `query BillingSnapshot {
-  Transactions(where: {isActive: {_eq: false}}, order_by: {id: asc}) {
-    id transactionId stationId locationId authorizationId startTime endTime totalKwh stoppedReason
-    StartTransaction { meterStart }
-    StopTransaction { meterStop idTokenValue }
+${Object.entries(selections)
+  .map(
+    ([table, selection]) =>
+      `  ${table}(${filters[table]?.argument ?? ''}order_by: {id: asc}) { ${graphqlOf(selection)} }`,
+  )
+  .join('\n')}
+}`,
+  /** The types of the schema with their fields, and for each field the type it leads to. */
+  schema: `query BillingSchemaCheck {
+  __schema {
+    queryType { name }
+    types { name fields { name type { name ofType { name ofType { name ofType { name } } } } } }
   }
-  Authorizations(order_by: {id: asc}) { id idToken idTokenType status additionalInfo }
-  ChargingStations(order_by: {id: asc}) { id ocppConnectionName protocol meterSerialNumber }
-  Locations(order_by: {id: asc}) { id name address postalCode city country }
 }`,
 } as const
+
+type TypeReference = { name?: string | null; ofType?: TypeReference | null }
+
+const schemaShape = z.object({
+  __schema: z.object({
+    queryType: z.object({ name: z.string() }),
+    types: z.array(
+      z.object({
+        name: z.string(),
+        fields: z.array(z.object({ name: z.string(), type: z.custom<TypeReference>() })).nullish(),
+      }),
+    ),
+  }),
+})
+
+/** The named type behind the list and non-null wrappers of a field. */
+function namedTypeOf(reference: TypeReference | null | undefined): string | undefined {
+  if (!reference) return undefined
+  return reference.name ?? namedTypeOf(reference.ofType)
+}
 
 /** Hasura sends `numeric` columns as numbers, or as text when it is configured to. */
 const numeric = z.union([z.number(), z.string().transform(Number)]).nullable()
@@ -137,19 +211,50 @@ const snapshotShape = z.object({
 const OCPP_1_6 = 'ocpp1.6'
 
 export function citrineosAdapter(transport: GraphqlTransport): CitrineosReader {
+  const ask = async <T>(query: string, shape: z.ZodType<T>): Promise<T> => {
+    const answer = await transport(query)
+    if (answer.errors) {
+      throw new Error(`CitrineOS refused the query: ${JSON.stringify(answer.errors)}`)
+    }
+    const parsed = shape.safeParse(answer.data)
+    if (!parsed.success) {
+      throw new Error(
+        `CitrineOS answered in a shape the adapter does not read: ${z.prettifyError(parsed.error)}`,
+      )
+    }
+    return parsed.data
+  }
+
   return {
+    async missingFromSchema() {
+      const { __schema: schema } = await ask(citrineosQueries.schema, schemaShape)
+      const fieldsOf = (type: string | undefined) =>
+        schema.types.find((candidate) => candidate.name === type)?.fields ?? []
+      const missing: string[] = []
+      const check = (type: string | undefined, selection: Selection, path: string[]) => {
+        const fields = fieldsOf(type)
+        for (const [name, nested] of Object.entries(selection)) {
+          const field = fields.find((candidate) => candidate.name === name)
+          if (!field) missing.push([...path, name].join('.'))
+          else if (nested !== true) check(namedTypeOf(field.type), nested, [...path, name])
+        }
+      }
+      // The root is checked like a table: its fields are the tables.
+      const root = Object.fromEntries(
+        Object.entries(selections).map(([table, selection]) => {
+          const filter = filters[table]
+          return [table, filter ? { ...selection, [filter.field]: true as const } : selection]
+        }),
+      )
+      check(schema.queryType.name, root, [])
+      return missing
+    },
+
     async read() {
-      const answer = await transport(citrineosQueries.snapshot)
-      if (answer.errors) {
-        throw new Error(`CitrineOS refused the query: ${JSON.stringify(answer.errors)}`)
-      }
-      const parsed = snapshotShape.safeParse(answer.data)
-      if (!parsed.success) {
-        throw new Error(
-          `CitrineOS answered in a shape the adapter does not read: ${z.prettifyError(parsed.error)}`,
-        )
-      }
-      const { Transactions, Authorizations, ChargingStations, Locations } = parsed.data
+      const { Transactions, Authorizations, ChargingStations, Locations } = await ask(
+        citrineosQueries.snapshot,
+        snapshotShape,
+      )
       const stations = new Map(ChargingStations.map((station) => [station.id, station]))
       const locations = new Map(Locations.map((location) => [location.id, location]))
 
@@ -238,6 +343,9 @@ export type HasuraAccess = {
 /** Seconds before its expiry from which a token is no longer used. */
 const TOKEN_MARGIN_SECONDS = 30
 
+/** How long Hasura may take to answer one query. */
+const HASURA_TIMEOUT_MS = 60_000
+
 /**
  * The transport to a real Hasura. It authenticates as the service's own OIDC
  * client (client-credentials grant), never with a User's token, and keeps the
@@ -279,6 +387,8 @@ export function hasuraTransport(access: HasuraAccess): GraphqlTransport {
         authorization: `Bearer ${await accessToken()}`,
       },
       body: JSON.stringify({ query }),
+      // A sync holds its lock while it waits: a Hasura that never answers must not hold it for good.
+      signal: AbortSignal.timeout(HASURA_TIMEOUT_MS),
     })
     if (!response.ok) {
       if (response.status === 401) token = undefined
