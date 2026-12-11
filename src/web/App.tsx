@@ -10,6 +10,7 @@ import { DraftReview } from './pages/DraftReview.tsx'
 import { InvoicingRun } from './pages/InvoicingRun.tsx'
 import { More } from './pages/More.tsx'
 import { NotFound } from './pages/NotFound.tsx'
+import { Overview } from './pages/Overview.tsx'
 import { Placeholder } from './pages/Placeholder.tsx'
 import { Settings } from './pages/Settings.tsx'
 import { LoginFailed, NoAccess } from './pages/Standalone.tsx'
@@ -18,6 +19,7 @@ import { Transactions } from './pages/Transactions.tsx'
 
 /** The pages that exist; every other navigation entry still shows a placeholder. */
 const pages: Record<string, React.ReactNode> = {
+  '/': <Overview />,
   '/customers': <Customers />,
   '/invoicing-run': <InvoicingRun />,
   '/documents': <Documents />,

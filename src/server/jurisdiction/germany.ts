@@ -22,6 +22,9 @@ export type MissingForIssue =
 const operatorTaxIdentifierSchemes = ['steuernummer', 'ustIdNr'] as const
 export type OperatorTaxIdentifierScheme = (typeof operatorTaxIdentifierSchemes)[number]
 
+/** The schemes of a Customer's tax identifiers: an optional VAT ID, for a business only. */
+const customerTaxIdentifierSchemes = ['ustIdNr'] as const
+
 const hasAddress = (party: Party) =>
   [party.street, party.postalCode, party.city, party.country].every((part) => part.trim() !== '')
 
@@ -43,6 +46,7 @@ export const germany = {
     rateBasisPointsOn: (_day: Day) => 1900,
   },
   operatorTaxIdentifierSchemes,
+  customerTaxIdentifierSchemes,
 
   /**
    * What § 14 Abs. 4 UStG demands of an Invoice and the master data may

@@ -52,9 +52,89 @@ export const en: Partially<Messages> = {
     body: 'The login was not completed. Please try again.',
     action: 'Log in again',
   },
+  common: {
+    search: 'Search',
+    optional: 'optional',
+  },
   refusals: {
+    assignmentOnIssuedInvoice:
+      'Transactions of this Assignment are on an issued Invoice. It can no longer be deleted.',
+    assignmentOnDraft: 'Transactions of this Assignment are on a Draft. Delete the Draft first.',
+    assignmentLeavesIssuedTransaction:
+      'Transactions of this Assignment are on an issued Invoice. The Assignment must keep covering them: it can end no earlier than the day of the last of them.',
+    assignmentEndsBeforeItStarts: 'The Assignment ends before it starts.',
+    transactionOnIssuedDocument:
+      'This Transaction is on an issued Invoice. It cannot be dismissed.',
+    transactionOnDraft: 'This Transaction is on a Draft. Delete the Draft first.',
+    transactionAlreadyDismissed: 'This Transaction is already dismissed.',
+    transactionNotDismissed: 'This Transaction is not dismissed.',
     periodEndsBeforeItStarts: 'The period ends before it starts.',
     periodOverlap: 'The period overlaps another Assignment or Exemption of this Authorization.',
+  },
+  transactions: {
+    emptyFilter: 'No Transaction is in this condition.',
+    customer: 'Customer',
+    condition: 'Condition',
+    allConditions: 'All conditions',
+    conditions: {
+      zeroQuantity: 'Zero quantity',
+      dismissed: 'Dismissed',
+      held: 'Held',
+      unassigned: 'Unassigned',
+      exempt: 'Exempt',
+      notPriceable: 'Not priceable',
+      uninvoiced: 'Uninvoiced',
+      onDraft: 'On a Draft',
+      onIssuedDocument: 'On an issued Invoice',
+    },
+    dismiss: 'Dismiss',
+    dismissTitle: 'Dismiss Transaction',
+    dismissIntro:
+      'A Dismissed Transaction reaches no document until it is restored. The reason, the User and the time are recorded.',
+    dismissReason: 'Reason',
+    restore: 'Restore',
+    dismissedBy: '{{reason}} ({{user}}, {{time}})',
+  },
+  unassigned: {
+    title: 'Unassigned Transactions',
+    intro:
+      'Transactions whose Authorization was neither assigned to a Customer nor exempt on the day they started. They reach no document until the Authorization is assigned or exempt.',
+    empty: 'Every Transaction is assigned or exempt.',
+    count: 'Transactions',
+    totalKwh: 'Total (kWh)',
+    firstUse: 'First use',
+    lastUse: 'Last use',
+    assign: 'Assign',
+    exempt: 'Exempt',
+    assignTitle: 'Assign {{label}}',
+    exemptTitle: 'Exempt {{label}}',
+    noCustomers: 'There are no Customers yet. Create one under “Customers” first.',
+  },
+  customers: {
+    companyName: 'Company name',
+    contactPerson: 'Contact person (optional)',
+    email: 'Email address (optional)',
+    emailHint:
+      'At most one address. With it you state that the Customer accepts documents by email.',
+    defaultBillingMode: 'Billing Mode of new Assignments',
+    vatId: 'VAT ID (optional)',
+    search: 'Name or Customer Number',
+    noMatch: 'No Customer matches this search.',
+  },
+  assignments: {
+    billingMode: 'Billing Mode',
+    billingModes: { invoiced: 'Invoiced', receiptOnly: 'Receipt-only (not available yet)' },
+    billingModeHint: 'The Billing Mode cannot be changed afterwards.',
+    tariff: 'Tariff',
+    customer: 'Customer',
+    chooseCustomer: 'Choose a Customer …',
+    label: 'Label of the Authorization',
+    change: 'Change period',
+    edit: 'Change the period of the Assignment of {{label}}',
+    editIntro:
+      'A change affects only Transactions that are on no issued Invoice. To end an Assignment, set its “valid until”.',
+    earliestEnd:
+      'Transactions of this Assignment are on an issued Invoice. It can no longer be deleted and can end no earlier than {{day}}.',
   },
   periodConflict: {
     assignment:

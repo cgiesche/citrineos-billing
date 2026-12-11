@@ -1,8 +1,9 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { type Address, AddressFields } from '@/components/AddressFields'
+import { BillingModeField } from '@/components/BillingModeField'
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
 import { Field } from '@/components/Field'
@@ -12,18 +13,35 @@ import { Input, Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useFailureText } from '@/lib/refusal'
 
-export type CustomerData = Address & { kind: 'private' | 'business'; name: string }
+export type CustomerData = Address & {
+  kind: 'private' | 'business'
+  name: string
+  contactPerson: string
+  email: string | null
+  defaultBillingMode: 'invoiced'
+  taxIdentifiers: { scheme: string; value: string }[]
+}
 
 const blank: CustomerData = {
   kind: 'private',
   name: '',
+  contactPerson: '',
   street: '',
   postalCode: '',
   city: '',
   country: 'DE',
+  email: null,
+  defaultBillingMode: 'invoiced',
+  taxIdentifiers: [],
 }
 
-/** Kind, name and postal address of a Customer: for creating one and for editing. */
+/** The one tax identifier a Customer can have: the VAT ID of a business. */
+const vatIdScheme = 'ustIdNr'
+
+/**
+ * The master data of a Customer: for creating one and for editing. A contact
+ * person and a VAT ID exist for a business only.
+ */
 export function CustomerForm({
   initial = blank,
   submitLabel,
@@ -37,17 +55,26 @@ export function CustomerForm({
   pending: boolean
   error: unknown
   saved?: boolean
-  onSubmit: (data: CustomerData) => void
+  onSubmit: (
+    data: CustomerData & { taxIdentifiers: { scheme: 'ustIdNr'; value: string }[] },
+  ) => void
 }) {
   const { t } = useTranslation()
   const failureText = useFailureText()
   const [data, setData] = useState(initial)
+  const [vatId, setVatId] = useState(
+    initial.taxIdentifiers.find(({ scheme }) => scheme === vatIdScheme)?.value ?? '',
+  )
+  const business = data.kind === 'business'
   return (
     <form
       className="grid gap-4 sm:grid-cols-2"
       onSubmit={(event) => {
         event.preventDefault()
-        onSubmit(data)
+        onSubmit({
+          ...data,
+          taxIdentifiers: business && vatId.trim() ? [{ scheme: vatIdScheme, value: vatId }] : [],
+        })
       }}
     >
       <Field label={t('customers.kind')}>
@@ -64,7 +91,7 @@ export function CustomerForm({
           </Select>
         )}
       </Field>
-      <Field label={t('customers.name')}>
+      <Field label={business ? t('customers.companyName') : t('customers.name')}>
         {(id) => (
           <Input
             id={id}
@@ -74,8 +101,49 @@ export function CustomerForm({
           />
         )}
       </Field>
+      {business && (
+        <>
+          <Field label={t('customers.contactPerson')}>
+            {(id) => (
+              <Input
+                id={id}
+                value={data.contactPerson}
+                maxLength={200}
+                onChange={(event) => setData({ ...data, contactPerson: event.target.value })}
+              />
+            )}
+          </Field>
+          <Field label={t('customers.vatId')}>
+            {(id) => (
+              <Input
+                id={id}
+                value={vatId}
+                maxLength={50}
+                onChange={(event) => setVatId(event.target.value)}
+              />
+            )}
+          </Field>
+        </>
+      )}
       <AddressFields value={data} onChange={setData} />
       <p className="text-xs text-muted-foreground sm:col-span-2">{t('customers.addressHint')}</p>
+      <Field label={t('customers.email')} hint={t('customers.emailHint')}>
+        {(id) => (
+          <Input
+            id={id}
+            type="email"
+            autoComplete="email"
+            maxLength={200}
+            value={data.email ?? ''}
+            onChange={(event) => setData({ ...data, email: event.target.value })}
+          />
+        )}
+      </Field>
+      <BillingModeField
+        label={t('customers.defaultBillingMode')}
+        value={data.defaultBillingMode}
+        onChange={(defaultBillingMode) => setData({ ...data, defaultBillingMode })}
+      />
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <Button type="submit" disabled={pending}>
           {submitLabel}
@@ -91,11 +159,18 @@ export function CustomerForm({
   )
 }
 
-/** The Customers, and the form that creates one. */
+/** The Customers, with a search by name or Customer Number, and the form that creates one. */
 export function Customers() {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const customers = useQuery(api.customers.list.queryOptions())
+  const [search, setSearch] = useState('')
+  const searching = search.trim() !== ''
+  const customers = useQuery(
+    api.customers.list.queryOptions(searching ? { search } : undefined, {
+      // The table keeps its rows while the next search is under way.
+      placeholderData: keepPreviousData,
+    }),
+  )
   const create = useMutation(
     api.customers.create.mutationOptions({
       onSuccess: (customer) => navigate(`/customers/${customer.id}`),
@@ -106,8 +181,27 @@ export function Customers() {
     <>
       <PageTitle>{t('nav.customers')}</PageTitle>
       <Card>
+        <div className="mb-4 max-w-sm">
+          <Field label={t('common.search')}>
+            {(id) => (
+              <Input
+                id={id}
+                type="search"
+                placeholder={t('customers.search')}
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            )}
+          </Field>
+        </div>
         <DataTable
-          empty={customers.isPending ? t('app.loading') : t('customers.empty')}
+          empty={
+            customers.isPending
+              ? t('app.loading')
+              : searching
+                ? t('customers.noMatch')
+                : t('customers.empty')
+          }
           columns={[
             { label: t('customers.customerNumber') },
             { label: t('customers.name') },

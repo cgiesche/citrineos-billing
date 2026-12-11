@@ -22,6 +22,13 @@
       "when": 1796976786677,
       "tag": "0002_authorizations_screen",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796977384005,
+      "tag": "0003_assignments_and_dismissals",
+      "breakpoints": true
     }
   ]
 }

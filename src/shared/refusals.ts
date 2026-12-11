@@ -12,9 +12,14 @@ export const refusals = [
   'priceVersionOnIssuedInvoice',
   'assignmentOnIssuedInvoice',
   'assignmentOnDraft',
+  'assignmentLeavesIssuedTransaction',
   'assignmentEndsBeforeItStarts',
   'periodEndsBeforeItStarts',
   'periodOverlap',
+  'transactionOnIssuedDocument',
+  'transactionOnDraft',
+  'transactionAlreadyDismissed',
+  'transactionNotDismissed',
 ] as const
 
 export type Refusal = (typeof refusals)[number]
