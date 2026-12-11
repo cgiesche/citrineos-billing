@@ -704,6 +704,7 @@ export const de = {
         'Die Synchronisierung ist angehalten: CitrineOS stellt nicht mehr alles bereit, was gelesen wird.',
       failed: 'CitrineOS konnte nicht gelesen werden.',
     },
+    period: 'Zeitraum',
     periodChosen: 'Zeitraum {{from}} – {{to}}',
     preCheckTitle: 'Vor dem Erstellen sollte Folgendes behoben werden:',
     preCheckProceed: 'Sie können die Entwürfe trotzdem erstellen.',
@@ -755,7 +756,7 @@ export const de = {
     created_other: '{{count}} Entwürfe erstellt.',
     singleTitle: 'Einzelner Kunde mit freiem Zeitraum',
     singleIntro:
-      'Erstellt die Entwürfe eines Kunden für den Zeitraum: Rechnungsentwürfe für seine Ladevorgänge, die einen Preis haben und auf keiner anderen Rechnung stehen, und je einen Ladebeleg-Entwurf für seine Zuordnungen mit der Abrechnungsart „Nur Ladebeleg“.',
+      'Erstellt die Entwürfe eines Kunden für den Zeitraum: Rechnungsentwürfe für seine nicht abgerechneten Ladevorgänge und Ladebeleg-Entwürfe für die Ladevorgänge seiner Zuordnungen mit der Abrechnungsart „Nur Ladebeleg“, die noch ohne Ladebeleg sind, je Zuordnung und Belegzeitraum.',
     reviewTitle: 'Entwürfe prüfen und ausstellen',
     selectDraft: 'Wählen Sie einen Entwurf, um ihn mit seiner Vorschau zu prüfen.',
     missingData: 'Angaben fehlen',

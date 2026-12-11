@@ -19,7 +19,7 @@ import type { LineBlock } from '../../shared/conditions.ts'
 import { yearOf } from '../../shared/days.ts'
 import type { Language } from '../../shared/i18n/index.ts'
 import { refuseArchivedCustomer } from '../api/customer-removal.ts'
-import { postgresErrorCode, refuse } from '../api/trpc.ts'
+import { isNoTransactionsForDraft, postgresErrorCode, refuse } from '../api/trpc.ts'
 import type { SessionUser } from '../auth/sessions.ts'
 import { type CostBasis, methodOn } from '../billing/cost-basis.ts'
 import { costBasisResolution } from '../billing/cost-basis-resolution.ts'
@@ -702,25 +702,17 @@ export function chargingReceiptsOf(db: Database, clock: Instance) {
      * the period, two where the period crosses a boundary the Jurisdiction
      * sets, in the order of the Customer Numbers (spec section 7.1). An
      * Assignment that has the very Draft already gets no second one; the
-     * refresh of that Draft pulls the Transactions in. Asked for one
-     * Customer, it gives only that Customer's.
+     * refresh of that Draft pulls the Transactions in.
      */
     async draftsDue(
       period: Period,
-      customerId?: string,
     ): Promise<{ assignmentId: string; customerId: string; period: Period }[]> {
       const receiptOnly = await db
         .select({ assignment: assignments })
         .from(assignments)
         .innerJoin(customers, eq(customers.id, assignments.customerId))
         // Nothing is created for an Archived Customer (spec section 12.1).
-        .where(
-          and(
-            eq(assignments.billingMode, 'receiptOnly'),
-            isNull(customers.archivedAt),
-            customerId ? eq(assignments.customerId, customerId) : undefined,
-          ),
-        )
+        .where(and(eq(assignments.billingMode, 'receiptOnly'), isNull(customers.archivedAt)))
         .orderBy(asc(customers.customerNumber), asc(assignments.validFrom), asc(assignments.id))
       const due: { assignmentId: string; customerId: string; period: Period }[] = []
       for (const { assignment } of receiptOnly) {
@@ -739,22 +731,44 @@ export function chargingReceiptsOf(db: Database, clock: Instance) {
      * "Create Drafts for a period": the Drafts of every receipt-only
      * Assignment with Unreceipted Transactions in the period. An Assignment
      * whose Transactions another Draft took in the same moment gets none.
-     * Asked for one Customer, it creates only that Customer's.
      */
-    async createDraftsForPeriod(
-      period: Period,
-      customerId?: string,
-    ): Promise<{ created: number; ids: string[] }> {
-      const ids: string[] = []
-      const due = await service.draftsDue(period, customerId)
+    async createDraftsForPeriod(period: Period): Promise<{ created: number }> {
+      let created = 0
+      const due = await service.draftsDue(period)
       for (const assignmentId of new Set(due.map((draft) => draft.assignmentId))) {
         try {
-          ids.push(...(await service.createDrafts(assignmentId, period, true)).ids)
+          created += (await service.createDrafts(assignmentId, period, true)).ids.length
         } catch (error) {
           if (!(error instanceof TRPCError) && postgresErrorCode(error) !== '23505') throw error
         }
       }
-      return { created: ids.length, ids }
+      return { created }
+    },
+
+    /**
+     * The Drafts of one Customer for a span of days: those of each of its
+     * receipt-only Assignments with Unreceipted Transactions in the span. As
+     * for one Assignment, a Draft there is already does not stand in the way
+     * of one for Transactions that came since. An Assignment with none, or
+     * whose Transactions another Draft took in the same moment, gets none.
+     */
+    async createDraftsOfCustomer(customerId: string, span: Period): Promise<{ ids: string[] }> {
+      const receiptOnly = await db
+        .select({ id: assignments.id })
+        .from(assignments)
+        .where(
+          and(eq(assignments.customerId, customerId), eq(assignments.billingMode, 'receiptOnly')),
+        )
+        .orderBy(asc(assignments.validFrom), asc(assignments.id))
+      const ids: string[] = []
+      for (const assignment of receiptOnly) {
+        try {
+          ids.push(...(await service.createDrafts(assignment.id, span)).ids)
+        } catch (error) {
+          if (!isNoTransactionsForDraft(error)) throw error
+        }
+      }
+      return { ids }
     },
 
     /**

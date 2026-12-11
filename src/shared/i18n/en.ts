@@ -688,6 +688,7 @@ export const en: Messages = {
       schemaMismatch: 'The sync is stopped: CitrineOS no longer provides everything that is read.',
       failed: 'CitrineOS could not be read.',
     },
+    period: 'Period',
     periodChosen: 'Period {{from}} – {{to}}',
     preCheckTitle: 'The following should be fixed before the Drafts are created:',
     preCheckProceed: 'You may create the Drafts anyway.',
@@ -735,7 +736,7 @@ export const en: Messages = {
     created_other: '{{count}} Drafts created.',
     singleTitle: 'One Customer with a free period',
     singleIntro:
-      'Creates the Drafts of one Customer for the period: Invoice Drafts for its Transactions that have a price and are on no other Invoice, and one Charging Receipt Draft for each of its receipt-only Assignments.',
+      'Creates the Drafts of one Customer for the period: Invoice Drafts for its Uninvoiced Transactions, and Charging Receipt Drafts for the Unreceipted Transactions of its receipt-only Assignments, one per Assignment and Receipt Period.',
     reviewTitle: 'Review and issue Drafts',
     selectDraft: 'Choose a Draft to review it with its preview.',
     missingData: 'data missing',

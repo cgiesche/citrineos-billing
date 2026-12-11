@@ -180,8 +180,8 @@ function CreateDrafts() {
         }}
       >
         <PeriodFields
-          fromLabel={`${t('invoices.billingPeriod')}: ${t('common.periodFrom')}`}
-          toLabel={`${t('invoices.billingPeriod')}: ${t('common.periodTo')}`}
+          fromLabel={`${t('run.period')}: ${t('common.periodFrom')}`}
+          toLabel={`${t('run.period')}: ${t('common.periodTo')}`}
           {...period}
           onChange={setPeriod}
         />
@@ -244,8 +244,8 @@ function CreateDrafts() {
   )
 }
 
-/** The variant of the run for one Customer with a free Billing Period. */
-function CreateSingleDraft() {
+/** The variant of the run for one Customer with a free period: its Drafts of both document types. */
+function CreateCustomerDrafts() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { search } = useLocation()
@@ -288,14 +288,14 @@ function CreateSingleDraft() {
           )}
         </Field>
         <PeriodFields
-          fromLabel={`${t('invoices.billingPeriod')}: ${t('common.periodFrom')}`}
-          toLabel={`${t('invoices.billingPeriod')}: ${t('common.periodTo')}`}
+          fromLabel={`${t('run.period')}: ${t('common.periodFrom')}`}
+          toLabel={`${t('run.period')}: ${t('common.periodTo')}`}
           {...period}
           onChange={setPeriod}
         />
         <div className="sm:col-span-3">
           <Button type="submit" variant="outline" disabled={create.isPending}>
-            {t('invoices.createDraft')}
+            {t('run.createDrafts')}
           </Button>
         </div>
         {create.isError && (
@@ -495,7 +495,7 @@ export function InvoicingRun({ selects = 'invoice' }: { selects?: DocumentKind }
       <CreateDrafts />
       <ReviewDrafts selected={id ? { kind: selects, id } : undefined} />
       <SendAll />
-      <CreateSingleDraft />
+      <CreateCustomerDrafts />
     </>
   )
 }

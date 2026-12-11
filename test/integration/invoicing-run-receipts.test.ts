@@ -377,6 +377,23 @@ describe('Drafts for a single Customer and a free period', () => {
     expect(drafts.map((draft) => draft.kind)).toEqual(['invoice', 'chargingReceipt'])
   })
 
+  it('gives a Transaction that became Unreceipted a Draft of its own, beside the Draft of the same Receipt Period', async () => {
+    const [first] = (await api.query<RunDraft[]>('invoicingRun.drafts')).filter(
+      (draft) => draft.customerId === emil,
+    )
+    const copies =
+      await api.query<{ id: string; citrineosTransactionId: string }[]>('transactions.list')
+    await api.mutate('chargingReceipts.removeLine', {
+      id: first?.id,
+      transactionId: copies.find((copy) => copy.citrineosTransactionId === '70')?.id,
+    })
+
+    const { drafts } = await createFor(emil)
+    expect(drafts.map((draft) => draft.kind)).toEqual(['chargingReceipt'])
+    expect(drafts[0]?.id).not.toBe(first?.id)
+    expect(await kindsInRun(emil)).toEqual(['chargingReceipt', 'chargingReceipt'])
+  })
+
   it('refuses when nothing of the Customer can reach a Draft of either type', async () => {
     await expect(createFor(emil)).rejects.toThrow('noTransactionsForDraft')
     await expect(createFor(both, year2026)).rejects.toThrow('noTransactionsForDraft')

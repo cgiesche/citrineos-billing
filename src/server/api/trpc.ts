@@ -74,6 +74,18 @@ export function refuseOverlap(entry: PeriodConflict): never {
   })
 }
 
+/**
+ * Whether an attempt to create a Draft found nothing to put on it: no
+ * Transaction, or another Draft took them in the same moment and the database
+ * refused the line.
+ */
+export function isNoTransactionsForDraft(error: unknown): boolean {
+  const reason: Refusal = 'noTransactionsForDraft'
+  return (
+    (error instanceof TRPCError && error.message === reason) || postgresErrorCode(error) === '23505'
+  )
+}
+
 /** The code Postgres gave a failed statement, e.g. `23505` for a unique violation. */
 export function postgresErrorCode(error: unknown): string | undefined {
   for (let cause = error; cause instanceof Error; cause = cause.cause) {

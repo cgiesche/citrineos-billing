@@ -1,15 +1,12 @@
-import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
-import type { Refusal } from '../../shared/refusals.ts'
 import { invoicing } from '../invoicing/invoices.ts'
 import { preCheck } from '../invoicing/pre-check.ts'
 import { chargingReceiptsOf } from '../receipts/charging-receipts.ts'
 import { logSyncOutcome } from '../sync/poll.ts'
 import { day } from './inputs.ts'
-import { postgresErrorCode, procedure, refuse, router } from './trpc.ts'
+import { isNoTransactionsForDraft, procedure, refuse, router } from './trpc.ts'
 
 type DraftKind = 'invoice' | 'chargingReceipt'
-const noTransactions: Refusal = 'noTransactionsForDraft'
 
 const service = procedure.use(({ ctx, next }) =>
   next({
@@ -63,7 +60,8 @@ export const invoicingRunRouter = router({
    * the Invoice Drafts of its Uninvoiced Transactions and one Charging Receipt
    * Draft per receipt-only Assignment with Unreceipted Transactions, the
    * Invoice Drafts first. Refuses when there is nothing for either, since a
-   * Draft never exists without lines.
+   * Draft never exists without lines. The Drafts are created one after
+   * another, not as one: where a later one fails, the earlier ones stand.
    */
   createDraftsForCustomer: service
     .input(z.object({ customerId: z.uuid(), period }))
@@ -73,18 +71,15 @@ export const invoicingRunRouter = router({
         const invoices = await ctx.invoicing.createDraftsFor(input.customerId, input.period)
         drafts.push(...invoices.map(({ id }) => ({ kind: 'invoice' as const, id })))
       } catch (error) {
-        // Nothing to invoice, or another Draft took the Transactions in the same moment.
-        const nothing =
-          (error instanceof TRPCError && error.message === noTransactions) ||
-          postgresErrorCode(error) === '23505'
-        if (!nothing) throw error
+        // Nothing to invoice: there may still be Unreceipted Transactions.
+        if (!isNoTransactionsForDraft(error)) throw error
       }
-      const receipts = await ctx.chargingReceipts.createDraftsForPeriod(
-        input.period,
+      const receipts = await ctx.chargingReceipts.createDraftsOfCustomer(
         input.customerId,
+        input.period,
       )
       drafts.push(...receipts.ids.map((id) => ({ kind: 'chargingReceipt' as const, id })))
-      if (drafts.length === 0) return refuse(noTransactions)
+      if (drafts.length === 0) return refuse('noTransactionsForDraft')
       return { drafts }
     }),
 
