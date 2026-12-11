@@ -5,7 +5,10 @@ import { useFormat } from '@/lib/format'
 
 export type InvoiceSummary = {
   id: string
-  state: 'draft' | 'issued'
+  state: 'draft' | 'issued' | 'cancelled'
+  kind: 'invoice' | 'cancellationInvoice'
+  /** Absent on a Draft, a cancelled Invoice and a Cancellation Invoice. */
+  payment: { status: 'open' | 'paid'; overdue: boolean } | null
   number: string | null
   period: { from: string; to: string }
   issuedOn: string | null
@@ -17,10 +20,26 @@ export type InvoiceSummary = {
   blockedLine: boolean
 }
 
-/** Drafts and issued Invoices as one table: a Draft leads to its review, an Invoice to its PDF. */
+/** What a list or a page says of where a document stands. */
+export function useInvoiceStatusText() {
+  const { t } = useTranslation()
+  return (invoice: Pick<InvoiceSummary, 'state' | 'kind' | 'payment'>) => {
+    if (invoice.state === 'draft') return t('invoices.draft')
+    if (invoice.kind === 'cancellationInvoice') return t('invoices.cancellationInvoice')
+    if (invoice.state === 'cancelled') return t('invoices.status.cancelled')
+    if (invoice.payment?.status === 'paid') return t('invoices.status.paid')
+    return invoice.payment?.overdue ? t('invoices.status.overdue') : t('invoices.status.open')
+  }
+}
+
+/**
+ * Drafts, issued Invoices and Cancellation Invoices as one table: a Draft
+ * leads to its review, an issued document to its page and to its PDF.
+ */
 export function InvoiceList({ invoices, empty }: { invoices: InvoiceSummary[]; empty: string }) {
   const { t } = useTranslation()
   const format = useFormat()
+  const statusText = useInvoiceStatusText()
   return (
     <DataTable
       empty={empty}
@@ -30,12 +49,14 @@ export function InvoiceList({ invoices, empty }: { invoices: InvoiceSummary[]; e
         { label: t('invoices.customer') },
         { label: t('invoices.billingPeriod') },
         { label: t('invoices.total'), align: 'right' },
+        { label: t('invoices.status.label') },
         { label: '' },
       ]}
       rows={invoices.map((invoice) => ({
         key: invoice.id,
+        muted: invoice.state === 'cancelled',
         cells: [
-          invoice.number ?? (
+          invoice.state === 'draft' ? (
             <span key="draft">
               {t('invoices.draft')}
               {invoice.blockedLine && (
@@ -44,6 +65,10 @@ export function InvoiceList({ invoices, empty }: { invoices: InvoiceSummary[]; e
                 </span>
               )}
             </span>
+          ) : (
+            <Link key="number" to={`/documents/${invoice.id}`} className="font-medium underline">
+              {invoice.number}
+            </Link>
           ),
           invoice.issuedOn ? format.day(invoice.issuedOn) : '–',
           <Link key="customer" to={`/customers/${invoice.customerId}`} className="underline">
@@ -51,6 +76,12 @@ export function InvoiceList({ invoices, empty }: { invoices: InvoiceSummary[]; e
           </Link>,
           `${format.day(invoice.period.from)} – ${format.day(invoice.period.to)}`,
           format.money(invoice.totalGrossCents),
+          <span
+            key="status"
+            className={invoice.payment?.overdue ? 'font-medium text-destructive' : undefined}
+          >
+            {statusText(invoice)}
+          </span>,
           invoice.state === 'draft' ? (
             <Link key="open" to={`/invoicing-run/${invoice.id}`} className="font-medium underline">
               {t('invoices.review')}

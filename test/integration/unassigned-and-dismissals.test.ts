@@ -3,7 +3,7 @@ import { dayOf } from '../../src/server/billing/rules.ts'
 import { citrineosAdapter } from '../../src/server/citrineos/adapter.ts'
 import { type Api, ApiRefusal, apiOf } from '../support/api.ts'
 import { accessClaim, startTestApp, type TestApp, timeZone } from '../support/app.ts'
-import { fakeHasura, recordedTables } from '../support/fake-hasura.ts'
+import { fakeHasura, recordedTables, withoutRegisterValues } from '../support/fake-hasura.ts'
 import { operatorMasterData } from '../support/operator.ts'
 
 const claims = { [accessClaim.name]: [accessClaim.value] }
@@ -22,12 +22,12 @@ const dayMs = 24 * 60 * 60 * 1000
 /**
  * The recorded CitrineOS: one finished OCPP 1.6 Transaction of the card named
  * "Testkarte Blau" (7.25 kWh), and two OCPP 2.0.1 Transactions on the same
- * day, whose readings are not copied yet. `charge` adds a finished OCPP 1.6
+ * day, here without their register values and so without readings. `charge` adds a finished OCPP 1.6
  * Transaction some days later: of the named card, of the card without a name
  * (CitrineOS id 2), or without an Authorization.
  */
 function testCitrineos() {
-  const tables = recordedTables('2.1.0')
+  const tables = withoutRegisterValues(recordedTables('2.1.0'))
   const recorded = tables.Transactions.find((row) => row.transactionId === '1') as Row & {
     startTime: string
     endTime: string

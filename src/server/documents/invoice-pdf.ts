@@ -13,11 +13,20 @@ import { germany } from '../jurisdiction/germany.ts'
  * it reads no database and knows no rule beyond how the values are written.
  */
 
-/** What an Invoice prints. Number and date are absent on the preview of a Draft. */
+/**
+ * What an Invoice or a Cancellation Invoice prints. Number and date are absent
+ * on the preview of a Draft.
+ */
 export type InvoiceDocument = {
   number: string | null
   /** The Invoice date. */
   issuedOn: Day | null
+  /**
+   * On a Cancellation Invoice: number and date of the Invoice it cancels. It
+   * has the title and the sentence of the correction document, and no payment
+   * block, whatever `payment` says.
+   */
+  cancels: { number: string; issuedOn: Day } | null
   /** The Billing Period, which serves as time of supply. */
   period: Period
   /** Decides every printed time. */
@@ -86,7 +95,7 @@ pdfmake.setFonts({
 pdfmake.setUrlAccessPolicy(() => false)
 pdfmake.setLocalAccessPolicy((file) => path.resolve(file).startsWith(fontFolder + path.sep))
 
-const { locale, currency, invoice: texts } = germany
+const { locale, currency, invoice: texts, cancellationInvoice } = germany
 
 const money = new Intl.NumberFormat(locale, { style: 'currency', currency })
 /** A unit price shows its cents and, where it has them, up to 4 decimals. */
@@ -157,7 +166,10 @@ const lineTable = {
     column === (node.table.body[0]?.length ?? 0) - 1 ? 0 : 3,
 }
 
-/** Renders the Invoice; without a number it is the preview of a Draft, with a watermark. */
+/**
+ * Renders the Invoice or the Cancellation Invoice; without a number it is the
+ * preview of a Draft, with a watermark.
+ */
 export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
   const time = new Intl.DateTimeFormat(locale, {
     dateStyle: 'medium',
@@ -165,6 +177,7 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     timeZone: document.timeZone,
   })
   const isDraft = document.number === null
+  const title = document.cancels ? cancellationInvoice.title : texts.title
 
   const header: [string, string][] = [
     ...(document.number === null ? [] : [[texts.number, document.number] as [string, string]]),
@@ -185,8 +198,9 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     bold: true,
   })
   const columns = texts.columns
-  // The flat fee has a column where a line has one, and none otherwise.
-  const withFlatFee = document.lines.some((line) => line.flatFeeCents > 0)
+  // The flat fee has a column where a line has one, and none otherwise. On a
+  // Cancellation Invoice it is negative.
+  const withFlatFee = document.lines.some((line) => line.flatFeeCents !== 0)
   const flatFeeCell = (cell: TableCell): TableCell[] => (withFlatFee ? [cell] : [])
   const lineRows: TableCell[][] = document.lines.map((line) => [
     time.format(line.startedAt),
@@ -197,7 +211,7 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     right(kwh.format(line.meterStopWh / 1000)),
     right(kwh.format(line.quantityWh / 1000)),
     right(unitPrice.format(line.unitPriceE4 / 10_000)),
-    ...flatFeeCell(right(line.flatFeeCents > 0 ? money.format(line.flatFeeCents / 100) : '')),
+    ...flatFeeCell(right(line.flatFeeCents !== 0 ? money.format(line.flatFeeCents / 100) : '')),
     right(money.format(line.amountCents / 100)),
   ])
 
@@ -312,7 +326,9 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
                       ? `${name}: ${germany.addressLines(station.location).join(', ')}`
                       : name,
                   },
-                  { text: germany.disclosureText(station) },
+                  // A Cancellation Invoice repeats the Station texts of an Invoice issued
+                  // before the disclosure text was printed: it had none.
+                  ...(station.meteringStatement ? [{ text: germany.disclosureText(station) }] : []),
                 ],
               }
             }),
@@ -344,11 +360,22 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
         },
       ],
     },
-    { text: texts.title, style: 'title', margin: [0, 40, 0, 10] },
+    { text: title, style: 'title', margin: [0, 40, 0, 10] },
     {
       layout: 'noBorders',
       table: { widths: [110, '*'], body: header.map(([label, value]) => [label, value]) },
     },
+    ...(document.cancels
+      ? [
+          {
+            text: cancellationInvoice.cancels(
+              document.cancels.number,
+              day(document.cancels.issuedOn),
+            ),
+            margin: [0, 12, 0, 0] as Margin,
+          },
+        ]
+      : []),
     { text: texts.supply, margin: [0, 12, 0, 8] },
     {
       layout: lineTable,
@@ -386,7 +413,8 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
         { width: 'auto', layout: 'noBorders', table: { widths: [200, 70], body: totalRows } },
       ],
     },
-    paymentBlock,
+    // A Cancellation Invoice asks for no payment.
+    ...(document.cancels ? [] : [paymentBlock]),
     stationBlock,
   ]
 
@@ -400,7 +428,7 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
         title: { fontSize: 16, bold: true },
         heading: { bold: true, margin: [0, 0, 0, 3] },
       },
-      info: { title: [texts.title, document.number].filter(Boolean).join(' ') },
+      info: { title: [title, document.number].filter(Boolean).join(' ') },
       ...(isDraft ? { watermark: { text: texts.draftWatermark, opacity: 0.12, bold: true } } : {}),
       footer: (page, pages) => ({
         margin: [45, 14, 45, 0],

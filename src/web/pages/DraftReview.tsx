@@ -189,9 +189,6 @@ export function DraftReview() {
       </Card>
 
       <Card>
-        <div className="mb-4">
-          <Notice tone="warning">{t('invoices.testInstanceHint')}</Notice>
-        </div>
         {confirming ? (
           <div className="space-y-3">
             <Notice tone="warning">{t('invoices.issueConfirm')}</Notice>

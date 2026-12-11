@@ -626,7 +626,7 @@ describe('from copied Transactions to an issued Invoice', () => {
           another.rows[0].id,
           held.rows[0].transaction_id,
         ]),
-      ).rejects.toThrow(/invoice_lines_transaction_id_unique/)
+      ).rejects.toThrow(/invoice_lines_holds_transaction_key/)
       await sql('DELETE FROM invoices WHERE id = $1', [another.rows[0].id])
     })
 

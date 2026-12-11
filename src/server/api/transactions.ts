@@ -1,4 +1,4 @@
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, isNull, not } from 'drizzle-orm'
 import { z } from 'zod'
 import { transactionConditions } from '../../shared/conditions.ts'
 import { releaseInForce } from '../billing/releases.ts'
@@ -23,7 +23,8 @@ async function documentOf(tx: Tx, transactionId: string) {
     .select({ state: invoices.state })
     .from(invoiceLines)
     .innerJoin(invoices, eq(invoices.id, invoiceLines.invoiceId))
-    .where(eq(invoiceLines.transactionId, transactionId))
+    // A line a cancellation released holds the Transaction no longer.
+    .where(and(eq(invoiceLines.transactionId, transactionId), not(invoiceLines.released)))
     .for('update', { of: invoices })
   return line?.state
 }
