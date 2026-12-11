@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { draftsForPeriod, issueAllCovers, periodsByTaxRegime, preCheckOf } from './run.ts'
+import { draftsForPeriod, issueAllCovers, preCheckOf } from './run.ts'
 
 const berlin = 'Europe/Berlin'
 const november = { from: '2026-11-01', to: '2026-11-30' }
@@ -32,7 +32,6 @@ describe('which Customers get a Draft for a period', () => {
     priceVersionsOf: () => [{ validFrom: '2026-01-01' }],
     period: november,
     timeZone: berlin,
-    drafts: [],
   }
   const idsOf = (drafts: { customerId: string; transactions: { id: string }[] }[]) =>
     drafts.map((draft) => [draft.customerId, draft.transactions.map((t) => t.id)])
@@ -113,71 +112,6 @@ describe('which Customers get a Draft for a period', () => {
       ['anna', ['early']],
       ['bert', ['late']],
     ])
-  })
-
-  it('leaves out a Customer who has a Draft for that very period: its refresh pulls them in', () => {
-    const drafts = draftsForPeriod({
-      ...rules,
-      transactions: [
-        charge('t1', 'card-a', '2026-11-03T10:00:00Z'),
-        charge('t2', 'card-b', '2026-11-03T10:00:00Z'),
-      ],
-      assignments: [assigned('anna', 'card-a'), assigned('bert', 'card-b')],
-      drafts: [
-        { customerId: 'anna', period: november },
-        { customerId: 'bert', period: { from: '2026-11-01', to: '2026-11-15' } },
-      ],
-    })
-
-    expect(idsOf(drafts)).toEqual([['bert', ['t2']]])
-  })
-})
-
-describe('the periods of the Drafts of a run, cut where the Tax Regime switches', () => {
-  /** Regular VAT until the given days, each of which switches to the other regime. */
-  const regimeOn =
-    (...switchDays: string[]) =>
-    (day: string) =>
-      switchDays.filter((switchDay) => switchDay <= day).length % 2 === 0 ? 'regular' : 'small'
-
-  it('is the period itself where one Tax Regime holds throughout', () => {
-    expect(periodsByTaxRegime(november, regimeOn(), [])).toEqual([november])
-    // A switch on the first day or after the last one cuts nothing.
-    expect(
-      periodsByTaxRegime(november, regimeOn('2026-11-01', '2026-12-01'), [
-        '2026-11-01',
-        '2026-12-01',
-      ]),
-    ).toEqual([november])
-  })
-
-  it('is cut at the switch day, which begins the second period', () => {
-    expect(periodsByTaxRegime(november, regimeOn('2026-11-16'), ['2026-11-16'])).toEqual([
-      { from: '2026-11-01', to: '2026-11-15' },
-      { from: '2026-11-16', to: '2026-11-30' },
-    ])
-    expect(periodsByTaxRegime(november, regimeOn('2026-11-30'), ['2026-11-30'])).toEqual([
-      { from: '2026-11-01', to: '2026-11-29' },
-      { from: '2026-11-30', to: '2026-11-30' },
-    ])
-  })
-
-  it('is cut at every switch, in the order of the days', () => {
-    expect(
-      periodsByTaxRegime(
-        { from: '2026-01-01', to: '2026-12-31' },
-        regimeOn('2026-03-01', '2026-07-01'),
-        ['2026-07-01', '2026-03-01'],
-      ),
-    ).toEqual([
-      { from: '2026-01-01', to: '2026-02-28' },
-      { from: '2026-03-01', to: '2026-06-30' },
-      { from: '2026-07-01', to: '2026-12-31' },
-    ])
-  })
-
-  it('is not cut on a day the Operator chose the regime that held already', () => {
-    expect(periodsByTaxRegime(november, () => 'regular', ['2026-11-16'])).toEqual([november])
   })
 })
 

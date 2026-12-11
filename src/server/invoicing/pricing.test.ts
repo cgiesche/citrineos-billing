@@ -252,3 +252,73 @@ describe('under a Tax Regime without VAT', () => {
     expect(across?.priced).toMatchObject({ taxRegime: 'levyFree', vatRateBasisPoints: null })
   })
 })
+
+describe('the totals of an Invoice with net prices', () => {
+  it('sum the rounded lines and add the VAT once to the sum', () => {
+    const lines = price([
+      // 0.070 kWh at 0.4567 = 0.031969 → 0.03, three times.
+      source('a', '2026-12-11T08:00:00Z', 0, 70),
+      source('b', '2026-12-12T08:00:00Z', 70, 140),
+      source('c', '2026-12-13T08:00:00Z', 140, 210),
+    ])
+
+    // 10 % of 0.09 is 0.009 → 0.01. Added per line it would be 0.00 three times.
+    expect(invoiceTotals(lines, 'net')).toEqual({
+      grossCents: 10,
+      vatCents: 1,
+      netCents: 9,
+      vatBreakdown: [
+        { category: 'S', rateBasisPoints: 1000, grossCents: 10, vatCents: 1, netCents: 9 },
+      ],
+    })
+  })
+
+  it('differ from the totals of the same lines with gross prices', () => {
+    const lines = price([source('a', '2026-12-11T08:00:00Z', 0, 24_086)]) // 11.00
+
+    expect(invoiceTotals(lines, 'gross')).toMatchObject({
+      grossCents: 1100,
+      vatCents: 100,
+      netCents: 1000,
+    })
+    expect(invoiceTotals(lines, 'net')).toMatchObject({
+      grossCents: 1210,
+      vatCents: 110,
+      netCents: 1100,
+    })
+  })
+
+  it('carry one VAT block per rate', () => {
+    const lines = price([
+      source('old-rate', '2026-12-30T08:00:00Z', 0, 24_086), // 11.00
+      source('new-rate', '2026-12-31T22:30:00Z', 0, 24_633), // 11.25
+    ])
+
+    expect(invoiceTotals(lines, 'net')).toEqual({
+      grossCents: 2476,
+      vatCents: 251,
+      netCents: 2225,
+      vatBreakdown: [
+        { category: 'S', rateBasisPoints: 1000, grossCents: 1210, vatCents: 110, netCents: 1100 },
+        // 12.5 % of 11.25 is 1.40625.
+        { category: 'S', rateBasisPoints: 1250, grossCents: 1266, vatCents: 141, netCents: 1125 },
+      ],
+    })
+  })
+
+  it('are one sum under a Tax Regime without VAT: the Price Kind has no effect', () => {
+    const lines = priceLines([source('a', '2026-12-11T08:00:00Z', 0, 10_000)], {
+      priceVersionsOf: () => priceVersions,
+      timeZone: berlin,
+      taxOn: taxOn([{ validFrom: '2026-01-01', taxRegime: 'levyFree' }]),
+    })
+
+    expect(invoiceTotals(lines, 'net')).toEqual(invoiceTotals(lines, 'gross'))
+    expect(invoiceTotals(lines, 'net')).toEqual({
+      grossCents: 457,
+      vatCents: 0,
+      netCents: 457,
+      vatBreakdown: [],
+    })
+  })
+})

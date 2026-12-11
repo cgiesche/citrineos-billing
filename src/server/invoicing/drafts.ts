@@ -1,5 +1,6 @@
 import { and, eq, getTableColumns, inArray, isNull } from 'drizzle-orm'
 import { releaseInForce } from '../billing/releases.ts'
+import { assignmentCovering, dayOf } from '../billing/rules.ts'
 import type { Database } from '../db/client.ts'
 import {
   assignments,
@@ -22,11 +23,25 @@ type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
  * line away calls this before its transaction ends: a dismissal, a change to
  * an Assignment or an Exemption, a release, a sync. Blocked lines stay; they
  * are not stored but follow from the copy whenever the Draft is shown.
+ *
+ * A Transaction sits in the Draft of the Price Kind its Tariff resolves to
+ * now (spec section 7.1): after a change of an Assignment's Tariff or of the
+ * default Tariff, a line of the other Price Kind moves to the Customer's
+ * Draft of that kind for the same period, and where there is none it leaves,
+ * to be picked up when Drafts are next built.
  */
 export async function settleDrafts(tx: Transaction, timeZone: string): Promise<void> {
   // Holds the Drafts, so that none is issued with a line that is about to leave.
   const drafts = await tx
-    .select({ id: invoices.id, customerId: invoices.customerId })
+    .select({
+      id: invoices.id,
+      customerId: invoices.customerId,
+      priceKind: invoices.priceKind,
+      periodFrom: invoices.periodFrom,
+      periodTo: invoices.periodTo,
+      requestedFrom: invoices.requestedFrom,
+      requestedTo: invoices.requestedTo,
+    })
     .from(invoices)
     .where(eq(invoices.state, 'draft'))
     .orderBy(invoices.id)
@@ -61,7 +76,43 @@ export async function settleDrafts(tx: Transaction, timeZone: string): Promise<v
         .where(isNull(dismissals.restoredAt))
     ).map((dismissal) => dismissal.transactionId),
   )
-  const { priceVersionsOf } = await tariffResolution(tx)
+  const { priceVersionsOf, priceKindOf } = await tariffResolution(tx)
+
+  // First the Price Kind: a line whose Tariff resolves to the other kind now
+  // moves to the Draft that differs from its own in the Price Kind alone.
+  for (const draft of drafts) {
+    if (draft.priceKind === null) continue
+    for (const line of lines.filter((each) => each.invoiceId === draft.id)) {
+      const assignment = assignmentCovering(
+        assigned.filter((each) => each.customerId === draft.customerId),
+        line.transaction.authorizationId,
+        dayOf(line.transaction.startedAt, timeZone),
+      )
+      // Without an Assignment of the Customer it leaves the Draft below.
+      if (!assignment) continue
+      const kind = priceKindOf(assignment)
+      if (kind === draft.priceKind) continue
+      const other = drafts.find(
+        (each) =>
+          each.customerId === draft.customerId &&
+          each.priceKind === kind &&
+          each.periodFrom === draft.periodFrom &&
+          each.periodTo === draft.periodTo &&
+          each.requestedFrom === draft.requestedFrom &&
+          each.requestedTo === draft.requestedTo,
+      )
+      if (other) {
+        await tx
+          .update(invoiceLines)
+          .set({ invoiceId: other.id })
+          .where(eq(invoiceLines.id, line.lineId))
+        line.invoiceId = other.id
+      } else {
+        await tx.delete(invoiceLines).where(eq(invoiceLines.id, line.lineId))
+        lines.splice(lines.indexOf(line), 1)
+      }
+    }
+  }
 
   const linesOf = Map.groupBy(lines, (line) => line.invoiceId)
   for (const draft of drafts) {

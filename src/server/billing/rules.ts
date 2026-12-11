@@ -150,6 +150,18 @@ export function extractVat(
   return { vatCents, netCents: grossCents - vatCents }
 }
 
+/**
+ * The VAT added to a net sum, once to the sum, and the gross amount that
+ * results. The rate is in basis points: 1900 is 19 %.
+ */
+export function addVat(
+  netCents: number,
+  rateBasisPoints: number,
+): { vatCents: number; grossCents: number } {
+  const vatCents = roundedQuotient(BigInt(netCents) * BigInt(rateBasisPoints), 10_000n)
+  return { vatCents, grossCents: netCents + vatCents }
+}
+
 /** Commercial rounding of a quotient of non-negative whole numbers: half goes up. */
 function roundedQuotient(dividend: bigint, divisor: bigint): number {
   return Number((dividend * 2n + divisor) / (divisor * 2n))

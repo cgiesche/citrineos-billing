@@ -6,6 +6,7 @@ import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
 import { Field } from '@/components/Field'
 import { useInvoiceStatusText } from '@/components/InvoiceList'
+import { InvoiceTotals, priceLabels } from '@/components/InvoiceTotals'
 import { PageTitle } from '@/components/PageTitle'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -42,8 +43,7 @@ export function InvoiceDetail() {
   }
   const isCancellation = data.kind === 'cancellationInvoice'
   const withFlatFee = data.lines.some((line) => (line.flatFeeCents ?? 0) !== 0)
-  /** Under a Tax Regime without VAT there is one total, and no rate or tax amount. */
-  const vat = data.taxRegime.chargesVat
+  const labels = priceLabels(t, data.priceKind)
 
   return (
     <>
@@ -132,18 +132,18 @@ export function InvoiceDetail() {
             { label: t('transactions.authorization') },
             { label: t('transactions.quantity'), align: 'right' },
             {
-              label: t(vat ? 'invoices.unitPrice' : 'invoices.unitPriceWithoutVat'),
+              label: labels.unitPrice,
               align: 'right',
             },
             ...(withFlatFee
               ? [
                   {
-                    label: t(vat ? 'invoices.flatFee' : 'invoices.flatFeeWithoutVat'),
+                    label: labels.flatFee,
                     align: 'right' as const,
                   },
                 ]
               : []),
-            { label: t(vat ? 'invoices.amount' : 'invoices.amountWithoutVat'), align: 'right' },
+            { label: labels.amount, align: 'right' },
           ]}
           rows={data.lines.map((line) => ({
             key: line.transactionId,
@@ -159,24 +159,7 @@ export function InvoiceDetail() {
             ],
           }))}
         />
-        <dl className="ml-auto mt-4 grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm">
-          <dt className="font-semibold">
-            {t(vat ? 'invoices.total' : 'invoices.totalWithoutVat')}
-          </dt>
-          <dd className="text-right font-semibold">{format.money(data.totals.grossCents)}</dd>
-          {data.totals.vatBreakdown.map((block) => (
-            <div key={block.rateBasisPoints} className="contents">
-              <dt>{t('invoices.includedVat', { rate: format.rate(block.rateBasisPoints) })}</dt>
-              <dd className="text-right">{format.money(block.vatCents)}</dd>
-            </div>
-          ))}
-          {vat && (
-            <>
-              <dt>{t('invoices.net')}</dt>
-              <dd className="text-right">{format.money(data.totals.netCents)}</dd>
-            </>
-          )}
-        </dl>
+        <InvoiceTotals totals={data.totals} priceKind={data.priceKind} />
       </Card>
 
       {data.payment && <Payment key={data.payment.status} id={data.id} payment={data.payment} />}
