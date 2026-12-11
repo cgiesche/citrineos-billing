@@ -1,5 +1,6 @@
 import { and, asc, desc, eq, exists, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { priceKinds } from '../../shared/price-kind.ts'
 import { dayOf, formatUnitPrice, parseUnitPrice, priceVersionFor } from '../billing/rules.ts'
 import type { Db } from '../db/client.ts'
 import { assignments, customers, invoiceLines, priceVersions, tariffs } from '../db/schema.ts'
@@ -103,7 +104,7 @@ export const tariffsRouter = router({
    * gross unless said, and stays for good.
    */
   create: procedure
-    .input(z.object({ name, priceKind: z.enum(['gross', 'net']).default('gross') }))
+    .input(z.object({ name, priceKind: z.enum(priceKinds).default('gross') }))
     .mutation(async ({ ctx, input }) => {
       const [tariff] = await ctx.db
         .insert(tariffs)

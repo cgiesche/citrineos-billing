@@ -476,14 +476,84 @@ describe('Reference Values and Overrides', () => {
     })
   })
 
-  it('block the Issue of a Draft that came to lie under two Tax Regimes', async () => {
-    await i.api.mutate('taxRegime.set', { validFrom: '2027-01-01', taxRegime: 'kleinunternehmer' })
+  describe('and a Tax Regime that switches under a Draft', () => {
+    type Draft = {
+      id: string
+      state: string
+      period: { from: string; to: string }
+      taxRegime: { code: string }
+      lines: { amountCents: number }[]
+      issueBlockedBy: string[]
+    }
+    const drafts = async () => {
+      const listed = await i.api.query<{ id: string; state: string }[]>('invoices.list')
+      const found = await Promise.all(
+        listed
+          .filter((each) => each.state === 'draft')
+          .map(({ id }) => i.api.query<Draft>('invoices.get', { id })),
+      )
+      return found.sort((a, b) => a.period.from.localeCompare(b.period.from))
+    }
 
-    expect((await i.invoice(draftId)).issueBlockedBy).toEqual(['twoTaxRegimes'])
-    await expect(i.api.mutate('invoices.issue', { id: draftId })).rejects.toThrow('issueBlocked')
+    it('split the Draft: one per regime, the later one for the switch day alone when the period ends before it', async () => {
+      await i.api.mutate('taxRegime.set', {
+        validFrom: '2027-01-01',
+        taxRegime: 'kleinunternehmer',
+      })
 
-    await i.api.mutate('taxRegime.remove', { validFrom: '2027-01-01' })
-    expect((await i.invoice(draftId)).issueBlockedBy).toEqual([])
+      // One Transaction ended on 11 December, the other on 1 January.
+      expect(await drafts()).toMatchObject([
+        {
+          id: draftId,
+          period: december,
+          taxRegime: { code: 'regularVat' },
+          lines: [{ amountCents: 331 }],
+          issueBlockedBy: [],
+        },
+        {
+          period: { from: '2027-01-01', to: '2027-01-01' },
+          taxRegime: { code: 'kleinunternehmer' },
+          lines: [{ amountCents: 913 }],
+          issueBlockedBy: [],
+        },
+      ])
+    })
+
+    it('join the Drafts again when the choice is taken back', async () => {
+      await i.api.mutate('taxRegime.remove', { validFrom: '2027-01-01' })
+
+      expect(await drafts()).toMatchObject([
+        { id: draftId, period: december, lines: [{}, {}], issueBlockedBy: [] },
+      ])
+    })
+
+    it('cut the period of each Draft to the days its regime was in force', async () => {
+      await i.api.mutate('taxRegime.set', {
+        validFrom: '2026-12-20',
+        taxRegime: 'kleinunternehmer',
+      })
+
+      expect(await drafts()).toMatchObject([
+        {
+          id: draftId,
+          period: { from: '2026-12-01', to: '2026-12-19' },
+          taxRegime: { code: 'regularVat' },
+          lines: [{ amountCents: 331 }],
+          issueBlockedBy: [],
+        },
+        {
+          period: { from: '2026-12-20', to: '2026-12-31' },
+          taxRegime: { code: 'kleinunternehmer' },
+          lines: [{ amountCents: 913 }],
+          issueBlockedBy: [],
+        },
+      ])
+
+      // A refresh still finds the Draft: it was requested for December.
+      expect(await i.api.mutate('invoices.refresh', { id: draftId })).toEqual({ added: 0 })
+      await i.api.mutate('taxRegime.remove', { validFrom: '2026-12-20' })
+      expect(await drafts()).toMatchObject([{ id: draftId, period: december, lines: [{}, {}] }])
+    })
   })
 
   it('are recorded at Issue, internally: which values came from an Override', async () => {
@@ -877,14 +947,12 @@ describe('a Draft under a Tax Regime without VAT, in the fictional Jurisdiction'
     })
   })
 
-  it('can be issued again once the line under the other Tax Regime is removed', async () => {
+  it('keeps the lines of its Tax Regime when the regime switches: the others go onto a Draft of their own', async () => {
     await i.api.mutate('taxRegime.set', { validFrom: '2027-01-01', taxRegime: 'standard' })
-    expect((await i.invoice(draftId)).issueBlockedBy).toEqual(['twoTaxRegimes'])
 
-    // The Transaction that ended on 1 January.
-    const [, second] = await lines()
-    await i.api.mutate('invoices.removeLine', { id: draftId, transactionId: second?.transactionId })
-
+    // The Transaction that ended on 1 January has left it.
+    const listed = await i.api.query<{ id: string; state: string }[]>('invoices.list')
+    expect(listed.filter((each) => each.state === 'draft')).toHaveLength(2)
     expect(await i.invoice(draftId)).toMatchObject({
       taxRegime: { code: 'levyFree' },
       totals: { grossCents: 331, vatCents: 0 },

@@ -1,3 +1,4 @@
+import type { BillingMode } from '../../shared/billing-mode.ts'
 import { covers, type Day, type DayRange, priceVersionFor } from '../billing/rules.ts'
 
 /**
@@ -22,7 +23,7 @@ export type Belonging =
   | {
       kind: 'assigned'
       customerId: string
-      billingMode: 'invoiced' | 'receiptOnly'
+      billingMode: BillingMode
       /** Named where the document is a Charging Receipt, which covers one Assignment. */
       assignmentId?: string
     }
@@ -101,7 +102,7 @@ export function belongingOn(
     id: string
     authorizationId: string
     customerId: string
-    billingMode: 'invoiced' | 'receiptOnly'
+    billingMode: BillingMode
   })[],
   exemptions: readonly (DayRange & { authorizationId: string })[],
   authorizationId: string | null,

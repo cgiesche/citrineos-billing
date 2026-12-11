@@ -1,5 +1,6 @@
-import type { Period } from '../billing/rules.ts'
-import type { RegimeSpan } from '../billing/tax.ts'
+import type { Day, Period } from '../billing/rules.ts'
+import { type RegimeSpan, regimeSpanOn, type TaxRules } from '../billing/tax.ts'
+import type { TaxRegime } from '../jurisdiction/jurisdiction.ts'
 import type { PriceKind } from './pricing.ts'
 
 /**
@@ -89,4 +90,38 @@ export function sameDraft(a: DraftKey, b: DraftKey): boolean {
     samePeriod(a.period, b.period) &&
     a.priceKind === b.priceKind
   )
+}
+
+/** The Price Kind as shown: there is none under a Tax Regime without VAT. */
+export const priceKindUnder = (regime: TaxRegime, priceKind: PriceKind | null): PriceKind | null =>
+  regime.chargesVat ? priceKind : null
+
+/** What a stored Draft says of itself. */
+type DraftColumns = {
+  customerId: string
+  periodFrom: Day
+  periodTo: Day
+  /** Absent where the Billing Period is the requested period. */
+  requestedFrom: Day | null
+  requestedTo: Day | null
+  priceKind: PriceKind | null
+}
+
+/**
+ * What tells a Draft from the other Drafts of its Customer: the period it
+ * was requested for, its Billing Period and, where the Tax Regime of that
+ * period has VAT, its Price Kind.
+ */
+export function draftKeyOf(invoice: DraftColumns, tax: TaxRules): DraftKey {
+  const period = { from: invoice.periodFrom, to: invoice.periodTo }
+  const { regime } = regimeSpanOn(tax.jurisdiction, tax.taxRegimes, invoice.periodFrom)
+  return {
+    customerId: invoice.customerId,
+    period,
+    requested:
+      invoice.requestedFrom && invoice.requestedTo
+        ? { from: invoice.requestedFrom, to: invoice.requestedTo }
+        : period,
+    priceKind: priceKindUnder(regime, invoice.priceKind),
+  }
 }

@@ -351,6 +351,38 @@ describe('the header block', () => {
   })
 })
 
+describe('a business Customer', () => {
+  const business: InvoiceDocument = {
+    ...document,
+    buyer: {
+      ...document.buyer,
+      kind: 'business',
+      name: 'Fuhrpark Beispiel GmbH',
+      contactPerson: 'Petra Muster',
+      taxIdentifiers: [{ scheme: 'ustIdNr', value: 'DE123456789' }],
+    },
+  }
+
+  it('is addressed with its contact person under the company name', async () => {
+    expect(await textOf(await renderInvoicePdf(business))).toMatch(
+      /Fuhrpark Beispiel GmbH\s+Petra Muster\s+Heidestraße 17/,
+    )
+  })
+
+  it("has its tax identifier in the header block, told apart from the Operator's", async () => {
+    expect(await textOf(await renderInvoicePdf(business))).toContain(
+      'USt-IdNr. (Kunde) DE123456789',
+    )
+  })
+
+  it('has neither on an Invoice that froze none, as every Invoice issued before they were frozen', async () => {
+    const text = await textOf(await renderInvoicePdf(document))
+
+    expect(text).not.toContain('(Kunde)')
+    expect(text).toMatch(/Erika Mustermann\s+Heidestraße 17/)
+  })
+})
+
 describe('the Stations of an Invoice', () => {
   const [first, second] = document.lines as [
     InvoiceDocument['lines'][number],
@@ -517,17 +549,18 @@ describe('the payment block', () => {
     expect(await textOf(withoutCode)).not.toContain('QR-Code')
   })
 
-  it('states the term on the preview of a Draft, which has no date, number or QR code yet', async () => {
+  it('states the due date on the preview of a Draft, which has no date, number or QR code yet', async () => {
     const text = await textOf(
       await renderInvoicePdf({
         ...withBank,
         number: null,
         issuedOn: null,
-        payment: { termDays: 14, dueOn: null, epcQrPayload: null },
+        payment: { termDays: 14, dueOn: '2027-01-08', epcQrPayload: null },
       }),
     )
 
-    expect(text).toContain('Zahlbar innerhalb von 14 Tagen ab Rechnungsdatum ohne Abzug.')
+    expect(text).toContain('Zahlbar bis zum 08.01.2027 ohne Abzug.')
+    expect(text).not.toContain('innerhalb')
     expect(text).toContain('IBAN DE89 3704 0044 0532 0130 00')
     expect(text).not.toContain('Verwendungszweck')
   })
@@ -1156,16 +1189,16 @@ describe('an English Invoice', () => {
     expect(text).not.toContain('%')
   })
 
-  it('is previewed as a Draft with an English watermark and the term in days', async () => {
+  it('is previewed as a Draft with an English watermark and the due date', async () => {
     const text = await rendered({
       ...english,
       number: null,
       issuedOn: null,
-      payment: { termDays: 14, dueOn: null, epcQrPayload: null },
+      payment: { termDays: 14, dueOn: '2027-01-08', epcQrPayload: null },
     })
 
     expect(text).toContain('DRAFT')
-    expect(text).toContain('Payable within 14 days of the Invoice date without deduction.')
+    expect(text).toContain('Payable by 8 Jan 2027 without deduction.')
     expect(text).not.toContain('Invoice number')
     expect(text).not.toContain('ENTWURF')
   })

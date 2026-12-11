@@ -16,6 +16,7 @@ import {
 } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { LineBlock } from '../../shared/conditions.ts'
+import { yearOf } from '../../shared/days.ts'
 import type { Language } from '../../shared/i18n/index.ts'
 import { refuseArchivedCustomer } from '../api/customer-removal.ts'
 import { postgresErrorCode, refuse } from '../api/trpc.ts'
@@ -30,12 +31,14 @@ import {
   dayOf,
   formatKwh,
   formatUnitPrice,
-  holdReasonOf,
   labelOf,
+  lineBlockOf,
   type Period,
+  UNIT_CODE,
 } from '../billing/rules.ts'
 import { missingInvoiceFields } from '../billing/tax.ts'
 import type { Database, Db } from '../db/client.ts'
+import { holdCopyForIssue, holdTransactions } from '../db/locks.ts'
 import {
   assignments,
   authorizations,
@@ -64,10 +67,12 @@ import {
   chargingReceiptLegal,
   renderChargingReceiptPdf,
 } from '../documents/charging-receipt-pdf.ts'
+import type { Instance } from '../instance.ts'
 import { currentOperator } from '../invoicing/invoices.ts'
 import { assignNumber } from '../invoicing/number-ranges.ts'
-import { issueAllCovers } from '../invoicing/run.ts'
-import type { Jurisdiction, StatutoryCostBasis } from '../jurisdiction/jurisdiction.ts'
+import { issueCovered } from '../invoicing/run.ts'
+import type { StatutoryCostBasis } from '../jurisdiction/jurisdiction.ts'
+import { purgedDocument } from '../retention/stubs.ts'
 import {
   householdPricesIn,
   type MonthlySubtotal,
@@ -90,9 +95,6 @@ import { replacedReceipt } from './replacement.ts'
  * the Charging Receipt issued for its Assignment and period afterwards is its
  * replacement and says so.
  */
-
-/** The instance: its clock, its time zone and its Jurisdiction. */
-type Clock = { timeZone: string; now: () => Date; jurisdiction: Jurisdiction }
 
 /**
  * Why a Draft cannot be issued: Operator name or address, Customer name or
@@ -173,10 +175,11 @@ export type ChargingReceiptView = {
   /** The Withdrawal of a withdrawn Charging Receipt: when, the name of the User, and why. */
   withdrawal: { at: string; by: string | null; reason: string } | null
   /**
-   * On a replacement: the withdrawn Charging Receipt it replaces. On a Draft
-   * it is the one an Issue now would name.
+   * On a replacement: the withdrawn Charging Receipt it replaces, without an
+   * id once a Purge took that. On a Draft it is the one an Issue now would
+   * name.
    */
-  replaces: NamedChargingReceipt | null
+  replaces: (Omit<NamedChargingReceipt, 'id'> & { id: string | null }) | null
   /** On a withdrawn Charging Receipt: the one issued in its place, where there is one. */
   replacedBy: NamedChargingReceipt | null
   /**
@@ -185,9 +188,6 @@ export type ChargingReceiptView = {
    */
   discrepancies: DiscrepancyView[]
 }
-
-/** The unit of every quantity: kWh, by UN/ECE Recommendation 20. */
-const UNIT_CODE = 'KWH'
 
 type ReceiptRow = Omit<typeof chargingReceipts.$inferSelect, 'pdf'>
 type AssignmentRow = typeof assignments.$inferSelect
@@ -265,6 +265,12 @@ async function namedReceipt(
     : null
 }
 
+/** A purged Charging Receipt as its replacement still names it: by what its stub kept. */
+async function purgedReceipt(db: Db, id: string) {
+  const stub = await purgedDocument(db, id)
+  return stub ? { id: null, ...stub } : null
+}
+
 /** The Stations of the lines in the order of the lines, each once. */
 function stationsOf(lines: readonly FrozenReceiptStation[]): FrozenReceiptStation[] {
   const named = new Map<string, FrozenReceiptStation>()
@@ -292,9 +298,7 @@ function costBasisOfPeriod(
   return {
     method,
     statutory:
-      valueE4 === undefined || valueE4 === null
-        ? null
-        : { year: Number(period.from.slice(0, 4)), valueE4 },
+      valueE4 === undefined || valueE4 === null ? null : { year: yearOf(period.from), valueE4 },
     householdPrices:
       method === 'householdSupplierPrice'
         ? householdPricesIn(period, costBasis.householdPrices).map(({ validFrom, priceE4 }) => ({
@@ -306,7 +310,7 @@ function costBasisOfPeriod(
 }
 
 /** A Draft as it stands now: valued lines, total, parties and what blocks Issue. */
-async function draftContent(db: Db, receipt: ReceiptRow, clock: Clock) {
+async function draftContent(db: Db, receipt: ReceiptRow, clock: Instance) {
   const [found] = await db
     .select({ assignment: assignments, customer: customers })
     .from(assignments)
@@ -385,7 +389,7 @@ async function draftContent(db: Db, receipt: ReceiptRow, clock: Clock) {
         ...new Set(
           lines.flatMap((line) => {
             const startDay = dayOf(line.startedAt, timeZone)
-            return costBases.valuationOn(costBasis, startDay) ? [] : [Number(startDay.slice(0, 4))]
+            return costBases.valuationOn(costBasis, startDay) ? [] : [yearOf(startDay)]
           }),
         ),
       ]
@@ -418,6 +422,7 @@ async function draftContent(db: Db, receipt: ReceiptRow, clock: Clock) {
   const recipient: FrozenRecipient = {
     customerNumber: customer.customerNumber,
     name: customer.name,
+    contactPerson: customer.contactPerson,
     street: customer.street,
     postalCode: customer.postalCode,
     city: customer.city,
@@ -472,12 +477,6 @@ async function draftContent(db: Db, receipt: ReceiptRow, clock: Clock) {
 
 type DraftContent = Awaited<ReturnType<typeof draftContent>>
 
-/** Why a line has no value: its Transaction is held, or the Cost Basis has no value for it. */
-function blockOf(line: ValuedLine): LineBlock {
-  const hold = billedQuantityWh(line) === undefined ? holdReasonOf(line) : undefined
-  return hold ? { reason: 'held', hold } : { reason: 'noPrice' }
-}
-
 const lineView = (line: ValuedLine): ChargingReceiptLineView => ({
   transactionId: line.transactionId,
   startedAt: line.startedAt.toISOString(),
@@ -492,7 +491,7 @@ const lineView = (line: ValuedLine): ChargingReceiptLineView => ({
       ? formatUnitPrice(line.valued.unitPriceE4)
       : null,
   amountCents: line.valued?.amountCents ?? null,
-  blockedBy: line.valued ? null : blockOf(line),
+  blockedBy: line.valued ? null : lineBlockOf(line),
 })
 
 /** What the layout prints of a Draft: the lines that have a value. */
@@ -500,7 +499,7 @@ function documentOf(
   receipt: ReceiptRow,
   content: DraftContent,
   issue: { number: string; issuedOn: Day } | undefined,
-  { timeZone, jurisdiction }: Clock,
+  { timeZone, jurisdiction }: Instance,
 ): ChargingReceiptDocument {
   return {
     language: content.language,
@@ -547,7 +546,7 @@ function documentOf(
  * no Cost Basis value or a quantity of zero, is dismissed, or is on a Draft
  * or an issued document is never among them.
  */
-async function unreceiptedOf(db: Db, assignment: AssignmentRow, period: Period, clock: Clock) {
+async function unreceiptedOf(db: Db, assignment: AssignmentRow, period: Period, clock: Instance) {
   // A day of the time zone lies within a day either side of the same day in UTC.
   const dayMs = 24 * 60 * 60 * 1000
   const earliest = new Date(new Date(`${period.from}T00:00:00Z`).getTime() - dayMs)
@@ -617,7 +616,7 @@ async function draftPlans(
   db: Db,
   assignment: AssignmentRow,
   span: Period,
-  clock: Clock,
+  clock: Instance,
   missing: boolean,
 ) {
   const existing = missing
@@ -643,7 +642,7 @@ async function draftPlans(
   return plans
 }
 
-export function chargingReceiptsOf(db: Database, clock: Clock) {
+export function chargingReceiptsOf(db: Database, clock: Instance) {
   const service = {
     /**
      * Creates the Drafts of a receipt-only Assignment for a span of days: one
@@ -770,19 +769,11 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
         const { issueBlockedBy } = await draftContent(db, receipt, clock)
         drafts.push({ id: receipt.id, issueBlockedBy })
       }
-      const { covered, skipped } = issueAllCovers(drafts)
-      const issued: string[] = []
-      for (const id of covered) {
-        try {
-          await service.issue(id, user)
-          issued.push(id)
-        } catch (error) {
-          // Refused after all: it changed, or went, since it was looked at.
-          if (!(error instanceof TRPCError)) throw error
-          skipped.push(id)
-        }
-      }
-      return { issued, skipped }
+      return issueCovered(
+        drafts,
+        (id) => service.issue(id, user),
+        (error) => error instanceof TRPCError,
+      )
     },
 
     /** A Draft valued as of now, or an issued Charging Receipt as frozen. */
@@ -899,7 +890,9 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
             }
           : null,
         replaces: receipt.replacesChargingReceiptId
-          ? await namedReceipt(db, eq(chargingReceipts.id, receipt.replacesChargingReceiptId))
+          ? ((await namedReceipt(db, eq(chargingReceipts.id, receipt.replacesChargingReceiptId))) ??
+            // A Purge may have taken it: its stub names it.
+            (await purgedReceipt(db, receipt.replacesChargingReceiptId)))
           : null,
         replacedBy: receipt.withdrawnAt
           ? await namedReceipt(db, eq(chargingReceipts.replacesChargingReceiptId, id))
@@ -966,18 +959,25 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
      */
     async refreshDraft(id: string): Promise<{ added: number }> {
       return db.transaction(async (tx) => {
-        const receipt = await receiptRow(tx, id, true)
-        if (receipt.state !== 'draft') refuse('notADraft')
+        const unlocked = await receiptRow(tx, id)
         const [assignment] = await tx
           .select()
           .from(assignments)
-          .where(eq(assignments.id, receipt.assignmentId))
+          .where(eq(assignments.id, unlocked.assignmentId))
         if (!assignment) throw new Error(`Charging Receipt ${id} has no Assignment`)
-        const found = await unreceiptedOf(
+        const period = { from: unlocked.periodFrom, to: unlocked.periodTo }
+        // The Transactions it may take are held before the Draft is: a dismissal
+        // under way is waited for here. One that turns up only afterwards is left
+        // for the next refresh.
+        const candidates = await unreceiptedOf(tx, assignment, period, clock)
+        const held = await holdTransactions(
           tx,
-          assignment,
-          { from: receipt.periodFrom, to: receipt.periodTo },
-          clock,
+          candidates.map((transaction) => transaction.id),
+        )
+        const receipt = await receiptRow(tx, id, true)
+        if (receipt.state !== 'draft') refuse('notADraft')
+        const found = (await unreceiptedOf(tx, assignment, period, clock)).filter((transaction) =>
+          held.has(transaction.id),
         )
         if (found.length > 0) {
           await tx.insert(chargingReceiptLines).values(
@@ -1063,6 +1063,9 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
      */
     async issue(id: string, user: SessionUser): Promise<void> {
       await db.transaction(async (tx) => {
+        // The copy of its Transactions does not change until the Issue is done:
+        // a sync either came before, or compares with what is frozen here.
+        await holdCopyForIssue(tx)
         // Nothing of the Assignment changes from here on, its Cost Basis and its
         // household prices included: a change that waited finds the Charging
         // Receipt issued. The Assignment is held before the Draft, as a change

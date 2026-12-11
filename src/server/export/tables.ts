@@ -1,3 +1,4 @@
+import type { PriceKind } from '../../shared/price-kind.ts'
 import type { Day, Period } from '../billing/rules.ts'
 import type {
   FrozenBuyer,
@@ -99,7 +100,7 @@ export type ExportInvoice = {
   period: Period
   buyer: FrozenBuyer
   taxRegime: string
-  priceKind: 'gross' | 'net'
+  priceKind: PriceKind
   currency: string
   totalNetCents: number
   totalVatCents: number
@@ -173,7 +174,14 @@ function paymentStatusOf(invoice: ExportInvoice): string | null {
   return invoice.paidOn === null ? 'open' : 'paid'
 }
 
-type Party = { name: string; street: string; postalCode: string; city: string; country: string }
+type Party = {
+  name: string
+  contactPerson?: string
+  street: string
+  postalCode: string
+  city: string
+  country: string
+}
 
 /** The Customer Number, then name and address as frozen on the document. */
 const customerColumns = <R>(party: (row: R) => Party & { customerNumber: number }): Column<R>[] => [
@@ -188,6 +196,12 @@ const customerColumns = <R>(party: (row: R) => Party & { customerNumber: number 
     de: 'Name des Kunden, wie er auf dem Dokument steht.',
     en: 'Name of the Customer as printed on the document.',
     value: (row) => party(row).name,
+  },
+  {
+    name: 'customer_contact_person',
+    de: 'Ansprechperson eines Geschäftskunden, wie auf dem Dokument; leer, wenn es keine gibt oder das Dokument sie noch nicht festhielt.',
+    en: 'Contact person of a business Customer, as on the document; empty where there is none or the document did not record it yet.',
+    value: (row) => party(row).contactPerson ?? '',
   },
   {
     name: 'customer_street',
@@ -331,6 +345,15 @@ export const invoiceTable: Table<ExportInvoice> = {
       value: (row) => row.period.to,
     },
     ...customerColumns<ExportInvoice>((row) => row.buyer),
+    {
+      name: 'customer_tax_identifiers',
+      de: 'Steuerliche Kennungen des Kunden, wie auf dem Dokument, als Art=Wert, mehrere durch "; " getrennt; leer, wenn es keine gibt oder das Dokument sie noch nicht festhielt.',
+      en: 'Tax identifiers of the Customer, as on the document, as scheme=value, several separated by "; "; empty where there are none or the document did not record them yet.',
+      value: (row) =>
+        (row.buyer.taxIdentifiers ?? [])
+          .map(({ scheme, value }) => `${scheme}=${value}`)
+          .join('; '),
+    },
     {
       name: 'tax_regime',
       de: 'Kennung der Besteuerungsart, unter der das Dokument ausgestellt wurde.',

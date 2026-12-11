@@ -7,6 +7,7 @@ import {
   type RetainedDocument,
   retainedUntil,
   retentionEnded,
+  shortestRetentionPeriod,
   transactionsGoingWith,
 } from './retention.ts'
 
@@ -41,6 +42,66 @@ describe('the retention horizon of data on no document', () => {
     expect(first).toBe('2027-01-01')
     expect(pastHorizon('2026-12-31', 3, today)).toBe(true)
     expect(pastHorizon(first, 3, today)).toBe(false)
+  })
+})
+
+describe('the shortest Retention Period, which the retention horizon must not exceed', () => {
+  const series = (key: string, shipped: { validFrom: string; value: number }[]) => ({
+    key,
+    name: { de: key, en: key },
+    unit: 'years' as const,
+    dating: 'fromDay' as const,
+    source: 'a law',
+    shipped,
+  })
+  const invoices = series('invoice', [{ validFrom: '2025-01-01', value: 8 }])
+  const receipts = series('receipt', [{ validFrom: '2025-01-01', value: 6 }])
+  const override = (key: string, validFrom: string, value: number) => ({
+    id: `${key}-${validFrom}`,
+    series: key,
+    validFrom,
+    value,
+  })
+
+  it('is the shortest of those in force today', () => {
+    expect(shortestRetentionPeriod([invoices, receipts], [], '2027-03-01')).toBe(6)
+  })
+
+  it('follows an Override in force, which wins over the shipped value', () => {
+    const overrides = [override('receipt', '2026-01-01', 10)]
+
+    expect(shortestRetentionPeriod([invoices, receipts], overrides, '2027-03-01')).toBe(8)
+  })
+
+  it('counts a shorter one that comes into force only later', () => {
+    const later = series('receipt', [
+      { validFrom: '2025-01-01', value: 6 },
+      { validFrom: '2030-01-01', value: 4 },
+    ])
+
+    expect(shortestRetentionPeriod([invoices, later], [], '2027-03-01')).toBe(4)
+    expect(
+      shortestRetentionPeriod(
+        [invoices, receipts],
+        [override('invoice', '2029-01-01', 2)],
+        '2027-03-01',
+      ),
+    ).toBe(2)
+  })
+
+  it('does not count one that is over', () => {
+    const shortened = series('receipt', [
+      { validFrom: '2020-01-01', value: 2 },
+      { validFrom: '2025-01-01', value: 6 },
+    ])
+
+    expect(shortestRetentionPeriod([invoices, shortened], [], '2027-03-01')).toBe(6)
+  })
+
+  it('is absent while no Retention Period is in force: nothing is ever purged with a document', () => {
+    const none = series('receipt', [])
+
+    expect(shortestRetentionPeriod([none], [], '2027-03-01')).toBeUndefined()
   })
 })
 

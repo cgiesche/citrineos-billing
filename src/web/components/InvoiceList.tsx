@@ -4,6 +4,7 @@ import { DataTable } from '@/components/DataTable'
 import { DiscrepancyBadge } from '@/components/Discrepancies'
 import { useFormat } from '@/lib/format'
 import { useCancellationInvoiceName } from '@/lib/jurisdiction'
+import type { PriceKind } from '../../shared/price-kind.ts'
 
 export type InvoiceSummary = {
   id: string
@@ -19,7 +20,7 @@ export type InvoiceSummary = {
   customerNumber: number
   totalGrossCents: number
   /** Gross or net prices; none under a Tax Regime without VAT. */
-  priceKind: 'gross' | 'net' | null
+  priceKind: PriceKind | null
   /** A Draft that cannot be issued yet: data is missing, or it has a blocked line. */
   issueBlocked: boolean
   /** A Draft with a blocked line. */

@@ -1,6 +1,6 @@
 import { and, eq, getTableColumns, inArray, isNull } from 'drizzle-orm'
 import { releaseInForce } from '../billing/releases.ts'
-import type { Database } from '../db/client.ts'
+import type { Db } from '../db/client.ts'
 import {
   assignments,
   chargingReceiptLines,
@@ -11,8 +11,6 @@ import {
 } from '../db/schema.ts'
 import { draftLineOf, linesLeaving } from '../invoicing/draft-lines.ts'
 
-type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
-
 /**
  * Lets every Charging Receipt Draft follow what has just been written, by the
  * rules of an Invoice Draft (spec section 5.1): it loses the lines whose
@@ -21,10 +19,7 @@ type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
  * last line is deleted. Blocked lines stay; they are not stored but follow
  * from the copy and the Cost Basis whenever the Draft is shown.
  */
-export async function settleChargingReceiptDrafts(
-  tx: Transaction,
-  timeZone: string,
-): Promise<void> {
+export async function settleChargingReceiptDrafts(tx: Db, timeZone: string): Promise<void> {
   // Holds the Drafts, so that none is issued with a line that is about to leave.
   const drafts = await tx
     .select({ id: chargingReceipts.id, assignmentId: chargingReceipts.assignmentId })

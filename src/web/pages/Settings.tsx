@@ -10,12 +10,14 @@ import { PurgeListCard, RetentionHorizonCard, UserListCard } from '@/components/
 import { ReferenceValuesCard, TaxRegimeCard } from '@/components/TaxSettings'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
+import { useToday } from '@/lib/format'
 import { useCancellationInvoiceName } from '@/lib/jurisdiction'
 import { useFailureText } from '@/lib/refusal'
 import { cn } from '@/lib/utils'
-
-type DocumentLanguage = 'de' | 'en'
+import { yearOf } from '../../shared/days.ts'
+import { type Language, languages } from '../../shared/i18n/index.ts'
 
 type MasterData = {
   companyName: string
@@ -34,7 +36,7 @@ type MasterData = {
   bic: string
   bankName: string
   paymentTermDays: number | null
-  footerTexts: Record<DocumentLanguage, string>
+  footerTexts: Record<Language, string>
 }
 type StoredLogo = { mediaType: string; dataUrl: string }
 
@@ -46,11 +48,6 @@ type NumberRange = {
   nextCounter: number
   nextNumber: string
 }
-
-const documentLanguages: DocumentLanguage[] = ['de', 'en']
-
-const textArea =
-  'min-h-24 w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50'
 
 /**
  * The business settings: company master data, logo, the Tax Regime, the two
@@ -249,14 +246,13 @@ function MasterDataForm({ initial }: { initial: MasterData }) {
 
       <Card title={t('settings.footer')} intro={t('settings.footerIntro')}>
         <div className="grid gap-4 sm:grid-cols-2">
-          {documentLanguages.map((language) => (
+          {languages.map((language) => (
             <Field key={language} label={t(`settings.footerTexts.${language}`)}>
               {(id) => (
-                <textarea
+                <Textarea
                   id={id}
                   lang={language}
                   maxLength={1500}
-                  className={textArea}
                   value={data.footerTexts[language]}
                   onChange={(event) =>
                     setData({
@@ -350,14 +346,10 @@ const exampleNumber = (range: NumberRange, year: string) =>
 function NumberRangeForm({ initial }: { initial: NumberRange }) {
   const { t } = useTranslation()
   const cancellationInvoice = useCancellationInvoiceName()
-  const session = useQuery(api.session.me.queryOptions())
   const [range, setRange] = useState(initial)
   const save = useMutation(api.numberRanges.save.mutationOptions())
   // The year of today in the time zone of the instance, as a document issued now would carry it.
-  const year = new Intl.DateTimeFormat('en', {
-    year: 'numeric',
-    timeZone: session.data?.timeZone,
-  }).format(new Date())
+  const year = String(yearOf(useToday()))
   const whole = (value: string, least: number) =>
     Math.max(least, Math.trunc(Number(value)) || least)
   const changed =

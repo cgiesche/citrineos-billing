@@ -12,6 +12,7 @@ import {
   isDay,
   labelOf,
   lineAmountCents,
+  lineBlockOf,
   overlaps,
   parseUnitPrice,
   priceVersionFor,
@@ -747,5 +748,26 @@ describe('VAT added to a net sum', () => {
     // Two lines of 0.02 each would carry 0 VAT each; their sum carries 0.01.
     expect(addVat(2, 1900).vatCents).toBe(0)
     expect(addVat(4, 1900)).toEqual({ vatCents: 1, grossCents: 5 })
+  })
+})
+
+describe('why a line of a Draft has no amount', () => {
+  const readings = { meterStartWh: 1000, meterStopWh: 6000, citrineosTotalKwh: 5 }
+
+  it('is the hold of its Transaction where that is held', () => {
+    expect(lineBlockOf({ ...readings, meterStopWh: null })).toEqual({
+      reason: 'held',
+      hold: 'readingMissing',
+    })
+  })
+
+  it('is the missing price where the Transaction has a billed quantity', () => {
+    expect(lineBlockOf(readings)).toEqual({ reason: 'noPrice' })
+  })
+
+  it('is the missing price where a held Transaction was released', () => {
+    expect(lineBlockOf({ ...readings, citrineosTotalKwh: 9, released: true })).toEqual({
+      reason: 'noPrice',
+    })
   })
 })

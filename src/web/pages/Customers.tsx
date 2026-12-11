@@ -13,10 +13,11 @@ import { Input, Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useLanguage } from '@/lib/jurisdiction'
 import { useFailureText } from '@/lib/refusal'
+import type { CustomerKind } from '../../shared/customer-kind.ts'
 import { type Language, languages } from '../../shared/i18n/index.ts'
 
 export type CustomerData = Address & {
-  kind: 'private' | 'business'
+  kind: CustomerKind
   name: string
   contactPerson: string
   email: string | null

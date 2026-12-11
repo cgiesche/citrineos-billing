@@ -13,7 +13,7 @@ import { PageTitle } from '@/components/PageTitle'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
-import { useFormat } from '@/lib/format'
+import { useFormat, useToday } from '@/lib/format'
 import { useCancellationInvoiceName } from '@/lib/jurisdiction'
 import { useFailureText } from '@/lib/refusal'
 import { NotFound } from './NotFound.tsx'
@@ -107,9 +107,14 @@ export function InvoiceDetail() {
             <>
               <dt className="text-muted-foreground">{t('invoices.cancels')}</dt>
               <dd>
-                <Link to={`/documents/${data.cancels.id}`} className="underline">
-                  {data.cancels.number}
-                </Link>{' '}
+                {/* A purged Invoice is named, with nothing to open. */}
+                {data.cancels.id ? (
+                  <Link to={`/documents/${data.cancels.id}`} className="underline">
+                    {data.cancels.number}
+                  </Link>
+                ) : (
+                  data.cancels.number
+                )}{' '}
                 ({format.day(data.cancels.issuedOn)})
               </dd>
               <dt className="text-muted-foreground">{t('invoices.cancellationReason')}</dt>
@@ -178,12 +183,6 @@ export function InvoiceDetail() {
       )}
     </>
   )
-}
-
-/** Today in the time zone of the instance, as `YYYY-MM-DD`. */
-function useToday() {
-  const timeZone = useQuery(api.session.me.queryOptions()).data?.timeZone
-  return new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date())
 }
 
 /** The payment status: set by hand, reversible, without amounts. */

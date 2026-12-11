@@ -7,57 +7,19 @@ import { Card, Notice } from '@/components/Card'
 import { DraftPane } from '@/components/DraftPane'
 import { Field } from '@/components/Field'
 import { PageTitle } from '@/components/PageTitle'
+import { PeriodFields } from '@/components/PeriodFields'
 import { SendAll } from '@/components/SendAll'
 import { Button } from '@/components/ui/button'
-import { Input, Select } from '@/components/ui/input'
+import { Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
-import { previousMonth, useFormat } from '@/lib/format'
+import { useFormat, usePreviousMonth } from '@/lib/format'
 import { rememberIssued } from '@/lib/just-issued'
 import { useFailureText } from '@/lib/refusal'
 import { cn } from '@/lib/utils'
+import { isDay } from '../../shared/days.ts'
 import { ChargingReceiptDetail } from './ChargingReceiptDetail.tsx'
 
 type Period = { from: string; to: string }
-
-const isDay = (text: string | null): text is string => /^\d{4}-\d{2}-\d{2}$/.test(text ?? '')
-
-/** The two date fields of a period. */
-function PeriodFields({
-  period,
-  onChange,
-}: {
-  period: Period
-  onChange: (period: Period) => void
-}) {
-  const { t } = useTranslation()
-  return (
-    <>
-      <Field label={`${t('invoices.billingPeriod')}: ${t('common.periodFrom')}`}>
-        {(id) => (
-          <Input
-            id={id}
-            type="date"
-            required
-            value={period.from}
-            onChange={(event) => onChange({ ...period, from: event.target.value })}
-          />
-        )}
-      </Field>
-      <Field label={`${t('invoices.billingPeriod')}: ${t('common.periodTo')}`}>
-        {(id) => (
-          <Input
-            id={id}
-            type="date"
-            required
-            min={period.from}
-            value={period.to}
-            onChange={(event) => onChange({ ...period, to: event.target.value })}
-          />
-        )}
-      </Field>
-    </>
-  )
-}
 
 /** A link to where an item of the pre-check is fixed. */
 function Fix({ to, children }: { to: string; children: string }) {
@@ -190,8 +152,11 @@ function CreateDrafts() {
   const [search, setSearch] = useSearchParams()
   const [from, to] = [search.get('from'), search.get('to')]
   const started: Period | undefined =
-    isDay(from) && isDay(to) && from <= to ? { from, to } : undefined
-  const [period, setPeriod] = useState<Period>(() => started ?? previousMonth())
+    from !== null && to !== null && isDay(from) && isDay(to) && from <= to
+      ? { from, to }
+      : undefined
+  const previousMonth = usePreviousMonth()
+  const [period, setPeriod] = useState<Period>(() => started ?? previousMonth)
   const sync = useMutation(api.invoicingRun.sync.mutationOptions())
   const preCheck = useQuery(
     api.invoicingRun.preCheck.queryOptions(
@@ -214,7 +179,12 @@ function CreateDrafts() {
           sync.mutate()
         }}
       >
-        <PeriodFields period={period} onChange={setPeriod} />
+        <PeriodFields
+          fromLabel={`${t('invoices.billingPeriod')}: ${t('common.periodFrom')}`}
+          toLabel={`${t('invoices.billingPeriod')}: ${t('common.periodTo')}`}
+          {...period}
+          onChange={setPeriod}
+        />
         <div className="flex items-end">
           <Button type="submit" disabled={sync.isPending}>
             {sync.isPending ? t('run.syncing') : t('run.start')}
@@ -282,7 +252,7 @@ function CreateSingleDraft() {
   const failureText = useFailureText()
   const customers = useQuery(api.customers.list.queryOptions())
   const [customerId, setCustomerId] = useState('')
-  const [period, setPeriod] = useState(previousMonth)
+  const [period, setPeriod] = useState(usePreviousMonth())
   const create = useMutation(
     api.invoices.createDraft.mutationOptions({
       // The first of them opens; the others stand in the list of Drafts.
@@ -315,7 +285,12 @@ function CreateSingleDraft() {
             </Select>
           )}
         </Field>
-        <PeriodFields period={period} onChange={setPeriod} />
+        <PeriodFields
+          fromLabel={`${t('invoices.billingPeriod')}: ${t('common.periodFrom')}`}
+          toLabel={`${t('invoices.billingPeriod')}: ${t('common.periodTo')}`}
+          {...period}
+          onChange={setPeriod}
+        />
         <div className="sm:col-span-3">
           <Button type="submit" variant="outline" disabled={create.isPending}>
             {t('invoices.createDraft')}

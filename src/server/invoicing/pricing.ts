@@ -1,3 +1,4 @@
+import type { PriceKind } from '../../shared/price-kind.ts'
 import {
   addVat,
   billedQuantityWh,
@@ -13,7 +14,7 @@ import type { LineTax } from '../billing/tax.ts'
 import type { VatBreakdownEntry } from '../db/schema.ts'
 
 /** Whether the prices of a Tariff, and so the amounts of an Invoice, are gross or net. */
-export type PriceKind = 'gross' | 'net'
+export type { PriceKind } from '../../shared/price-kind.ts'
 
 /** What a line shows of its Transaction, before any price. */
 export type LineSource = MeterReadings & {

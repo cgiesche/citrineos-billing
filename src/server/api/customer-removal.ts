@@ -4,18 +4,20 @@ import { dayOf, formatKwh } from '../billing/rules.ts'
 import { transactionViews } from '../billing/transaction-views.ts'
 import type { Db } from '../db/client.ts'
 import { assignments, chargingReceipts, customers, invoices } from '../db/schema.ts'
-import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
+import type { Instance } from '../instance.ts'
 import { id } from './inputs.ts'
 import { procedure, refuse } from './trpc.ts'
-
-type Clock = { timeZone: string; jurisdiction: Jurisdiction }
 
 /**
  * How a Customer is taken out of use as of now (spec section 12.1): deleted
  * while no document was ever issued to it, otherwise archived, with the
  * Drafts and Transactions an archiving waits for.
  */
-export async function removalView(db: Db, clock: Clock, customerId: string) {
+export async function removalView(
+  db: Db,
+  clock: Pick<Instance, 'timeZone' | 'jurisdiction'>,
+  customerId: string,
+) {
   const invoiceRows = await db
     .select({
       id: invoices.id,

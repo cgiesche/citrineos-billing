@@ -1,7 +1,7 @@
 import { and, eq, getTableColumns, inArray, isNull } from 'drizzle-orm'
 import { releaseInForce } from '../billing/releases.ts'
 import { assignmentCovering, dayOf } from '../billing/rules.ts'
-import type { Database } from '../db/client.ts'
+import type { Db } from '../db/client.ts'
 import {
   assignments,
   dismissals,
@@ -13,8 +13,6 @@ import {
 import { settleChargingReceiptDrafts } from '../receipts/drafts.ts'
 import { draftLineOf, linesLeaving } from './draft-lines.ts'
 import { tariffResolution } from './tariffs.ts'
-
-type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
 
 /**
  * Lets every Draft follow what has just been written (spec section 5.1): a
@@ -33,12 +31,12 @@ type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
  * the Customer's Draft of that kind for the same period, and where there is
  * none it leaves, to be picked up when Drafts are next built.
  */
-export async function settleDrafts(tx: Transaction, timeZone: string): Promise<void> {
+export async function settleDrafts(tx: Db, timeZone: string): Promise<void> {
   await settleInvoiceDrafts(tx, timeZone)
   await settleChargingReceiptDrafts(tx, timeZone)
 }
 
-async function settleInvoiceDrafts(tx: Transaction, timeZone: string): Promise<void> {
+async function settleInvoiceDrafts(tx: Db, timeZone: string): Promise<void> {
   // Holds the Drafts, so that none is issued with a line that is about to leave.
   const drafts = await tx
     .select({

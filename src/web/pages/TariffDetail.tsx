@@ -10,7 +10,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { centsAsInput, parseCents, useFormat } from '@/lib/format'
+import { useCurrency } from '@/lib/jurisdiction'
 import { useFailureText } from '@/lib/refusal'
+import type { PriceKind } from '../../shared/price-kind.ts'
 import { NotFound } from './NotFound.tsx'
 
 type PriceVersion = {
@@ -179,12 +181,13 @@ function PriceVersions({
   versions,
 }: {
   tariffId: string
-  priceKind: 'gross' | 'net'
+  priceKind: PriceKind
   versions: PriceVersion[]
 }) {
   const { t } = useTranslation()
   /** The labels of the prices state the Price Kind of the Tariff. */
   const kind = t(`tariffs.priceKindWords.${priceKind}`)
+  const currency = useCurrency()
   const format = useFormat()
   const failureText = useFailureText()
   /** The Price Version being changed; none while the form adds one. */
@@ -216,8 +219,8 @@ function PriceVersions({
         empty={t('tariffs.noPriceVersions')}
         columns={[
           { label: t('tariffs.validFrom') },
-          { label: t('tariffs.energyPrice', { kind }), align: 'right' },
-          { label: t('tariffs.flatFee', { kind }), align: 'right' },
+          { label: t('tariffs.energyPrice', { kind, currency }), align: 'right' },
+          { label: t('tariffs.flatFee', { kind, currency }), align: 'right' },
           { label: '' },
         ]}
         rows={versions.map((version) => ({
@@ -289,7 +292,10 @@ function PriceVersions({
             />
           )}
         </Field>
-        <Field label={t('tariffs.energyPrice', { kind })} hint={t('tariffs.energyPriceHint')}>
+        <Field
+          label={t('tariffs.energyPrice', { kind, currency })}
+          hint={t('tariffs.energyPriceHint')}
+        >
           {(id) => (
             <Input
               id={id}
@@ -301,7 +307,7 @@ function PriceVersions({
             />
           )}
         </Field>
-        <Field label={t('tariffs.flatFee', { kind })} hint={t('tariffs.flatFeeHint')}>
+        <Field label={t('tariffs.flatFee', { kind, currency })} hint={t('tariffs.flatFeeHint')}>
           {(id) => (
             <Input
               id={id}

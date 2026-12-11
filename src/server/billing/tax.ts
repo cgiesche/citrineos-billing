@@ -1,3 +1,4 @@
+import { dayBefore } from '../../shared/days.ts'
 import type {
   InvoiceField,
   Jurisdiction,
@@ -44,9 +45,6 @@ export function taxRegimeOn(
  * from the beginning, to the day before the next switch, or without an end.
  */
 export type RegimeSpan = { regime: TaxRegime; from: Day | null; to: Day | null }
-
-const dayBefore = (day: Day): Day =>
-  new Date(new Date(`${day}T00:00:00Z`).getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
 
 /**
  * The span of the Tax Regime in force on a day. A choice of the regime that

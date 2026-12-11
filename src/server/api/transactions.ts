@@ -4,7 +4,7 @@ import { transactionConditions } from '../../shared/conditions.ts'
 import { releaseInForce } from '../billing/releases.ts'
 import { dayOf, formatKwh, holdReasonOf, releasable } from '../billing/rules.ts'
 import { transactionViews } from '../billing/transaction-views.ts'
-import type { Database } from '../db/client.ts'
+import type { Db } from '../db/client.ts'
 import {
   chargingReceiptLines,
   chargingReceipts,
@@ -18,8 +18,6 @@ import { settleDrafts } from '../invoicing/drafts.ts'
 import { id } from './inputs.ts'
 import { procedure, refuse, router } from './trpc.ts'
 
-type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
-
 const reason = z.string().trim().min(1).max(500)
 
 /**
@@ -27,7 +25,7 @@ const reason = z.string().trim().min(1).max(500)
  * is on one. It holds that document, so that a Draft is not issued before the
  * transaction ends.
  */
-async function documentOf(tx: Tx, transactionId: string) {
+async function documentStateOf(tx: Db, transactionId: string) {
   const [line] = await tx
     .select({ state: invoices.state })
     .from(invoiceLines)
@@ -56,7 +54,7 @@ async function documentOf(tx: Tx, transactionId: string) {
  * section 5.1).
  */
 async function dismiss(
-  tx: Tx,
+  tx: Db,
   input: { id: string; reason: string },
   by: { userId: string; at: Date },
   timeZone: string,
@@ -68,7 +66,8 @@ async function dismiss(
     .where(eq(transactions.id, input.id))
     .for('update')
   if (!transaction) return refuse('notFound')
-  if ((await documentOf(tx, input.id)) === 'issued') return refuse('transactionOnIssuedDocument')
+  if ((await documentStateOf(tx, input.id)) === 'issued')
+    return refuse('transactionOnIssuedDocument')
   const inForce = await tx
     .select({ id: dismissals.id })
     .from(dismissals)
@@ -211,7 +210,7 @@ export const transactionsRouter = router({
         .for('update')
       if (!transaction) return refuse('notFound')
       // An issued Invoice has frozen the Transaction.
-      if ((await documentOf(tx, input.id)) === 'issued')
+      if ((await documentStateOf(tx, input.id)) === 'issued')
         return refuse('transactionOnIssuedDocument')
       const held = holdReasonOf(transaction)
       if (!held || transaction.released) return refuse('transactionNotHeld')

@@ -1,9 +1,10 @@
 import type { TFunction } from 'i18next'
 import { useTranslation } from 'react-i18next'
 import { useFormat } from '@/lib/format'
+import type { PriceKind as TariffPriceKind } from '../../shared/price-kind.ts'
 
 /** The Price Kind of an Invoice; none under a Tax Regime without VAT. */
-export type PriceKind = 'gross' | 'net' | null
+export type PriceKind = TariffPriceKind | null
 
 type Totals = {
   grossCents: number

@@ -47,7 +47,7 @@ function testCitrineos() {
     meterSerialNumber: null,
     locationId: 77,
   })
-  for (const days of [1, 2, 3, 4]) {
+  for (const days of [1, 2, 3, 4, 5]) {
     tables.Transactions.push({
       ...recorded,
       ...(days === 2 ? { stationId: 77, locationId: 77 } : {}),
@@ -183,12 +183,12 @@ describe('the complete Invoice layout', () => {
     let id: string
     let text: string
 
-    it('shows the term but neither due date nor QR code on the preview of the Draft', async () => {
+    it('shows the due date of an Issue today, and no QR code, on the preview of the Draft', async () => {
       id = await draftOfDays(0)
       const preview = await pdf(id, 'preview')
       const previewText = await textOf(preview)
 
-      expect(previewText).toContain('Zahlbar innerhalb von 14 Tagen ab Rechnungsdatum ohne Abzug.')
+      expect(previewText).toContain('Zahlbar bis zum 15.03.2027 ohne Abzug.')
       expect(previewText).toContain('Ihr Zeichen Kostenstelle 4711')
       expect(previewText).toContain('IBAN DE89 3704 0044 0532 0130 00')
       expect(previewText).not.toContain('Verwendungszweck')
@@ -356,6 +356,34 @@ describe('the complete Invoice layout', () => {
       expect(text).toContain('Gesamtbetrag (brutto) 0,00 €')
       expect(text).toContain('IBAN DE89 3704 0044 0532 0130 00')
       expect(showsQrCode(issued)).toBe(false)
+    })
+  })
+
+  describe('an Invoice for a business Customer with a contact person and a VAT ID', () => {
+    it('freezes both with the buyer and prints them: the contact person in the address, the VAT ID in the header block', async () => {
+      await api.mutate('customers.update', {
+        id: customerId,
+        ...customer,
+        kind: 'business',
+        name: 'Fuhrpark Beispiel GmbH',
+        contactPerson: 'Petra Muster',
+        taxIdentifiers: [{ scheme: 'ustIdNr', value: 'DE123456789' }],
+      })
+      const id = await draftOfDays(5)
+      expect(await textOf(await pdf(id, 'preview'))).toContain('USt-IdNr. (Kunde) DE123456789')
+      await api.mutate('invoices.issue', { id })
+
+      // Whatever the Customer is called from now on.
+      await api.mutate('customers.update', { id: customerId, ...customer })
+
+      expect((await invoice(id)).customer).toMatchObject({
+        name: 'Fuhrpark Beispiel GmbH',
+        contactPerson: 'Petra Muster',
+        taxIdentifiers: [{ scheme: 'ustIdNr', value: 'DE123456789' }],
+      })
+      const text = await textOf(await pdf(id, 'invoice'))
+      expect(text).toMatch(/Fuhrpark Beispiel GmbH\s+Petra Muster\s+Heidestraße 17/)
+      expect(text).toContain('USt-IdNr. (Kunde) DE123456789')
     })
   })
 })

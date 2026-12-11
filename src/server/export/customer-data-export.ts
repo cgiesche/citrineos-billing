@@ -1,4 +1,4 @@
-import { asc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, sql } from 'drizzle-orm'
 import { labelOf } from '../billing/rules.ts'
 import { transactionViews } from '../billing/transaction-views.ts'
 import type { Database, Db } from '../db/client.ts'
@@ -16,7 +16,9 @@ import {
   tariffs,
   transactions,
 } from '../db/schema.ts'
-import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
+import type { Instance } from '../instance.ts'
+import { purgedNumbers } from '../retention/stubs.ts'
+import { batchesOf, PDF_BATCH } from './batches.ts'
 import { pdfFileNameOf, type ZipFile, zip } from './zip.ts'
 
 /**
@@ -38,17 +40,8 @@ import { pdfFileNameOf, type ZipFile, zip } from './zip.ts'
 /** The name of the JSON file in the ZIP. */
 export const CUSTOMER_DATA_FILE = 'customer-data.json'
 
-/** How many documents one query asks for the PDFs of, so no answer grows without bound. */
-const PDF_BATCH = 50
 /** How many documents one query asks for the Deliveries of. */
 const DELIVERY_BATCH = 500
-
-const batchesOf = <T>(all: readonly T[], size: number): T[][] =>
-  Array.from({ length: Math.ceil(all.length / size) }, (_, index) =>
-    all.slice(index * size, (index + 1) * size),
-  )
-
-type Options = { now: () => Date; timeZone: string; jurisdiction: Jurisdiction }
 
 /** A document as a Delivery names it. */
 type DeliveredDocument = {
@@ -56,7 +49,7 @@ type DeliveredDocument = {
   type: 'invoice' | 'cancellationInvoice' | 'chargingReceipt'
 }
 
-export function customerDataExport(database: Database, { now, timeZone, jurisdiction }: Options) {
+export function customerDataExport(database: Database, { now, timeZone, jurisdiction }: Instance) {
   async function assignmentsOf(db: Db, customerId: string) {
     const rows = await db
       .select({ assignment: assignments, authorization: authorizations, tariffName: tariffs.name })
@@ -134,7 +127,7 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
       }))
   }
 
-  /** The Invoices and Cancellation Invoices of the Customer, Drafts last, and the PDFs of the issued ones. */
+  /** The issued Invoices and Cancellation Invoices of the Customer, with their PDFs. */
   async function invoicesOf(db: Db, customerId: string) {
     const rows = await db
       .select({
@@ -159,8 +152,9 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
         cancellationReason: invoices.cancellationReason,
       })
       .from(invoices)
-      .where(eq(invoices.customerId, customerId))
-      .orderBy(sql`${invoices.number} asc nulls last`, asc(invoices.createdAt))
+      // Issued documents only (spec section 10): a Draft is not among them.
+      .where(and(eq(invoices.customerId, customerId), eq(invoices.state, 'issued')))
+      .orderBy(asc(invoices.number))
     const ids = rows.map((row) => row.id)
     const lines = ids.length
       ? await db
@@ -177,8 +171,15 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
             asc(transactions.citrineosId),
           )
       : []
-    // A Cancellation Invoice goes to the Customer of the Invoice it cancels: both are among the rows.
-    const numberOf = new Map(rows.map((row) => [row.id, row.number]))
+    // A Cancellation Invoice goes to the Customer of the Invoice it cancels: both are
+    // among the rows, unless a Purge took the Invoice, whose stub kept its number.
+    const numberOf = new Map<string, string | null>([
+      ...(await purgedNumbers(
+        db,
+        rows.flatMap((row) => (row.cancelsInvoiceId ? [row.cancelsInvoiceId] : [])),
+      )),
+      ...rows.map((row) => [row.id, row.number] as const),
+    ])
     const cancelledBy = new Map(
       rows.flatMap((row) => (row.cancelsInvoiceId ? [[row.cancelsInvoiceId, row.number]] : [])),
     )
@@ -211,8 +212,7 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
     }))
 
     const pdfs = new Map<string, Buffer>()
-    const issued = documents.filter((document) => document.state === 'issued')
-    for (const batch of batchesOf(issued, PDF_BATCH)) {
+    for (const batch of batchesOf(documents, PDF_BATCH)) {
       const stored = await db
         .select({ id: invoices.id, pdf: invoices.pdf })
         .from(invoices)
@@ -227,7 +227,7 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
     return { documents, pdfs }
   }
 
-  /** The Charging Receipts of the Customer, Drafts last, and the PDFs of the issued ones. */
+  /** The issued Charging Receipts of the Customer, withdrawn ones included, with their PDFs. */
   async function receiptsOf(db: Db, customerId: string) {
     const rows = await db
       .select({
@@ -251,8 +251,9 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
       })
       .from(chargingReceipts)
       .innerJoin(assignments, eq(assignments.id, chargingReceipts.assignmentId))
-      .where(eq(assignments.customerId, customerId))
-      .orderBy(sql`${chargingReceipts.number} asc nulls last`, asc(chargingReceipts.createdAt))
+      // Issued documents only (spec section 10): a Draft is not among them.
+      .where(and(eq(assignments.customerId, customerId), eq(chargingReceipts.state, 'issued')))
+      .orderBy(asc(chargingReceipts.number))
     const ids = rows.map((row) => row.id)
     const lines = ids.length
       ? await db
@@ -269,8 +270,17 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
             asc(transactions.citrineosId),
           )
       : []
-    // A replacement covers the Assignment of the Charging Receipt it replaces: both are among the rows.
-    const numberOf = new Map(rows.map((row) => [row.id, row.number]))
+    // A replacement covers the Assignment of the Charging Receipt it replaces: both are
+    // among the rows, unless a Purge took the replaced one, whose stub kept its number.
+    const numberOf = new Map<string, string | null>([
+      ...(await purgedNumbers(
+        db,
+        rows.flatMap((row) =>
+          row.replacesChargingReceiptId ? [row.replacesChargingReceiptId] : [],
+        ),
+      )),
+      ...rows.map((row) => [row.id, row.number] as const),
+    ])
     const replacedBy = new Map(
       rows.flatMap((row) =>
         row.replacesChargingReceiptId ? [[row.replacesChargingReceiptId, row.number]] : [],
@@ -306,8 +316,7 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
     )
 
     const pdfs = new Map<string, Buffer>()
-    const issued = documents.filter((document) => document.state === 'issued')
-    for (const batch of batchesOf(issued, PDF_BATCH)) {
+    for (const batch of batchesOf(documents, PDF_BATCH)) {
       const stored = await db
         .select({ id: chargingReceipts.id, pdf: chargingReceipts.pdf })
         .from(chargingReceipts)

@@ -11,6 +11,8 @@ type Address = {
   name: string
   /** A second name line, where the party has one. */
   nameLine2?: string
+  /** The contact person of a business Customer, where it has one. */
+  contactPerson?: string
   street: string
   postalCode: string
   city: string
@@ -31,6 +33,7 @@ export function addressLines(party: Address, homeCountry: string, language: Lang
   return [
     party.name,
     party.nameLine2 ?? '',
+    party.contactPerson ?? '',
     party.street,
     `${party.postalCode} ${party.city}`.trim(),
     country === '' || country === homeCountry ? '' : (regions[language].of(country) ?? country),
@@ -49,6 +52,8 @@ const german = {
   customerNumber: 'Kundennummer',
   /** The Customer Reference. */
   customerReference: 'Ihr Zeichen',
+  /** A tax identifier of the Customer, told apart from the Operator's by its label. */
+  customerIdentifier: (label: string) => `${label} (Kunde)`,
   period: 'Abrechnungszeitraum',
   /** Type of the supply; the Billing Period serves as its time. */
   supply: 'Lieferung von Ladestrom. Der Abrechnungszeitraum ist der Leistungszeitraum.',
@@ -88,9 +93,6 @@ const german = {
     title: 'Zahlung',
     payableBy: (date: string) => `Zahlbar bis zum ${date} ohne Abzug.`,
     payableImmediately: 'Zahlbar sofort ohne Abzug.',
-    /** On the preview of a Draft, which has no Invoice date to count from. */
-    payableWithin: (days: number) =>
-      `Zahlbar innerhalb von ${days === 1 ? 'einem Tag' : `${days} Tagen`} ab Rechnungsdatum ohne Abzug.`,
     accountHolder: 'Kontoinhaber',
     iban: 'IBAN',
     bic: 'BIC',
@@ -119,6 +121,7 @@ const english: InvoiceTexts = {
   date: 'Invoice date',
   customerNumber: 'Customer Number',
   customerReference: 'Your reference',
+  customerIdentifier: (label) => `${label} (Customer)`,
   period: 'Billing Period',
   supply: 'Supply of charging current. The Billing Period is the period of supply.',
   contact: { email: 'Email', phone: 'Phone' },
@@ -151,8 +154,6 @@ const english: InvoiceTexts = {
     title: 'Payment',
     payableBy: (date) => `Payable by ${date} without deduction.`,
     payableImmediately: 'Payable immediately without deduction.',
-    payableWithin: (days) =>
-      `Payable within ${days === 1 ? 'one day' : `${days} days`} of the Invoice date without deduction.`,
     accountHolder: 'Account holder',
     iban: 'IBAN',
     bic: 'BIC',

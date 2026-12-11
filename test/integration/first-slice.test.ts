@@ -419,6 +419,8 @@ describe('from copied Transactions to an issued Invoice', () => {
           customerNumber: 10001,
           kind: 'private',
           name: 'Erika Mustermann',
+          contactPerson: '',
+          taxIdentifiers: [],
           street: 'Heidestraße 17',
           postalCode: '51147',
           city: 'Köln',

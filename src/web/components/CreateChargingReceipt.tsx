@@ -8,7 +8,7 @@ import { Field } from '@/components/Field'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
-import { previousMonth } from '@/lib/format'
+import { usePreviousMonth } from '@/lib/format'
 import { useFailureText } from '@/lib/refusal'
 
 /**
@@ -26,7 +26,7 @@ export function CreateChargingReceipt({
   const { t } = useTranslation()
   const navigate = useNavigate()
   const failureText = useFailureText()
-  const [period, setPeriod] = useState(previousMonth)
+  const [period, setPeriod] = useState(usePreviousMonth())
   const create = useMutation(
     api.chargingReceipts.createDrafts.mutationOptions({
       onSuccess: ({ ids }) => {

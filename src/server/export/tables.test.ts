@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { csv, issuedWithin, taxTotalRows } from './tables.ts'
+import {
+  csv,
+  csvOf,
+  type ExportInvoice,
+  invoiceTable,
+  issuedWithin,
+  taxTotalRows,
+} from './tables.ts'
 
 describe('which documents fall in the span of a Bookkeeping Export', () => {
   const march = { from: '2027-03-01', to: '2027-03-31' }
@@ -124,6 +131,71 @@ describe('the tax totals rows of a document', () => {
         vatBreakdown: [],
       }),
     ).toMatchObject([{ rateBasisPoints: null, netCents: -4567, grossCents: -4567 }])
+  })
+})
+
+describe('the Customer of an Invoice in the Bookkeeping Export', () => {
+  const invoice: ExportInvoice = {
+    number: 'RE-2027-0001',
+    kind: 'invoice',
+    issuedOn: '2027-03-01',
+    period: { from: '2027-02-01', to: '2027-02-28' },
+    buyer: {
+      customerNumber: 10001,
+      kind: 'business',
+      name: 'Fuhrpark Beispiel GmbH',
+      contactPerson: 'Petra Muster',
+      street: 'Heidestraße 17',
+      postalCode: '51147',
+      city: 'Köln',
+      country: 'DE',
+      taxIdentifiers: [{ scheme: 'ustIdNr', value: 'DE123456789' }],
+      customerReference: '',
+    },
+    taxRegime: 'regular',
+    priceKind: 'gross',
+    currency: 'EUR',
+    totalNetCents: 1000,
+    totalVatCents: 190,
+    totalGrossCents: 1190,
+    vatBreakdown: [],
+    cancelsNumber: null,
+    cancelledByNumber: null,
+    paidOn: null,
+    paymentNote: '',
+    locations: new Map(),
+    lines: [],
+    pdfFile: 'invoices/RE-2027-0001.pdf',
+  }
+  /** The row of an Invoice by column name. */
+  const rowOf = (row: ExportInvoice) => {
+    const [header, values] = csvOf(invoiceTable, [row])
+      .trimEnd()
+      .split('\r\n')
+      .map((line) => line.split(','))
+    return Object.fromEntries((header ?? []).map((name, index) => [name, values?.[index]]))
+  }
+
+  it('has the contact person and the tax identifiers the Invoice froze', () => {
+    expect(rowOf(invoice)).toMatchObject({
+      customer_name: 'Fuhrpark Beispiel GmbH',
+      customer_contact_person: 'Petra Muster',
+      customer_tax_identifiers: 'ustIdNr=DE123456789',
+    })
+  })
+
+  it('leaves both empty for an Invoice issued before they were frozen', () => {
+    const {
+      contactPerson: _contactPerson,
+      taxIdentifiers: _taxIdentifiers,
+      ...buyer
+    } = invoice.buyer
+
+    expect(rowOf({ ...invoice, buyer })).toMatchObject({
+      customer_name: 'Fuhrpark Beispiel GmbH',
+      customer_contact_person: '',
+      customer_tax_identifiers: '',
+    })
   })
 })
 

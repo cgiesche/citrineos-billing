@@ -1,6 +1,10 @@
 import { eq } from 'drizzle-orm'
 import type { Database } from './db/client.ts'
 import { chargingReceipts, invoices } from './db/schema.ts'
+import type { Jurisdiction } from './jurisdiction/jurisdiction.ts'
+
+/** The instance: its clock, its time zone and its Jurisdiction. */
+export type Instance = { timeZone: string; now: () => Date; jurisdiction: Jurisdiction }
 
 /**
  * Why the service must not start with this configuration, if it must not.

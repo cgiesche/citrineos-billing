@@ -296,6 +296,8 @@ describe('Retention Periods, the retention horizon, the Purge and the User list'
       expect(await api.query('retention.horizon')).toEqual({
         years: 3,
         defaultYears: 3,
+        // The Retention Period of a Charging Receipt.
+        longestYears: 6,
         syncFrom: '2025-01-01',
       })
     })
@@ -347,6 +349,47 @@ describe('Retention Periods, the retention horizon, the Purge and the User list'
     })
   })
 
+  describe('the retention horizon and the Retention Periods', () => {
+    const override = (value: number) =>
+      api.mutate<{ id: string }>('referenceValues.createOverride', {
+        series: 'retentionChargingReceipt',
+        validFrom: '2030-01-01',
+        value,
+        reason: 'Test',
+      })
+
+    it('is never longer than the shortest Retention Period, so that no purged Transaction is copied back', async () => {
+      expect(await refusalOf(api.mutate('retention.setHorizon', { years: 7 }))).toBe(
+        'horizonBeyondRetentionPeriod',
+      )
+      expect(await api.query('retention.horizon')).toMatchObject({ years: 3 })
+
+      await api.mutate('retention.setHorizon', { years: 6 })
+      expect(await api.query('retention.horizon')).toMatchObject({ years: 6 })
+    })
+
+    it('refuses an Override that would leave a Retention Period below it', async () => {
+      expect(await refusalOf(override(5))).toBe('retentionPeriodBelowHorizon')
+
+      const values =
+        await api.query<{ key: string; overrides: unknown[] }[]>('referenceValues.list')
+      expect(values.find((each) => each.key === 'retentionChargingReceipt')?.overrides).toEqual([])
+    })
+
+    it('refuses to remove an Override it rests on', async () => {
+      const { id } = await override(9)
+      await api.mutate('retention.setHorizon', { years: 8 })
+
+      expect(await refusalOf(api.mutate('referenceValues.removeOverride', { id }))).toBe(
+        'retentionPeriodBelowHorizon',
+      )
+
+      await api.mutate('retention.setHorizon', { years: 3 })
+      await api.mutate('referenceValues.removeOverride', { id })
+      expect(await api.query('retention.horizon')).toMatchObject({ years: 3, longestYears: 6 })
+    })
+  })
+
   describe('the Retention Period of a Charging Receipt', () => {
     it('ends 6 years after the end of the year of Issue, 2 years before that of an Invoice', async () => {
       await goTo('2033-12-31T12:00:00Z')
@@ -377,8 +420,12 @@ describe('Retention Periods, the retention horizon, the Purge and the User list'
       expect((await purgeList()).documents).toEqual([])
 
       const values =
-        await api.query<{ key: string; overrides: { id: string }[] }[]>('referenceValues.list')
-      const override = values.find((each) => each.key === 'retentionChargingReceipt')?.overrides[0]
+        await api.query<{ key: string; overrides: { id: string; removedAt: string | null }[] }[]>(
+          'referenceValues.list',
+        )
+      const override = values
+        .find((each) => each.key === 'retentionChargingReceipt')
+        ?.overrides.find((each) => each.removedAt === null)
       await api.mutate('referenceValues.removeOverride', { id: override?.id })
       expect((await purgeList()).documents.map((each) => each.number)).toEqual(['LB-2027-0001'])
     })
@@ -450,6 +497,21 @@ describe('Retention Periods, the retention horizon, the Purge and the User list'
     it('keeps a stub for good', async () => {
       await expect(sql('DELETE FROM document_stubs')).rejects.toThrow(/stub/)
       await expect(sql(`UPDATE document_stubs SET number = 'X'`)).rejects.toThrow(/stub/)
+    })
+
+    it('never lets a number format hand out the number of a purged document again', async () => {
+      // `LB-2027` without year and counter 1 spells LB-2027-0001.
+      expect(
+        await refusalOf(
+          api.mutate('numberRanges.save', {
+            range: 'chargingReceipt',
+            prefix: 'LB-2027',
+            withYear: false,
+            counterDigits: 4,
+            nextCounter: 1,
+          }),
+        ),
+      ).toBe('numberCouldRepeat')
     })
 
     it('deletes an Archived Customer with its last document', async () => {

@@ -1,3 +1,4 @@
+import type { CustomerKind } from '../../shared/customer-kind.ts'
 import type { Language } from '../../shared/i18n/index.ts'
 import type { MeteringStatement } from '../../shared/metering-statement.ts'
 import type { Day } from '../billing/rules.ts'
@@ -106,7 +107,7 @@ export type Jurisdiction = {
   operatorTaxIdentifiers: readonly TaxIdentifierScheme[]
   /** The tax identifiers of a Customer, each for the kinds of Customer that can have it. */
   customerTaxIdentifiers: readonly (TaxIdentifierScheme & {
-    customerKinds: readonly ('private' | 'business')[]
+    customerKinds: readonly CustomerKind[]
   })[]
 
   /** The correction document of an Invoice: its name and its required text. */

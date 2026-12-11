@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
+import type { Language } from '../../shared/i18n/index.ts'
 import type { Period } from '../billing/rules.ts'
 import type { Database, Db } from '../db/client.ts'
 import {
@@ -9,6 +10,7 @@ import {
   invoices,
   transactions,
 } from '../db/schema.ts'
+import { batchesOf, PDF_BATCH } from './batches.ts'
 import {
   type ExportInvoice,
   type ExportReceipt,
@@ -29,14 +31,6 @@ import { pdfFileNameOf, type ZipFile, zip } from './zip.ts'
  * no internal database id. The same in every Jurisdiction.
  */
 
-/** How many documents one query asks for the PDFs of, so no answer grows without bound. */
-const PDF_BATCH = 50
-
-const batchesOf = <T>(all: readonly T[], size: number): T[][] =>
-  Array.from({ length: Math.ceil(all.length / size) }, (_, index) =>
-    all.slice(index * size, (index + 1) * size),
-  )
-
 /** A value Issue froze: absent only on a Draft, which no export reads. */
 function frozen<T>(value: T | null | undefined): T {
   if (value === null || value === undefined) throw new Error('an issued document lacks a value')
@@ -48,9 +42,9 @@ type Stored = { id: string; number: string; pdf: Buffer }
 /** The file of the description: what every table and column means, in German and English. */
 export function descriptionOf(span: Period, createdAt: Date): string {
   const created = `${createdAt.toISOString().slice(0, 19)}Z`
-  const columnsOf = (table: Table<never>, language: 'de' | 'en') =>
+  const columnsOf = (table: Table<never>, language: Language) =>
     table.columns.map((column) => `  ${column.name}: ${column[language]}`)
-  const section = (language: 'de' | 'en') =>
+  const section = (language: Language) =>
     tables.flatMap((table) => ['', table.file, table[language], ...columnsOf(table, language)])
   return [
     'DEUTSCH',

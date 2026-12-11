@@ -1,3 +1,4 @@
+import type { Language } from '../../shared/i18n/index.ts'
 import type { MeteringStatement } from '../../shared/metering-statement.ts'
 import type { InvoiceField, Jurisdiction } from './jurisdiction.ts'
 
@@ -40,7 +41,7 @@ const readings = {
 }
 
 const disclosureText =
-  (language: 'de' | 'en') =>
+  (language: Language) =>
   ({
     name,
     meterSerialNumber,

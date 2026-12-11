@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { type Day, dayOf } from '../../shared/days.ts'
+import { exportPresets } from '../../shared/export-spans.ts'
 import { api } from './api.ts'
 import { formatters } from './formatters.ts'
 
@@ -15,8 +17,8 @@ export function useFormat() {
   // The shell has loaded the session before any page shows.
   const session = useQuery(api.session.me.queryOptions()).data
   const timeZone = session?.timeZone
-  // The one currency of the instance: the Jurisdiction's.
-  const currency = session?.jurisdiction.currency ?? 'EUR'
+  // The one currency of the instance: the Jurisdiction's. Without it, money has no unit.
+  const currency = session?.jurisdiction.currency
   return useMemo(() => formatters({ language, timeZone, currency }), [language, timeZone, currency])
 }
 
@@ -30,14 +32,19 @@ export function usePeriodText() {
     }`
 }
 
-/** The previous calendar month: the default Billing Period. */
-export function previousMonth(today = new Date()) {
-  const iso = (date: Date) =>
-    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-  return {
-    from: iso(new Date(today.getFullYear(), today.getMonth() - 1, 1)),
-    to: iso(new Date(today.getFullYear(), today.getMonth(), 0)),
-  }
+/**
+ * Today in the time zone of the instance, as the server and the documents
+ * count it, wherever the browser is.
+ */
+export function useToday(): Day {
+  // The shell has loaded the session before any page shows.
+  const timeZone = useQuery(api.session.me.queryOptions()).data?.timeZone
+  return dayOf(new Date(), timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone)
+}
+
+/** The calendar month before today: the default Billing Period and Receipt Period. */
+export function usePreviousMonth(): { from: Day; to: Day } {
+  return exportPresets(useToday()).previousMonth
 }
 
 /**

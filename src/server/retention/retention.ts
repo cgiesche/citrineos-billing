@@ -1,4 +1,7 @@
+import { yearOf } from '../../shared/days.ts'
+import { type Override, referenceValueOn } from '../billing/reference-values.ts'
 import type { Day } from '../billing/rules.ts'
+import type { ReferenceValueSeries } from '../jurisdiction/jurisdiction.ts'
 
 /**
  * When retention ends (spec sections 12.2 to 12.4, ADR 0010): a document
@@ -6,8 +9,6 @@ import type { Day } from '../billing/rules.ts'
  * retention horizon. Nothing here deletes anything: it says what a Purge may
  * take, and what goes with it. Needs no database.
  */
-
-const yearOf = (day: Day) => Number(day.slice(0, 4))
 
 /** The last day of the Retention Period of a document: it is counted from the end of the calendar year of Issue. */
 export function retainedUntil(issuedOn: Day, years: number): Day {
@@ -35,6 +36,34 @@ export function pastHorizon(day: Day, horizonYears: number, today: Day): boolean
  */
 export function firstDayTheSyncCopies(today: Day, horizonYears: number): Day {
   return `${yearOf(today) - horizonYears}-01-01`
+}
+
+/**
+ * The shortest Retention Period in force on a day or coming into force after
+ * it, in years; absent where there is none. The retention horizon must not
+ * exceed it: the Transactions of a purged document are older than its
+ * Retention Period, so a sync that ignores everything before the horizon
+ * copies none of them back as long as the horizon is no longer than that
+ * (spec section 3.3). Nothing is kept of a purged Transaction to tell it by.
+ */
+export function shortestRetentionPeriod(
+  retentionPeriods: readonly ReferenceValueSeries[],
+  overrides: readonly Override[],
+  today: Day,
+): number | undefined {
+  const years = retentionPeriods.flatMap((series) => {
+    const later = [
+      ...series.shipped,
+      ...overrides.filter((override) => override.series === series.key),
+    ]
+      .map((value) => value.validFrom)
+      .filter((validFrom) => validFrom > today)
+    return [today, ...later].flatMap((day) => {
+      const value = referenceValueOn(series, overrides, day)?.value
+      return value === undefined ? [] : [value]
+    })
+  })
+  return years.length === 0 ? undefined : Math.min(...years)
 }
 
 /**
