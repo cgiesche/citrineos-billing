@@ -1,4 +1,5 @@
-import { assignmentsRouter, authorizationsRouter, customersRouter } from './customers.ts'
+import { authorizationsRouter, exemptionsRouter } from './authorizations.ts'
+import { assignmentsRouter, customersRouter } from './customers.ts'
 import { invoicesRouter } from './invoices.ts'
 import { operatorRouter } from './operator.ts'
 import { syncRouter, transactionsRouter } from './sync.ts'
@@ -22,6 +23,7 @@ export const appRouter = router({
   customers: customersRouter,
   authorizations: authorizationsRouter,
   assignments: assignmentsRouter,
+  exemptions: exemptionsRouter,
   tariffs: tariffsRouter,
   priceVersions: priceVersionsRouter,
   operator: operatorRouter,
