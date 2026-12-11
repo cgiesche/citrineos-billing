@@ -43,6 +43,13 @@
       "when": 1796977731869,
       "tag": "0005_operator_master_data",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796977954503,
+      "tag": "0006_invoice_layout",
+      "breakpoints": true
     }
   ]
 }

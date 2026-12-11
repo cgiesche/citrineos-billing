@@ -12,10 +12,16 @@ import {
   tariffs,
   transactions,
 } from '../db/schema.ts'
-import { address, day, id, name } from './inputs.ts'
+import { address, day, id, line, name } from './inputs.ts'
 import { procedure, refuse, router } from './trpc.ts'
 
-const masterData = z.object({ kind: z.enum(['private', 'business']), name, ...address })
+const masterData = z.object({
+  kind: z.enum(['private', 'business']),
+  name,
+  ...address,
+  /** The Customer Reference: free text, for either kind; empty for none. */
+  customerReference: line.default(''),
+})
 
 export const customersRouter = router({
   list: procedure.query(({ ctx }) =>
