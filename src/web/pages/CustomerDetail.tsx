@@ -14,6 +14,7 @@ import {
   receiptOnlyPayload,
 } from '@/components/CostBasis'
 import { CreateChargingReceipt } from '@/components/CreateChargingReceipt'
+import { ArchivedCustomerNotice, CustomerRemoval } from '@/components/CustomerRemoval'
 import { DataTable } from '@/components/DataTable'
 import { Field } from '@/components/Field'
 import { InvoiceList } from '@/components/InvoiceList'
@@ -42,6 +43,7 @@ export function CustomerDetail() {
   return (
     <>
       <PageTitle>{data.name}</PageTitle>
+      <ArchivedCustomerNotice customer={data} />
       <Card title={t('customers.masterData')}>
         <p className="mb-4 text-sm">
           <span className="text-muted-foreground">{t('customers.customerNumber')}: </span>
@@ -59,6 +61,7 @@ export function CustomerDetail() {
       </Card>
       <Assignments
         customerId={id}
+        archived={data.archivedAt !== null}
         defaultBillingMode={data.defaultBillingMode}
         bothPriceKinds={data.bothPriceKinds}
         assignments={data.assignments}
@@ -72,6 +75,7 @@ export function CustomerDetail() {
           <ChargingReceiptList receipts={receipts.data ?? []} empty={t('common.none')} />
         </Card>
       )}
+      <CustomerRemoval customer={data} />
     </>
   )
 }
@@ -99,15 +103,19 @@ type Assignment = {
  * The Assignments of the Customer as a table, ended ones greyed. An
  * Assignment gets another period, which is also how it is ended, and is
  * deleted while none of its Transactions is on an issued Invoice. An invoiced
- * one shows its Tariff, a receipt-only one its Cost Basis.
+ * one shows its Tariff, a receipt-only one its Cost Basis. Those of an
+ * Archived Customer have ended and are only shown.
  */
 function Assignments({
   customerId,
+  archived,
   defaultBillingMode,
   bothPriceKinds,
   assignments,
 }: {
   customerId: string
+  /** The Customer is an Archived Customer. */
+  archived: boolean
   defaultBillingMode: BillingMode
   /** Its current Assignments resolve to both Price Kinds. */
   bothPriceKinds: boolean
@@ -213,7 +221,7 @@ function Assignments({
                 key="tariff"
                 aria-label={t('assignments.tariff')}
                 className="h-8 w-auto max-w-56"
-                disabled={pending}
+                disabled={pending || archived}
                 value={assignment.tariff?.id ?? ''}
                 onChange={(event) => {
                   forget()
@@ -228,7 +236,7 @@ function Assignments({
                 ))}
               </Select>
             ),
-            <span key="actions" className="inline-flex gap-2">
+            <span key="actions" className={archived ? 'hidden' : 'inline-flex gap-2'}>
               {assignment.costBasis && (
                 <>
                   <Button
@@ -290,7 +298,7 @@ function Assignments({
         </div>
       )}
 
-      <h3 className="mb-1 mt-6 text-sm font-semibold">
+      <h3 className={archived ? 'hidden' : 'mb-1 mt-6 text-sm font-semibold'}>
         {editing
           ? t('assignments.edit', { label: editing.authorization.label })
           : t('assignments.add')}
@@ -305,7 +313,7 @@ function Assignments({
           </Notice>
         </div>
       )}
-      {!editing && authorizations.data?.length === 0 ? (
+      {archived ? null : !editing && authorizations.data?.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t('assignments.noAuthorizations')}</p>
       ) : (
         <form

@@ -177,6 +177,22 @@ describe('the pre-check for a period', () => {
     ).toEqual([])
   })
 
+  it('lists the Transactions of an Archived Customer, with the Customers', () => {
+    const erika = { id: 'erika', name: 'Erika Mustermann' }
+    const anton = { id: 'anton', name: 'Anton Beispiel' }
+    expect(
+      preCheckOf({
+        ...facts,
+        transactions: [
+          transaction('ofArchivedCustomer', { customer: erika }),
+          transaction('ofArchivedCustomer', { customer: anton }),
+          transaction('ofArchivedCustomer', { customer: erika }),
+          transaction('onIssuedDocument', { customer: erika }),
+        ],
+      }),
+    ).toEqual([{ kind: 'ofArchivedCustomer', transactions: 3, customers: [anton, erika] }])
+  })
+
   it('counts Unassigned Transactions, Held Transactions and those without a Price Version', () => {
     expect(
       preCheckOf({
