@@ -22,11 +22,20 @@ export type InvoiceDocument = {
   period: Period
   /** Decides every printed time. */
   timeZone: string
+  /** The Operator's master data: sender block and footer text come from it. */
   seller: FrozenSeller
+  /** The Operator's logo, where there is one. */
+  logo: Logo | null
   buyer: FrozenBuyer
   lines: InvoiceDocumentLine[]
   totals: InvoiceTotals
 }
+
+/** Left, top, right, bottom. */
+type Margin = [number, number, number, number]
+
+/** A logo as the layout takes it: a PNG or JPEG file. */
+export type Logo = { mediaType: string; data: Buffer }
 
 export type InvoiceDocumentLine = {
   startedAt: Date
@@ -76,6 +85,48 @@ const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractio
 // A day is written without regard to any time zone: it is a calendar date.
 const dayFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
 const day = (value: Day) => dayFormat.format(new Date(`${value}T00:00:00Z`))
+
+/** The type of an image file the layout can print, told by its first bytes. */
+export function imageTypeOf(file: Buffer): 'image/png' | 'image/jpeg' | undefined {
+  if (file.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])))
+    return 'image/png'
+  if (file.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return 'image/jpeg'
+  return undefined
+}
+
+/** The logo as pdfmake takes it, fitted into the corner above the sender block. */
+const logoImage = (logo: Logo) => ({
+  image: `data:${logo.mediaType};base64,${logo.data.toString('base64')}`,
+  fit: [200, 60] as [number, number],
+})
+
+/** Whether the layout can print a logo: a file it cannot read would fail every rendering. */
+export async function printsLogo(logo: Logo): Promise<boolean> {
+  try {
+    await pdfmake
+      .createPdf({ defaultStyle: { font: 'Roboto' }, content: [logoImage(logo)] })
+      .getBuffer()
+    return true
+  } catch {
+    return false
+  }
+}
+
+const FOOTER_FONT_SIZE = 7
+/** The height of a footer line, and how many characters fit on one. */
+const FOOTER_LINE_HEIGHT = 9.5
+const FOOTER_LINE_CHARACTERS = 130
+
+/** How many lines the footer text takes: its own, and those a long one wraps into. */
+const footerLines = (text: string) =>
+  text === ''
+    ? 0
+    : text
+        .split('\n')
+        .reduce(
+          (sum, line) => sum + Math.max(1, Math.ceil(line.length / FOOTER_LINE_CHARACTERS)),
+          0,
+        )
 
 /** The table of the lines: a rule under the header and a thin one under each line. */
 const lineTable = {
@@ -143,6 +194,14 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     ({ scheme, value }) => `${texts.taxIdentifier[scheme] ?? scheme}: ${value}`,
   )
 
+  const { seller } = document
+  const contact = [
+    ...(seller.phone === '' ? [] : [`${texts.contact.phone}: ${seller.phone}`]),
+    ...(seller.email === '' ? [] : [`${texts.contact.email}: ${seller.email}`]),
+    ...(seller.website === '' ? [] : [seller.website]),
+  ]
+  const footerHeight = footerLines(seller.footerText) * FOOTER_LINE_HEIGHT
+
   const content: Content = [
     {
       columns: [
@@ -154,8 +213,14 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
         {
           width: 200,
           stack: [
-            { text: germany.addressLines(document.seller).join('\n') },
-            { text: sellerIdentifiers.join('\n'), margin: [0, 4, 0, 0] },
+            ...(document.logo
+              ? [{ ...logoImage(document.logo), margin: [0, 0, 0, 8] as Margin }]
+              : []),
+            { text: germany.addressLines(seller).join('\n') },
+            ...(contact.length > 0
+              ? [{ text: contact.join('\n'), margin: [0, 4, 0, 0] as Margin }]
+              : []),
+            { text: sellerIdentifiers.join('\n'), margin: [0, 4, 0, 0] as Margin },
           ],
         },
       ],
@@ -205,16 +270,20 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
   return pdfmake
     .createPdf({
       pageSize: 'A4',
-      pageMargins: [45, 50, 45, 50],
+      // The bottom margin holds the footer text of the Operator and the page number.
+      pageMargins: [45, 50, 45, 50 + footerHeight],
       defaultStyle: { font: 'Roboto', fontSize: 8, lineHeight: 1.15 },
       styles: { title: { fontSize: 16, bold: true } },
       info: { title: [texts.title, document.number].filter(Boolean).join(' ') },
       ...(isDraft ? { watermark: { text: texts.draftWatermark, opacity: 0.12, bold: true } } : {}),
       footer: (page, pages) => ({
-        text: texts.page(page, pages),
+        margin: [45, 14, 45, 0],
+        fontSize: FOOTER_FONT_SIZE,
         alignment: 'center',
-        fontSize: 7,
-        margin: [0, 20, 0, 0],
+        stack: [
+          ...(seller.footerText === '' ? [] : [{ text: seller.footerText, color: '#444444' }]),
+          { text: texts.page(page, pages), margin: [0, 4, 0, 0] as Margin },
+        ],
       }),
       content,
     })

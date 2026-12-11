@@ -9,13 +9,22 @@ import type { PartyIdentifier } from '../db/schema.ts'
  * contain, or a document text.
  */
 
-type Party = { name: string; street: string; postalCode: string; city: string; country: string }
+type Party = {
+  name: string
+  /** A second name line, where the party has one. */
+  nameLine2?: string
+  street: string
+  postalCode: string
+  city: string
+  country: string
+}
 
 /** Why a Draft cannot be issued yet: a piece of mandatory content is missing. */
 export type MissingForIssue =
   | 'operatorName'
   | 'operatorAddress'
   | 'operatorTaxIdentifier'
+  | 'customerName'
   | 'customerAddress'
 
 /** The schemes of the Operator's tax identifiers; an Invoice needs one of them. */
@@ -46,7 +55,8 @@ export const germany = {
 
   /**
    * What § 14 Abs. 4 UStG demands of an Invoice and the master data may
-   * still lack: both names and addresses and a tax identifier of the Operator.
+   * still lack: both names and addresses and a tax identifier of the Operator,
+   * Steuernummer or USt-IdNr. (spec section 13.2).
    */
   missingForIssue(operator: Party & { taxIdentifiers: PartyIdentifier[] }, customer: Party) {
     const missing: MissingForIssue[] = []
@@ -57,6 +67,7 @@ export const germany = {
         (operatorTaxIdentifierSchemes as readonly string[]).includes(scheme) && value.trim() !== '',
     )
     if (!identified) missing.push('operatorTaxIdentifier')
+    if (customer.name.trim() === '') missing.push('customerName')
     if (!hasAddress(customer)) missing.push('customerAddress')
     return missing
   },
@@ -66,6 +77,7 @@ export const germany = {
     const country = party.country.trim().toUpperCase()
     return [
       party.name,
+      party.nameLine2 ?? '',
       party.street,
       `${party.postalCode} ${party.city}`.trim(),
       country === '' || country === 'DE' ? '' : (regions.of(country) ?? country),
@@ -76,8 +88,6 @@ export const germany = {
   invoice: {
     title: 'Rechnung',
     draftWatermark: 'ENTWURF',
-    /** The prefix of the Invoice number range: `RE-<year>-<counter>`. */
-    numberPrefix: 'RE',
     /** The name of the PDF file; a Draft has no number. */
     fileName: (number: string | null) => `Rechnung-${number ?? 'Entwurf'}.pdf`,
     number: 'Rechnungsnummer',
@@ -90,6 +100,8 @@ export const germany = {
       OperatorTaxIdentifierScheme,
       string
     > as Record<string, string | undefined>,
+    /** The labels of the sender block; a website needs none. */
+    contact: { email: 'E-Mail', phone: 'Telefon' },
     columns: {
       start: 'Beginn',
       end: 'Ende',

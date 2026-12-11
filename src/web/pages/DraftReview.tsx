@@ -63,12 +63,12 @@ export function DraftReview() {
               {data.issueBlockedBy.map((blocker) => (
                 <li key={blocker}>
                   {t(`invoices.blockers.${blocker}`)}{' '}
-                  {blocker === 'customerAddress' && (
+                  {blocker.startsWith('customer') && (
                     <Link to={`/customers/${data.customerId}`} className="underline">
                       {data.customer.name}
                     </Link>
                   )}
-                  {blocker.startsWith('operator') && (
+                  {(blocker.startsWith('operator') || blocker === 'paymentTerm') && (
                     <Link to="/settings" className="underline">
                       {t('nav.settings')}
                     </Link>

@@ -17,6 +17,7 @@ import {
   recordedTables,
   withoutField,
 } from '../support/fake-hasura.ts'
+import { operatorMasterData } from '../support/operator.ts'
 
 const version = '2.1.0'
 const erika = {
@@ -463,14 +464,7 @@ describe('changes CitrineOS makes after the import', () => {
       authorizationId: authorization?.id,
     })
     await api.mutate('priceVersions.create', { validFrom: startDay, energyPrice: '0.5' })
-    await api.mutate('operator.save', {
-      companyName: 'Ladepark Musterhof GmbH',
-      street: 'Musterstraße 1',
-      postalCode: '12345',
-      city: 'Musterstadt',
-      country: 'DE',
-      taxIdentifier: { scheme: 'steuernummer', value: '12/345/67890' },
-    })
+    await api.mutate('operator.save', operatorMasterData())
     const draft = await api.mutate<{ id: string }>('invoices.createDraft', {
       customerId: customer.id,
       period: { from: '2027-01-01', to: '2027-01-31' },

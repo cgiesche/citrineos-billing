@@ -1,6 +1,6 @@
 import { extractText } from 'unpdf'
 import { describe, expect, it } from 'vitest'
-import { type InvoiceDocument, renderInvoicePdf } from './invoice-pdf.ts'
+import { type InvoiceDocument, imageTypeOf, printsLogo, renderInvoicePdf } from './invoice-pdf.ts'
 
 const document: InvoiceDocument = {
   number: 'RE-2027-0001',
@@ -13,8 +13,15 @@ const document: InvoiceDocument = {
     postalCode: '12345',
     city: 'Musterstadt',
     country: 'DE',
+    nameLine2: '',
     taxIdentifiers: [{ scheme: 'steuernummer', value: '12/345/67890' }],
+    email: '',
+    phone: '',
+    website: '',
+    bank: null,
+    footerText: '',
   },
+  logo: null,
   buyer: {
     customerNumber: 10001,
     kind: 'private',
@@ -185,5 +192,121 @@ describe('the preview of a Draft', () => {
     expect(text).toContain('Abrechnungszeitraum 01.12.2026 – 31.12.2026')
     expect(text).toContain('Gesamtbetrag (brutto) 12,31 €')
     expect(text).toContain('Testkarte Blau')
+  })
+})
+
+/** A PNG of one pixel. */
+const png = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+)
+
+describe('the sender block', () => {
+  const filled: InvoiceDocument = {
+    ...document,
+    seller: {
+      ...document.seller,
+      name: 'Ladepark Musterhof',
+      nameLine2: 'Inhaberin Erika Mustermann',
+      taxIdentifiers: [
+        { scheme: 'steuernummer', value: '12/345/67890' },
+        { scheme: 'ustIdNr', value: 'DE123456789' },
+      ],
+      email: 'rechnung@ladepark.example',
+      phone: '+49 30 1234567',
+      website: 'www.ladepark.example',
+    },
+  }
+
+  it('shows the second name line under the company name, then the address', async () => {
+    const text = await textOf(await renderInvoicePdf(filled))
+
+    expect(text).toContain(
+      'Ladepark Musterhof Inhaberin Erika Mustermann Musterstraße 1 12345 Musterstadt',
+    )
+  })
+
+  it('shows email, phone and website where they are filled', async () => {
+    const text = await textOf(await renderInvoicePdf(filled))
+
+    expect(text).toContain('E-Mail: rechnung@ladepark.example')
+    expect(text).toContain('Telefon: +49 30 1234567')
+    expect(text).toContain('www.ladepark.example')
+  })
+
+  it('shows neither label nor line for what is not filled', async () => {
+    const text = await textOf(
+      await renderInvoicePdf({ ...filled, seller: { ...filled.seller, phone: '', website: '' } }),
+    )
+
+    expect(text).toContain('E-Mail: rechnung@ladepark.example')
+    expect(text).not.toContain('Telefon')
+    expect(await textOf(await renderInvoicePdf(document))).not.toContain('E-Mail')
+  })
+
+  it('shows both tax identifiers when the Operator has both', async () => {
+    const text = await textOf(await renderInvoicePdf(filled))
+
+    expect(text).toContain('Steuernummer: 12/345/67890')
+    expect(text).toContain('USt-IdNr.: DE123456789')
+  })
+})
+
+describe('the logo', () => {
+  it('is printed on the Invoice and on the preview of a Draft', async () => {
+    const withLogo = { ...document, logo: { mediaType: 'image/png', data: png } }
+
+    expect((await renderInvoicePdf(withLogo)).includes('/Subtype /Image')).toBe(true)
+    expect(
+      (await renderInvoicePdf({ ...withLogo, number: null, issuedOn: null })).includes(
+        '/Subtype /Image',
+      ),
+    ).toBe(true)
+  })
+
+  it('is absent when the Operator has none', async () => {
+    expect((await renderInvoicePdf(document)).includes('/Subtype /Image')).toBe(false)
+  })
+
+  it('is a PNG or a JPEG file, told by its first bytes', () => {
+    expect(imageTypeOf(png)).toBe('image/png')
+    expect(imageTypeOf(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]))).toBe('image/jpeg')
+    expect(imageTypeOf(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'))).toBeUndefined()
+    expect(imageTypeOf(Buffer.alloc(0))).toBeUndefined()
+  })
+
+  it('is refused when the layout cannot print it', async () => {
+    expect(await printsLogo({ mediaType: 'image/png', data: png })).toBe(true)
+    // The first bytes of a PNG and nothing behind them.
+    expect(await printsLogo({ mediaType: 'image/png', data: png.subarray(0, 12) })).toBe(false)
+  })
+})
+
+describe('the footer text', () => {
+  const footerText =
+    'Ladepark Musterhof GmbH · Sitz Musterstadt\nAmtsgericht Musterstadt HRB 1234 · Geschäftsführerin Erika Mustermann'
+  const withFooter = { ...document, seller: { ...document.seller, footerText } }
+
+  it('is printed with its line break, above the page number', async () => {
+    const text = await textOf(await renderInvoicePdf(withFooter))
+
+    expect(text).toContain(
+      'Ladepark Musterhof GmbH · Sitz Musterstadt Amtsgericht Musterstadt HRB 1234 · Geschäftsführerin Erika Mustermann Seite 1 von 1',
+    )
+  })
+
+  it('is printed on every page', async () => {
+    const line = document.lines[0] as InvoiceDocument['lines'][number]
+    const long = { ...withFooter, lines: Array.from({ length: 80 }, () => line) }
+
+    const text = await textOf(await renderInvoicePdf(long))
+
+    const pages = Number(/Seite 1 von (\d+)/.exec(text)?.[1])
+    expect(pages).toBeGreaterThan(1)
+    expect(text.split('Amtsgericht Musterstadt HRB 1234').length - 1).toBe(pages)
+  })
+
+  it('leaves the page number alone when there is none', async () => {
+    expect(await textOf(await renderInvoicePdf(document))).toContain('Seite 1 von 1')
   })
 })

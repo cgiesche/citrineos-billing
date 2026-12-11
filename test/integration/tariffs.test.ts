@@ -6,6 +6,7 @@ import { type Api, apiOf } from '../support/api.ts'
 import { accessClaim, startTestApp, type TestApp, timeZone } from '../support/app.ts'
 import type { Browser } from '../support/browser.ts'
 import { fakeHasura, recordedTables } from '../support/fake-hasura.ts'
+import { operatorMasterData } from '../support/operator.ts'
 
 const erika = {
   subject: 'user-erika',
@@ -134,14 +135,7 @@ describe('Tariffs', () => {
     api = apiOf(t.app, browser)
 
     await api.mutate('sync.run')
-    await api.mutate('operator.save', {
-      companyName: 'Ladepark Musterhof GmbH',
-      street: 'Musterstraße 1',
-      postalCode: '12345',
-      city: 'Musterstadt',
-      country: 'DE',
-      taxIdentifier: { scheme: 'steuernummer', value: '12/345/67890' },
-    })
+    await api.mutate('operator.save', operatorMasterData())
     const customer = await api.mutate<{ id: string }>('customers.create', {
       kind: 'private',
       name: 'Erika Mustermann',

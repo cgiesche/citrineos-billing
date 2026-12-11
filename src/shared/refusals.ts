@@ -21,6 +21,12 @@ export const refusals = [
   'assignmentEndsBeforeItStarts',
   'periodEndsBeforeItStarts',
   'periodOverlap',
+  'ibanInvalid',
+  'bicInvalid',
+  'logoTooLarge',
+  'logoUnreadable',
+  'numberCouldRepeat',
+  'numberFormatOfOtherRange',
 ] as const
 
 export type Refusal = (typeof refusals)[number]
