@@ -304,11 +304,6 @@ export const en: Messages = {
       'This Customer has been archived since {{time}}. It gets no Assignments, no Drafts and no emails; its issued documents are kept.',
     restore: 'Restore Customer',
     restoreHint: 'Ended Assignments stay ended.',
-    tile_one: '{{count}} Transaction of an Archived Customer',
-    tile_other: '{{count}} Transactions of Archived Customers',
-    tileHint:
-      'Nothing is created for an Archived Customer. Restore the Customer or dismiss the Transaction.',
-    tileLink: 'Show Transactions',
   },
   assignments: {
     title: 'Assignments',
@@ -684,6 +679,38 @@ export const en: Messages = {
     backToList: 'Back to the list',
     previewOf: 'Preview of the Draft for {{name}}',
   },
+  documents: {
+    filterLabel: 'Filter documents',
+    filters: {
+      all: 'All',
+      invoices: 'Invoices',
+      chargingReceipts: 'Charging Receipts',
+      open: 'Open',
+      toCheck: 'To check',
+    },
+    empty: 'No issued documents yet.',
+    emptyFilter: 'No document matches this filter.',
+    number: 'Number',
+    type: 'Type',
+    types: { invoice: 'Invoice', chargingReceipt: 'Charging Receipt' },
+    date: 'Date',
+    period: 'Period',
+    total: 'Amount',
+    issued: 'issued',
+  },
+  overview: {
+    tilesLabel: 'What needs attention',
+    tiles: {
+      unassignedTransactions: 'Unassigned Transactions',
+      heldTransactions: 'Held Transactions',
+      draftsToReview: 'Drafts to review',
+      openInvoices: 'Open Invoices',
+      documentsToCheck: 'Documents to check',
+      transactionsOfArchivedCustomers: 'Transactions of Archived Customers',
+    },
+    recentlyIssued: 'Recently issued documents',
+    allDocuments: 'All documents',
+  },
   discrepancies: {
     title: 'Discrepancies',
     intro:
@@ -778,8 +805,6 @@ export const en: Messages = {
     blockedNoValue: 'Blocked: the Cost Basis has no value for the start day of the Transaction.',
     refreshHint:
       'In the Receipt Period there are Unreceipted Transactions of this Assignment that are not on the Draft (number: {{count}}).',
-    issued: 'Issued Charging Receipts',
-    noIssued: 'No issued Charging Receipts yet.',
     withdrawn: 'withdrawn',
     withdrawnNotice:
       'This Charging Receipt has been withdrawn. It stays stored and can be opened; its PDF is unchanged.',
@@ -830,8 +855,6 @@ export const en: Messages = {
     issueNow: 'Issue for good',
     issueBlocked: 'This Draft cannot be issued yet:',
     deleteDraft: 'Delete Draft',
-    issued: 'Issued Invoices',
-    noIssued: 'No issued Invoices yet.',
     openPdf: 'Open PDF',
     ofCustomer: 'Invoices of this Customer',
     blockers: {
