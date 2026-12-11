@@ -16,7 +16,10 @@ pnpm lint          # Biome
 pnpm typecheck
 pnpm test          # unit and integration tests
 pnpm build         # the web UI, into dist/web
+pnpm test:e2e      # builds the web UI, then the main flow in a browser (Playwright)
 ```
+
+`pnpm test:e2e` needs Playwright's Chromium once: `pnpm exec playwright install chromium`. It runs the main flow at desktop and at phone width against the built application with a Postgres from Testcontainers, the fake OIDC provider and the recorded fixtures; CI runs it on every pull request.
 
 `pnpm dev:stack` runs the built application on a throwaway Postgres with a fake OIDC provider at <http://localhost:3000>; every login is answered for one fictional account, and "Jetzt synchronisieren" copies the recorded fixtures of CitrineOS 2.1.0 instead of reading a CitrineOS. Start it with `NO_ACCESS=1` to see the "no access" page. Run `pnpm build` first, and restart it after building again.
 
