@@ -1,13 +1,10 @@
 import type { Messages } from './de.ts'
 
-type Partially<T> = { [K in keyof T]?: T[K] extends string ? string : Partially<T[K]> }
-
 /**
- * The English message catalogue. It is behind the German one for now: what
- * the first runnable slice added exists in German only, and a missing English
- * text is shown in German until the English issue backfills it.
+ * The English message catalogue. It holds every text the German one holds: a
+ * missing or a surplus key fails the type check.
  */
-export const en: Partially<Messages> = {
+export const en: Messages = {
   app: {
     name: 'CitrineOS Billing',
     loading: 'Loading …',
@@ -69,11 +66,35 @@ export const en: Partially<Messages> = {
     action: 'Log in again',
   },
   common: {
+    save: 'Save',
+    saved: 'Saved.',
+    cancel: 'Cancel',
+    delete: 'Delete',
+    edit: 'Edit',
+    add: 'Add',
+    back: 'Back',
     search: 'Search',
     optional: 'optional',
-    edit: 'Edit',
+    none: 'No entries.',
+    failed: 'That did not work. Please try again.',
+    invalidInput: 'Please check what you entered.',
+    openEnded: 'open-ended',
+    periodFrom: 'From',
+    periodTo: 'To',
+  },
+  address: {
+    street: 'Street and house number',
+    postalCode: 'Postal code',
+    city: 'City',
+    country: 'Country (code, e.g. DE)',
   },
   refusals: {
+    notFound: 'This entry no longer exists.',
+    noTransactionsForDraft:
+      'This Customer has no Transactions in the Billing Period that can be invoiced.',
+    issueBlocked: 'The Draft cannot be issued yet. Details are missing.',
+    notADraft: 'This Invoice is no longer a Draft.',
+    priceVersionExists: 'There is already a price for this day.',
     assignmentOnIssuedInvoice:
       'Transactions of this Assignment are on an issued Invoice. It can no longer be deleted.',
     assignmentLeavesIssuedTransaction:
@@ -99,6 +120,14 @@ export const en: Partially<Messages> = {
     syncRunning: 'A sync is already running. Wait until it has finished.',
     syncSchemaMismatch:
       'The sync is stopped: CitrineOS no longer provides everything that is read.',
+    receiptOnlyHasNoTariff:
+      'A receipt-only Assignment has no Tariff. Its Transactions are valued by its Cost Basis.',
+    assignmentNotReceiptOnly:
+      'Only a receipt-only Assignment has a Cost Basis, a vehicle and an employer.',
+    costBasisMissing: 'A receipt-only Assignment needs a Cost Basis.',
+    costBasisMethodUnknown: 'This Cost Basis is not available here.',
+    costBasisMethodStart:
+      'A Cost Basis is valid from the start of the Assignment or from the first day of a later year.',
     periodEndsBeforeItStarts: 'The period ends before it starts.',
     periodOverlap: 'The period overlaps another Assignment or Exemption of this Authorization.',
     ibanInvalid: 'The IBAN is not valid. Please check what you entered.',
@@ -119,10 +148,23 @@ export const en: Partially<Messages> = {
       'This Reference Value is dated by calendar year. An Override is for one whole year.',
     notAnIssuedInvoice: 'This Invoice has not been issued yet.',
     invoiceAlreadyCancelled: 'This Invoice has already been cancelled.',
-    cancellationInvoiceCannotBeCancelled: 'A Cancellation Invoice cannot be cancelled.',
-    noPaymentStatus: 'A cancelled Invoice and a Cancellation Invoice have no payment status.',
+    cancellationInvoiceCannotBeCancelled:
+      'This document itself cancels an Invoice ({{cancellationInvoice}}). It cannot be cancelled.',
+    noPaymentStatus:
+      'A cancelled Invoice and the document that cancels it ({{cancellationInvoice}}) have no payment status.',
   },
   transactions: {
+    intro:
+      'Finished Transactions as they were copied from CitrineOS. A running Transaction appears only once it has ended.',
+    start: 'Start',
+    end: 'End',
+    station: 'Station',
+    authorization: 'Authorization',
+    meterStart: 'Start reading (kWh)',
+    meterStop: 'End reading (kWh)',
+    quantity: 'Quantity (kWh)',
+    noAuthorization: 'without an Authorization',
+    empty: 'No Transactions yet. Run a sync.',
     emptyFilter: 'No Transaction is in this condition.',
     customer: 'Customer',
     condition: 'Condition',
@@ -135,6 +177,7 @@ export const en: Partially<Messages> = {
       exempt: 'Exempt',
       notPriceable: 'Not priceable',
       uninvoiced: 'Uninvoiced',
+      unreceipted: 'Unreceipted',
       onDraft: 'On a Draft',
       onIssuedDocument: 'On an issued Invoice',
     },
@@ -161,7 +204,7 @@ export const en: Partially<Messages> = {
     heldHint:
       'Held: the quantity is in doubt, so the Transaction reaches no Draft. It leaves this condition by itself once a sync brings consistent data. With both readings, not running backwards, you can release it; otherwise only dismiss it.',
     notPriceableHint:
-      'Not priceable: the Tariff of the Assignment has no price for the start day. Such Transactions reach no Draft until a price is added under “Tariffs”.',
+      "Not priceable: the Tariff of the Assignment has no price for the start day. Such Transactions reach no Draft until a price is added under “Tariffs”. For a receipt-only Assignment the Cost Basis lacks a value: the household's electricity price for the start day (on the Customer, under “Assignments”) or the statutory value for the year (under “Settings”).",
   },
   unassigned: {
     title: 'Unassigned Transactions',
@@ -188,6 +231,16 @@ export const en: Partially<Messages> = {
       'Dismisses the {{count}} Unassigned Transactions of this token ({{token}}). The reason, the User and the time are recorded.',
   },
   customers: {
+    new: 'New Customer',
+    create: 'Create Customer',
+    customerNumber: 'Customer Number',
+    name: 'Name',
+    kind: 'Kind',
+    kinds: { private: 'Private person', business: 'Business' },
+    city: 'City',
+    masterData: 'Master data',
+    addressHint: 'The address is needed to issue an Invoice.',
+    empty: 'No Customers yet.',
     companyName: 'Company name',
     contactPerson: 'Contact person (optional)',
     email: 'Email address (optional)',
@@ -199,13 +252,30 @@ export const en: Partially<Messages> = {
     noMatch: 'No Customer matches this search.',
     customerReference: 'Customer Reference',
     customerReferenceHint:
-      'Optional, for example a cost centre or an order number. Printed on Invoices as "Ihr Zeichen".',
+      'Optional, for example a cost centre or an order number. Printed on Invoices as “Your reference” or “Ihr Zeichen”.',
+    documentLanguage: 'Document language',
+    documentLanguageHint:
+      'The language of this Customer’s documents. A document has exactly one language; it is frozen at Issue. A change affects future documents only.',
   },
   assignments: {
+    title: 'Assignments',
+    intro:
+      'An Assignment says that an Authorization belongs to this Customer for a period. Its Transactions are invoiced to this Customer.',
+    authorization: 'Authorization',
+    token: 'Token',
+    validFrom: 'Valid from',
+    validTo: 'Valid until (optional)',
+    period: 'Period',
+    add: 'Assign Authorization',
+    choose: 'Choose an Authorization …',
+    firstTransactionHint: 'Prefilled with the day of the first Transaction of this Authorization.',
+    empty: 'No Authorization is assigned to this Customer yet.',
+    noAuthorizations: 'No Authorizations are known yet. Run a sync under “Transactions” first.',
     billingMode: 'Billing Mode',
-    billingModes: { invoiced: 'Invoiced', receiptOnly: 'Receipt-only (not available yet)' },
+    billingModes: { invoiced: 'Invoiced', receiptOnly: 'Receipt-only' },
     billingModeHint: 'The Billing Mode cannot be changed afterwards.',
     tariff: 'Tariff',
+    tariffOrCostBasis: 'Tariff or Cost Basis',
     customer: 'Customer',
     chooseCustomer: 'Choose a Customer …',
     label: 'Label of the Authorization',
@@ -219,6 +289,46 @@ export const en: Partially<Messages> = {
       'Without a choice the default Tariff applies. A change affects only Transactions that are on no issued Invoice.',
     defaultTariff: 'Default Tariff ({{name}})',
     archivedTariff: '{{name}} (archived)',
+  },
+  costBasis: {
+    title: 'Cost Basis',
+    change: 'Change Cost Basis',
+    dialogTitle: 'Cost Basis of the Assignment of {{label}}',
+    receiptOnlyExplanation:
+      'Receipt-only is meant for charging at home: the household pays for the electricity itself, and the Charging Receipt serves, for example, reimbursement by the employer. It is not an invoice and creates no receivable. A user who pays you for the electricity should be invoiced and hand the Invoice to the employer.',
+    method: 'Cost Basis',
+    methods: {
+      householdSupplierPrice: "Household's electricity price",
+      quantityOnly: 'Quantity only, no price',
+    },
+    chooseMethod: 'Choose a Cost Basis …',
+    methodHint:
+      'How the energy on the Charging Receipt is valued. No Tariff applies to this Assignment.',
+    householdPrice: 'Electricity price per kWh',
+    firstPriceHint:
+      "From the household's electricity supply contract, valid from the start of the Assignment. Up to 4 decimals. It can be added and changed later.",
+    householdPrices: "Household's electricity prices",
+    householdPriceHint:
+      "The price per kWh from the household's electricity supply contract, each from a day on. You work out any base-fee share or the average of a dynamic tariff yourself. Prices can be changed at any time.",
+    noHouseholdPrice:
+      'No price yet. Until then Transactions with this Cost Basis are not priceable.',
+    setPrice: 'Save price',
+    perKwh: '{{price}} per kWh',
+    noValue: 'no value',
+    vehicleReference: 'Vehicle',
+    vehicleReferenceHint:
+      'For example the licence plate. Without it no Charging Receipt can be issued.',
+    employerName: 'Employer (optional)',
+    employerAddress: 'Address of the employer (optional)',
+    detailsTitle: 'Vehicle and employer',
+    methodsTitle: 'Cost Basis by period',
+    validFrom: 'Valid from',
+    fromStart: '{{day}} (start of the Assignment)',
+    methodStartHint: 'The start of the Assignment or the first day of a later year (1 January).',
+    setMethod: 'Save Cost Basis',
+    changeWithinYear:
+      'You are changing the Cost Basis within a year that has begun. The Transactions of that year will be valued differently from before. A change usually takes effect on a 1 January.',
+    close: 'Close',
   },
   periodConflict: {
     assignment:
@@ -355,7 +465,7 @@ export const en: Partially<Messages> = {
       'A whole number of days from the Invoice date, the same for every Customer. 0 means payable immediately. Without a payment term no Invoice can be issued.',
     footer: 'Footer text',
     footerIntro:
-      'The footer text is printed on Invoices, Cancellation Invoices and Charging Receipts. This is where the legal details of a registered company go: legal form, seat, register court and number, managing directors. You are responsible for its content.',
+      'The footer text is printed on every document, in the language of the document. This is where the legal details of a registered company go: legal form, seat, register court and number, managing directors. You are responsible for its content.',
     footerTexts: {
       de: 'Footer text for German documents',
       en: 'Footer text for English documents',
@@ -364,7 +474,7 @@ export const en: Partially<Messages> = {
     numberRangesIntro:
       'A number is made of prefix, year and counter, for example RE-2026-0001. The year comes from the document date; if the format contains the year, the counter restarts at 1 every year. A change applies to future numbers only. Numbers are assigned only at Issue.',
     ranges: {
-      invoice: 'Invoices and Cancellation Invoices',
+      invoice: 'Invoices (including {{cancellationInvoice}})',
       chargingReceipt: 'Charging Receipts',
     },
     prefix: 'Prefix',
@@ -488,7 +598,43 @@ export const en: Partially<Messages> = {
     previewOf: 'Preview of the Draft for {{name}}',
   },
   invoices: {
+    createDraft: 'Create Draft',
+    createDraftIntro:
+      'A Draft holds the Transactions of one Customer that started in the Billing Period, have a price and are on no other Invoice.',
+    customer: 'Customer',
+    chooseCustomer: 'Choose a Customer …',
+    billingPeriod: 'Billing Period',
+    drafts: 'Drafts',
+    noDrafts: 'No Drafts.',
+    draft: 'Draft',
+    draftOf: 'Draft for {{name}}',
+    number: 'Invoice number',
+    invoiceDate: 'Invoice date',
+    total: 'Total (gross)',
+    includedVat: 'VAT included ({{rate}})',
+    net: 'Net amount',
+    lines: 'Transactions',
+    unitPrice: 'Price per kWh (gross)',
+    amount: 'Amount (gross)',
+    review: 'Review',
+    preview: 'Preview',
+    openPreview: 'Open preview',
+    previewHint:
+      'The preview is the real rendering of the Invoice, with a watermark and without a number. It is made anew every time it is opened.',
+    issue: 'Issue',
+    issueConfirm:
+      'Issue cannot be undone: the Invoice gets its number and today’s date, and the PDF is stored unchangeably.',
+    issueNow: 'Issue for good',
+    issueBlocked: 'This Draft cannot be issued yet:',
+    deleteDraft: 'Delete Draft',
+    issued: 'Issued Invoices',
+    noIssued: 'No issued Invoices yet.',
+    openPdf: 'Open PDF',
+    ofCustomer: 'Invoices of this Customer',
     blockers: {
+      operatorName: 'The company name of the Operator is missing.',
+      operatorAddress: 'The address of the Operator is incomplete.',
+      customerAddress: 'The address of the Customer is incomplete.',
       customerName: 'The name of the Customer is missing.',
       paymentTerm: 'The payment term is missing.',
       operatorTaxIdentifier: 'A tax identifier of the Operator is missing ({{identifiers}}).',
@@ -516,13 +662,12 @@ export const en: Partially<Messages> = {
     flatFeeWithoutVat: 'Flat fee',
     amountWithoutVat: 'Amount',
     invoice: 'Invoice',
-    cancellationInvoice: 'Cancellation Invoice',
     issuedByUser: 'Issued by',
     cancelledByUser: 'Cancelled by',
     dueOn: 'Due on',
     cancels: 'Cancels Invoice',
-    cancelledBy: 'This Invoice was cancelled by Cancellation Invoice {{number}} of {{date}}.',
-    showCancellationInvoice: 'Show the Cancellation Invoice',
+    cancelledBy: 'This Invoice was cancelled: {{cancellationInvoice}} {{number}} of {{date}}.',
+    showCancellationInvoice: 'Show: {{cancellationInvoice}}',
     cancellationReason: 'Reason for the cancellation',
     status: {
       label: 'Status',
@@ -549,10 +694,10 @@ export const en: Partially<Messages> = {
         'An issued Invoice is never changed. To correct it, it is cancelled in full; its Transactions can then be invoiced anew.',
       action: 'Cancel this Invoice …',
       confirm:
-        'A cancellation cannot be undone: the Cancellation Invoice is issued at once with the next Invoice number and today’s date, and the Transactions of this Invoice are uninvoiced again.',
+        'A cancellation cannot be undone: the document that cancels it ({{cancellationInvoice}}) is issued at once with the next Invoice number and today’s date, and the Transactions of this Invoice are uninvoiced again.',
       paidWarning:
         'This Invoice is marked as paid. A refund has to be made outside this application.',
-      reasonHint: 'The reason is stored and is not printed on the Cancellation Invoice.',
+      reasonHint: 'The reason is stored and printed on no document.',
       now: 'Cancel for good',
     },
   },

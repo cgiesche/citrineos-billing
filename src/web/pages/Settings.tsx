@@ -9,6 +9,7 @@ import { ReferenceValuesCard, TaxRegimeCard } from '@/components/TaxSettings'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
+import { useCancellationInvoiceName } from '@/lib/jurisdiction'
 import { useFailureText } from '@/lib/refusal'
 import { cn } from '@/lib/utils'
 
@@ -342,6 +343,7 @@ const exampleNumber = (range: NumberRange, year: string) =>
 
 function NumberRangeForm({ initial }: { initial: NumberRange }) {
   const { t } = useTranslation()
+  const cancellationInvoice = useCancellationInvoiceName()
   const session = useQuery(api.session.me.queryOptions())
   const [range, setRange] = useState(initial)
   const save = useMutation(api.numberRanges.save.mutationOptions())
@@ -366,7 +368,9 @@ function NumberRangeForm({ initial }: { initial: NumberRange }) {
         save.mutate(input)
       }}
     >
-      <h3 className="text-sm font-semibold sm:col-span-2">{t(`settings.ranges.${range.range}`)}</h3>
+      <h3 className="text-sm font-semibold sm:col-span-2">
+        {t(`settings.ranges.${range.range}`, { cancellationInvoice })}
+      </h3>
       <Field label={t('settings.prefix')}>
         {(id) => (
           <Input

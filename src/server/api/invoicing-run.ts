@@ -35,7 +35,7 @@ export const invoicingRunRouter = router({
   /** What should be fixed before the Drafts of the period are created, and how many there would be. */
   preCheck: service
     .input(z.object({ period }))
-    .query(({ ctx, input }) => preCheck(ctx.db, ctx.invoicing, input.period, ctx.timeZone)),
+    .query(({ ctx, input }) => preCheck(ctx.db, ctx.invoicing, input.period, ctx)),
 
   /** One Draft per Customer with Uninvoiced Transactions in the period. */
   createDrafts: service

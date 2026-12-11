@@ -81,7 +81,8 @@ export function DraftPane({ id }: { id: string }) {
           </>
         )}
         {t('invoices.billingPeriod')} {format.day(data.period.from)} – {format.day(data.period.to)}{' '}
-        · {t('invoices.taxRegime')} {data.taxRegime.name[language]}
+        · {t('invoices.taxRegime')} {data.taxRegime.name[language]} ·{' '}
+        {t('customers.documentLanguage')} {t(`language.${data.language}`)}
       </p>
 
       {blocked && (

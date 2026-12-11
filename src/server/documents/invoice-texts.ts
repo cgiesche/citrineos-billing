@@ -1,8 +1,10 @@
+import type { Language } from '../../shared/i18n/index.ts'
+
 /**
  * The texts of an Invoice that no law fixes: titles, labels and column
- * headers, the core's own in every Jurisdiction. They exist in German only
- * until documents are issued in English. Legally fixed texts are not here:
- * they come from the Jurisdiction.
+ * headers, the core's own in every Jurisdiction, in every language a
+ * document can have. Legally fixed texts are not here: they come from the
+ * Jurisdiction.
  */
 
 type Address = {
@@ -15,32 +17,33 @@ type Address = {
   country: string
 }
 
-const regions = new Intl.DisplayNames('de', { type: 'region' })
+const regions: Record<Language, Intl.DisplayNames> = {
+  de: new Intl.DisplayNames('de', { type: 'region' }),
+  en: new Intl.DisplayNames('en', { type: 'region' }),
+}
 
 /**
  * A postal address as printed: the country only where it is not the one of
- * the Jurisdiction.
+ * the Jurisdiction, named in the language of the document.
  */
-export function addressLines(party: Address, homeCountry: string): string[] {
+export function addressLines(party: Address, homeCountry: string, language: Language): string[] {
   const country = party.country.trim().toUpperCase()
   return [
     party.name,
     party.nameLine2 ?? '',
     party.street,
     `${party.postalCode} ${party.city}`.trim(),
-    country === '' || country === homeCountry ? '' : (regions.of(country) ?? country),
+    country === '' || country === homeCountry ? '' : (regions[language].of(country) ?? country),
   ].filter((line) => line !== '')
 }
 
-export const invoiceTexts = {
-  /** How dates, numbers and money are written on a German document. */
+const german = {
+  /** How dates, numbers and money are written on the document. */
   locale: 'de-DE',
   title: 'Rechnung',
   draftWatermark: 'ENTWURF',
   /** The name of the PDF file; a Draft has no number. */
   fileName: (number: string | null) => `Rechnung-${number ?? 'Entwurf'}.pdf`,
-  /** The name of the PDF file of a correction document, after the name the Jurisdiction gives it. */
-  correctionFileName: (title: string, number: string) => `${title}-${number}.pdf`,
   number: 'Rechnungsnummer',
   date: 'Rechnungsdatum',
   customerNumber: 'Kundennummer',
@@ -99,5 +102,68 @@ export const invoiceTexts = {
   page: (page: number, pages: number) => `Seite ${page} von ${pages}`,
 }
 
-/** The language of every document so far. */
-export const DOCUMENT_LANGUAGE = 'de'
+type InvoiceTexts = typeof german
+
+const english: InvoiceTexts = {
+  // Day before month and a 24-hour clock, as a reader in Europe expects them.
+  locale: 'en-GB',
+  title: 'Invoice',
+  draftWatermark: 'DRAFT',
+  fileName: (number) => `Invoice-${number ?? 'Draft'}.pdf`,
+  number: 'Invoice number',
+  date: 'Invoice date',
+  customerNumber: 'Customer Number',
+  customerReference: 'Your reference',
+  period: 'Billing Period',
+  supply: 'Supply of charging current. The Billing Period is the period of supply.',
+  contact: { email: 'Email', phone: 'Phone' },
+  columns: {
+    start: 'Start',
+    end: 'End',
+    station: 'Station',
+    label: 'Authorization',
+    meterStart: 'Start reading (kWh)',
+    meterStop: 'End reading (kWh)',
+    quantity: 'Quantity (kWh)',
+    unitPrice: 'Price per kWh',
+    flatFee: 'Flat fee',
+    amount: 'Amount',
+    gross: (header) => `${header} (incl. VAT)`,
+  },
+  totals: {
+    total: 'Total',
+    gross: 'Total (gross)',
+    includedVat: (rate) => `VAT included (${rate})`,
+    net: 'Net amount',
+    grossAtRate: (rate) => `of which at ${rate} (gross)`,
+    netAtRate: (rate) => `Net amount at ${rate}`,
+  },
+  payment: {
+    title: 'Payment',
+    payableBy: (date) => `Payable by ${date} without deduction.`,
+    payableImmediately: 'Payable immediately without deduction.',
+    payableWithin: (days) =>
+      `Payable within ${days === 1 ? 'one day' : `${days} days`} of the Invoice date without deduction.`,
+    accountHolder: 'Account holder',
+    iban: 'IBAN',
+    bic: 'BIC',
+    bankName: 'Bank',
+    reference: 'Payment reference',
+    qrCaption: 'Pay by QR code',
+  },
+  stations: {
+    title: 'Stations',
+    meterSerialNumber: (number) => `meter number ${number}`,
+  },
+  page: (page, pages) => `Page ${page} of ${pages}`,
+}
+
+/** The texts by the language of the document. A document has one language. */
+export const invoiceTexts: Record<Language, InvoiceTexts> = { de: german, en: english }
+
+/**
+ * The name of the PDF file of a correction document, after the name the
+ * Jurisdiction gives it in the language of the document.
+ */
+export const correctionFileName = (title: string, number: string) =>
+  `${title.trim().replace(/\s+/g, '-')}-${number}.pdf`

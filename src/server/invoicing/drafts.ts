@@ -47,7 +47,11 @@ export async function settleDrafts(tx: Transaction, timeZone: string): Promise<v
         drafts.map((draft) => draft.id),
       ),
     )
-  const assigned = await tx.select().from(assignments)
+  // A Transaction that a receipt-only Assignment covers is on no Invoice Draft.
+  const assigned = await tx
+    .select()
+    .from(assignments)
+    .where(eq(assignments.billingMode, 'invoiced'))
   const exempt = await tx.select().from(exemptions)
   const dismissed = new Set(
     (

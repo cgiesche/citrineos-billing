@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { api } from './api.ts'
+import { formatters } from './formatters.ts'
 
 /**
  * How the UI writes days, times, quantities and money: through `Intl`, in the
@@ -16,39 +17,7 @@ export function useFormat() {
   const timeZone = session?.timeZone
   // The one currency of the instance: the Jurisdiction's.
   const currency = session?.jurisdiction.currency ?? 'EUR'
-  return useMemo(() => {
-    const money = new Intl.NumberFormat(language, { style: 'currency', currency })
-    const price = new Intl.NumberFormat(language, {
-      style: 'currency',
-      currency,
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 4,
-    })
-    const kwh = new Intl.NumberFormat(language, {
-      minimumFractionDigits: 3,
-      maximumFractionDigits: 3,
-    })
-    const percent = new Intl.NumberFormat(language, { style: 'percent', maximumFractionDigits: 2 })
-    const day = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeZone: 'UTC' })
-    const time = new Intl.DateTimeFormat(language, {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-      timeZone,
-    })
-    return {
-      money: (cents: number) => money.format(cents / 100),
-      /** A unit price as the API sends it: a decimal number as text. */
-      price: (decimal: string) => price.format(Number(decimal)),
-      /** A quantity in kWh as the API sends it: a decimal number as text. */
-      kwh: (decimal: string) => kwh.format(Number(decimal)),
-      /** A meter reading in Wh, shown in kWh. */
-      reading: (wh: number) => kwh.format(wh / 1000),
-      rate: (basisPoints: number) => percent.format(basisPoints / 10_000),
-      /** A calendar day `YYYY-MM-DD`. */
-      day: (value: string) => day.format(new Date(`${value}T00:00:00Z`)),
-      time: (instant: string) => time.format(new Date(instant)),
-    }
-  }, [language, timeZone, currency])
+  return useMemo(() => formatters({ language, timeZone, currency }), [language, timeZone, currency])
 }
 
 /** How the UI writes the period of an Assignment or an Exemption: first to last day, or open-ended. */

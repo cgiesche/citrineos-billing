@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { DataTable } from '@/components/DataTable'
 import { useFormat } from '@/lib/format'
+import { useCancellationInvoiceName } from '@/lib/jurisdiction'
 
 export type InvoiceSummary = {
   id: string
@@ -25,9 +26,10 @@ export type InvoiceSummary = {
 /** What a list or a page says of where a document stands. */
 export function useInvoiceStatusText() {
   const { t } = useTranslation()
+  const cancellationInvoice = useCancellationInvoiceName()
   return (invoice: Pick<InvoiceSummary, 'state' | 'kind' | 'payment'>) => {
     if (invoice.state === 'draft') return t('invoices.draft')
-    if (invoice.kind === 'cancellationInvoice') return t('invoices.cancellationInvoice')
+    if (invoice.kind === 'cancellationInvoice') return cancellationInvoice
     if (invoice.state === 'cancelled') return t('invoices.status.cancelled')
     if (invoice.payment?.status === 'paid') return t('invoices.status.paid')
     return invoice.payment?.overdue ? t('invoices.status.overdue') : t('invoices.status.open')
