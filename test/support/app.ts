@@ -60,7 +60,7 @@ export type TestApp = Awaited<ReturnType<typeof startTestApp>>
 
 export const timeZone = 'Europe/Berlin'
 
-function testConfig(provider: FakeOidcProvider): Config {
+export function testConfig(provider: FakeOidcProvider): Config {
   return {
     port: 0,
     logLevel: 'silent',

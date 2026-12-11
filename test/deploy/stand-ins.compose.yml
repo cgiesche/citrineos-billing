@@ -1,0 +1,28 @@
+# Stand-ins for the CitrineOS the example Compose file expects next to it:
+# the Docker network, and something that answers under the service names of
+# Hasura and the OIDC provider. Started by `compose-check.sh` only.
+name: citrineos-billing-stand-ins
+
+services:
+  graphql-engine: &stand-in
+    image: node:26-alpine
+    command: ["node", "/stand-in.ts"]
+    volumes:
+      - ./stand-in.ts:/stand-in.ts:ro
+    networks:
+      - citrineos
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8080/').then(() => process.exit(0), () => process.exit(1))"
+      interval: 2s
+      timeout: 5s
+      retries: 15
+
+  id-provider: *stand-in
+
+networks:
+  citrineos:
+    name: ${CITRINEOS_NETWORK:-citrineos_default}

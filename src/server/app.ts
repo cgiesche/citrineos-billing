@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import cookie from '@fastify/cookie'
 import fastifyStatic from '@fastify/static'
 import { type FastifyTRPCPluginOptions, fastifyTRPCPlugin } from '@trpc/server/adapters/fastify'
+import { sql } from 'drizzle-orm'
 import fastify, { type FastifyBaseLogger } from 'fastify'
 import { type AppRouter, appRouter } from './api/router.ts'
 import type { Context } from './api/trpc.ts'
@@ -38,6 +39,19 @@ export async function buildApp(options: AppOptions) {
   const app = fastify(options.logger ? { loggerInstance: options.logger } : {})
   const sessions = sessionStore(db, now)
   const sync = syncOperation(db, citrineos, now)
+
+  // For the Compose healthcheck: needs no session and says only whether the
+  // process answers and reaches its database. Not logged per request.
+  app.get('/health', { logLevel: 'warn' }, async (request, reply) => {
+    reply.header('cache-control', 'no-store')
+    try {
+      await db.execute(sql`select 1`)
+      return { status: 'ok' }
+    } catch (error) {
+      request.log.warn({ err: error }, 'health check: the database is unreachable')
+      return reply.code(503).send({ status: 'unavailable' })
+    }
+  })
 
   await app.register(cookie)
   registerLogin(app, { config, db, sessions, now })
@@ -78,7 +92,7 @@ export async function buildApp(options: AppOptions) {
     // The web UI routes in the browser: every other page address gets the app.
     app.setNotFoundHandler((request, reply) => {
       const isPage =
-        request.method === 'GET' && !/^\/(trpc|auth|files|assets)(\/|$)/.test(request.url)
+        request.method === 'GET' && !/^\/(trpc|auth|files|assets|health)(\/|$)/.test(request.url)
       if (!isPage) return reply.code(404).send({ error: 'Not Found' })
       return reply
         .header('cache-control', 'no-cache')
