@@ -315,11 +315,6 @@ export const de = {
       'Dieser Kunde ist seit {{time}} archiviert. Er erhält keine Zuordnungen, keine Entwürfe und keine E-Mails; seine ausgestellten Dokumente bleiben erhalten.',
     restore: 'Kunde wiederherstellen',
     restoreHint: 'Beendete Zuordnungen bleiben beendet.',
-    tile_one: '{{count}} Ladevorgang eines archivierten Kunden',
-    tile_other: '{{count}} Ladevorgänge archivierter Kunden',
-    tileHint:
-      'Für einen archivierten Kunden wird nichts erstellt. Stellen Sie den Kunden wieder her oder verwerfen Sie den Ladevorgang.',
-    tileLink: 'Ladevorgänge ansehen',
   },
   assignments: {
     title: 'Zuordnungen',
@@ -709,6 +704,38 @@ export const de = {
     backToList: 'Zurück zur Liste',
     previewOf: 'Vorschau des Entwurfs für {{name}}',
   },
+  documents: {
+    filterLabel: 'Dokumente filtern',
+    filters: {
+      all: 'Alle',
+      invoices: 'Rechnungen',
+      chargingReceipts: 'Ladebelege',
+      open: 'Offen',
+      toCheck: 'Zu prüfen',
+    },
+    empty: 'Noch keine ausgestellten Dokumente.',
+    emptyFilter: 'Kein Dokument passt zu diesem Filter.',
+    number: 'Nummer',
+    type: 'Art',
+    types: { invoice: 'Rechnung', chargingReceipt: 'Ladebeleg' },
+    date: 'Datum',
+    period: 'Zeitraum',
+    total: 'Betrag',
+    issued: 'ausgestellt',
+  },
+  overview: {
+    tilesLabel: 'Was zu tun ist',
+    tiles: {
+      unassignedTransactions: 'Nicht zugeordnete Ladevorgänge',
+      heldTransactions: 'Zurückgehaltene Ladevorgänge',
+      draftsToReview: 'Entwürfe zu prüfen',
+      openInvoices: 'Offene Rechnungen',
+      documentsToCheck: 'Dokumente zu prüfen',
+      transactionsOfArchivedCustomers: 'Ladevorgänge archivierter Kunden',
+    },
+    recentlyIssued: 'Zuletzt ausgestellte Dokumente',
+    allDocuments: 'Alle Dokumente',
+  },
   discrepancies: {
     title: 'Abweichungen',
     intro:
@@ -803,8 +830,6 @@ export const de = {
     blockedNoValue: 'Gesperrt: Die Kostenbasis hat keinen Wert für den Starttag des Ladevorgangs.',
     refreshHint:
       'Im Belegzeitraum gibt es Ladevorgänge dieser Zuordnung ohne Ladebeleg, die nicht auf dem Entwurf stehen (Anzahl: {{count}}).',
-    issued: 'Ausgestellte Ladebelege',
-    noIssued: 'Noch keine ausgestellten Ladebelege.',
     withdrawn: 'zurückgezogen',
     withdrawnNotice:
       'Dieser Ladebeleg wurde zurückgezogen. Er bleibt gespeichert und abrufbar; sein PDF ist unverändert.',
@@ -896,8 +921,6 @@ export const de = {
       'Im Abrechnungszeitraum gibt es nicht abgerechnete Ladevorgänge dieses Kunden, die nicht auf dem Entwurf stehen (Anzahl: {{count}}).',
     refresh: 'Entwurf aktualisieren',
     deleteDraft: 'Entwurf löschen',
-    issued: 'Ausgestellte Rechnungen',
-    noIssued: 'Noch keine ausgestellten Rechnungen.',
     openPdf: 'PDF öffnen',
     ofCustomer: 'Rechnungen dieses Kunden',
     invoice: 'Rechnung',

@@ -931,6 +931,8 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
             number: receipt.number,
             period: { from: receipt.periodFrom, to: receipt.periodTo },
             issuedOn: receipt.issuedOn,
+            /** The moment of Issue, which orders a list of issued documents. */
+            issuedAt: receipt.issuedAt,
             assignmentId: receipt.assignmentId,
             customerId: customer.id,
             customerName: receipt.recipient?.name ?? customer.name,
