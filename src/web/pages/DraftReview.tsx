@@ -44,6 +44,8 @@ export function DraftReview() {
     )
   }
   const blocked = data.issueBlockedBy.length > 0
+  // As on the Invoice: the flat fee has a column where a line has one.
+  const withFlatFee = data.lines.some((line) => (line.flatFeeCents ?? 0) > 0)
 
   return (
     <>
@@ -90,6 +92,7 @@ export function DraftReview() {
             { label: t('transactions.meterStop'), align: 'right' },
             { label: t('transactions.quantity'), align: 'right' },
             { label: t('invoices.unitPrice'), align: 'right' },
+            ...(withFlatFee ? [{ label: t('invoices.flatFee'), align: 'right' as const }] : []),
             { label: t('invoices.amount'), align: 'right' },
           ]}
           rows={data.lines.map((line) => ({
@@ -104,6 +107,7 @@ export function DraftReview() {
               line.meterStopWh === null ? '–' : format.reading(line.meterStopWh),
               line.quantity === null ? '–' : format.kwh(line.quantity),
               line.unitPrice === null ? '–' : format.price(line.unitPrice),
+              ...(withFlatFee ? [line.flatFeeCents ? format.money(line.flatFeeCents) : '–'] : []),
               line.amountCents === null ? t('invoices.noAmount') : format.money(line.amountCents),
             ],
           }))}

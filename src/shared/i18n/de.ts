@@ -54,6 +54,7 @@ export const de = {
     saved: 'Gespeichert.',
     cancel: 'Abbrechen',
     delete: 'Löschen',
+    edit: 'Bearbeiten',
     add: 'Hinzufügen',
     back: 'Zurück',
     none: 'Keine Einträge.',
@@ -82,7 +83,15 @@ export const de = {
     notADraft: 'Diese Rechnung ist kein Entwurf mehr.',
     priceVersionExists: 'Für diesen Tag gibt es bereits einen Preis.',
     priceVersionOnIssuedInvoice:
-      'Mit diesem Preis wurde bereits eine Rechnung ausgestellt. Er kann nicht mehr gelöscht werden.',
+      'Mit diesem Preis wurde bereits eine Rechnung ausgestellt. Er kann nicht mehr geändert oder gelöscht werden.',
+    tariffIsDefault:
+      'Das ist der Standardtarif. Er kann weder archiviert noch gelöscht werden. Machen Sie zuerst einen anderen Tarif zum Standardtarif.',
+    tariffArchived:
+      'Dieser Tarif ist archiviert. Er kann keiner Zuordnung neu gegeben werden und nicht Standardtarif sein.',
+    tariffOnIssuedInvoice:
+      'Mit diesem Tarif wurde bereits eine Rechnung ausgestellt. Er kann nicht mehr gelöscht, nur noch archiviert werden.',
+    tariffOnAssignment:
+      'Eine Zuordnung nennt diesen Tarif. Geben Sie ihr zuerst einen anderen Tarif.',
     assignmentOnIssuedInvoice:
       'Ladevorgänge dieser Zuordnung stehen auf einer ausgestellten Rechnung. Sie kann nicht mehr gelöscht werden.',
     assignmentOnDraft:
@@ -120,6 +129,10 @@ export const de = {
     meterStop: 'Zählerstand Ende (kWh)',
     quantity: 'Menge (kWh)',
     noAuthorization: 'ohne Autorisierung',
+    condition: 'Zustand',
+    notPriceable: 'Nicht bepreisbar',
+    notPriceableHint:
+      'Nicht bepreisbar: Der Tarif der Zuordnung hat für den Tag des Beginns keinen Preis. Solche Ladevorgänge kommen auf keinen Entwurf, bis unter „Tarife“ ein Preis ergänzt ist.',
     empty: 'Noch keine Ladevorgänge. Starten Sie eine Synchronisierung.',
   },
   customers: {
@@ -143,6 +156,11 @@ export const de = {
     validFrom: 'Gültig ab',
     validTo: 'Gültig bis (optional)',
     period: 'Zeitraum',
+    tariff: 'Tarif',
+    tariffHint:
+      'Ohne Auswahl gilt der Standardtarif. Eine Änderung wirkt nur auf Ladevorgänge, die auf keiner ausgestellten Rechnung stehen.',
+    defaultTariff: 'Standardtarif ({{name}})',
+    archivedTariff: '{{name}} (archiviert)',
     add: 'Autorisierung zuordnen',
     choose: 'Autorisierung wählen …',
     firstTransactionHint: 'Vorbelegt mit dem Tag des ersten Ladevorgangs dieser Autorisierung.',
@@ -191,17 +209,50 @@ export const de = {
     validTo: 'Befreit bis (optional)',
   },
   tariffs: {
-    defaultTariff: 'Standardtarif',
     intro:
-      'Der Standardtarif gilt für alle Zuordnungen. Seine Preise sind Bruttopreise, enthalten also die Umsatzsteuer.',
+      'Ein Tarif ist eine Preisliste. Der Standardtarif gilt für jede Zuordnung, die keinen anderen Tarif nennt. Alle Preise sind Bruttopreise, enthalten also die Umsatzsteuer.',
+    name: 'Name',
+    nameHint: 'Der Name dient nur Ihrer Übersicht. Er wird nirgends gedruckt.',
+    currentPrice: 'Preis je kWh heute (brutto)',
+    currentFlatFee: 'Pauschale heute (brutto)',
+    noPrice: 'kein Preis',
+    status: 'Status',
+    default: 'Standardtarif',
+    archived: 'Archiviert',
+    new: 'Neuer Tarif',
+    create: 'Tarif anlegen',
+    empty: 'Noch keine Tarife.',
+    rename: 'Umbenennen',
+    makeDefault: 'Zum Standardtarif machen',
+    makeDefaultHint:
+      'Der Standardtarif gilt für jede Zuordnung ohne eigenen Tarif. Ein Wechsel wirkt nur auf Ladevorgänge, die auf keiner ausgestellten Rechnung stehen.',
+    isDefaultHint:
+      'Dies ist der Standardtarif. Er kann weder archiviert noch gelöscht werden, solange er es ist.',
+    archive: 'Archivieren',
+    archiveHint:
+      'Ein archivierter Tarif wird bei neuen Zuordnungen nicht mehr angeboten. Zuordnungen, die ihn nennen, behalten ihn.',
+    restore: 'Wiederherstellen',
+    delete: 'Tarif löschen',
+    deleteHint: 'Löschen ist möglich, solange mit dem Tarif keine Rechnung ausgestellt wurde.',
+    usedHint:
+      'Mit diesem Tarif wurde bereits eine Rechnung ausgestellt. Er kann nicht mehr gelöscht, nur noch archiviert werden.',
+    manage: 'Standardtarif, Archiv und Löschen',
     priceVersions: 'Preise',
     validFrom: 'Gültig ab',
     energyPrice: 'Preis je kWh (brutto, in EUR)',
-    energyPriceHint: 'Bis zu 4 Nachkommastellen, zum Beispiel 0,45 oder 0,4567.',
+    energyPriceHint: 'Bis zu 4 Nachkommastellen, zum Beispiel 0,45 oder 0,4567. 0 ist erlaubt.',
+    flatFee: 'Pauschale je Ladevorgang (brutto, in EUR)',
+    flatFeeHint: 'Optional, in ganzen Cent, zum Beispiel 1,50. Leer bedeutet: keine Pauschale.',
+    noFlatFee: 'keine',
     add: 'Preis hinzufügen',
-    empty:
-      'Noch kein Preis. Ohne Preis für den Tag ihres Beginns kommen Ladevorgänge auf keinen Entwurf.',
-    priceHint: 'Ein Ladevorgang wird mit dem Preis abgerechnet, der am Tag seines Beginns gilt.',
+    editPriceVersion: 'Preis ändern',
+    locked: 'gesperrt',
+    lockedHint:
+      'Gesperrte Preise haben einen Ladevorgang auf einer ausgestellten Rechnung bepreist. Sie können nicht mehr geändert oder gelöscht werden. Für einen neuen Preis fügen Sie einen weiteren mit späterem Beginn hinzu.',
+    noPriceVersions:
+      'Noch kein Preis. Ohne Preis für den Tag ihres Beginns sind Ladevorgänge nicht bepreisbar und kommen auf keinen Entwurf.',
+    priceHint:
+      'Ein Ladevorgang wird vollständig mit dem Preis abgerechnet, der am Tag seines Beginns gilt. Er wird nie über einen Preiswechsel hinweg geteilt.',
   },
   settings: {
     operator: 'Betreiber',
@@ -230,6 +281,7 @@ export const de = {
     net: 'Nettobetrag',
     lines: 'Ladevorgänge',
     unitPrice: 'Preis je kWh (brutto)',
+    flatFee: 'Pauschale (brutto)',
     amount: 'Betrag (brutto)',
     noAmount: 'kein Betrag',
     review: 'Prüfen',

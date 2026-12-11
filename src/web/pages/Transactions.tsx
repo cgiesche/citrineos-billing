@@ -51,6 +51,7 @@ export function Transactions() {
             { label: t('transactions.meterStart'), align: 'right' },
             { label: t('transactions.meterStop'), align: 'right' },
             { label: t('transactions.quantity'), align: 'right' },
+            { label: t('transactions.condition') },
           ]}
           rows={(transactions.data ?? []).map((transaction) => ({
             key: transaction.id,
@@ -62,9 +63,22 @@ export function Transactions() {
               transaction.meterStartWh === null ? '–' : format.reading(transaction.meterStartWh),
               transaction.meterStopWh === null ? '–' : format.reading(transaction.meterStopWh),
               transaction.quantity === null ? '–' : format.kwh(transaction.quantity),
+              transaction.notPriceable ? (
+                <span
+                  key="condition"
+                  className="rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900"
+                >
+                  {t('transactions.notPriceable')}
+                </span>
+              ) : (
+                ''
+              ),
             ],
           }))}
         />
+        {transactions.data?.some((transaction) => transaction.notPriceable) && (
+          <p className="mt-4 text-xs text-muted-foreground">{t('transactions.notPriceableHint')}</p>
+        )}
       </Card>
     </>
   )

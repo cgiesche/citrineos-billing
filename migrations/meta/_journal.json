@@ -29,6 +29,13 @@
       "when": 1796977324914,
       "tag": "0003_sync_status",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796977447103,
+      "tag": "0004_tariffs_in_full",
+      "breakpoints": true
     }
   ]
 }
