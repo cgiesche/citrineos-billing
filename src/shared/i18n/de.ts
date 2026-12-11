@@ -78,6 +78,10 @@ export const de = {
       'Etwas aus Ihrer Auswahl kann nicht mehr gelöscht werden. Die Löschliste wurde neu geladen; bitte wählen Sie erneut aus.',
     purgeLeavesDocumentBehind:
       'Ein ausgewähltes Dokument kann nur zusammen mit den daneben genannten Dokumenten gelöscht werden. Wählen Sie diese mit aus.',
+    horizonBeyondRetentionPeriod:
+      'Der Aufbewahrungshorizont kann nicht länger sein als die kürzeste Aufbewahrungsfrist: Die Synchronisierung würde die Ladevorgänge gelöschter Dokumente wieder zurückkopieren.',
+    retentionPeriodBelowHorizon:
+      'Damit wäre eine Aufbewahrungsfrist kürzer als der Aufbewahrungshorizont: Die Synchronisierung würde die Ladevorgänge gelöschter Dokumente wieder zurückkopieren. Verkürzen Sie zuerst den Aufbewahrungshorizont.',
     userHasActs:
       'Eine aufgezeichnete Handlung nennt diesen Benutzer. Der Eintrag kann nicht gelöscht werden.',
     customerArchived:
@@ -484,7 +488,9 @@ export const de = {
       intro:
         'Ladevorgänge, die nie auf ein Dokument kommen (nicht zugeordnete, verworfene, zurückgehaltene und befreite Ladevorgänge sowie solche ohne Menge), können so viele Jahre nach dem Ende des Jahres gelöscht werden, in dem sie begonnen haben. Die Synchronisierung ignoriert ältere Ladevorgänge, damit gelöschte Ladevorgänge nicht wieder aus CitrineOS kopiert werden.',
       years: 'Jahre nach Jahresende',
-      hint: 'Standard: {{years}} Jahre. Heute kopiert die Synchronisierung Ladevorgänge, die am {{day}} oder später begonnen haben. Nicht länger als die kürzeste Aufbewahrungsfrist einstellen: sonst kopiert die Synchronisierung die Ladevorgänge gelöschter Dokumente wieder zurück.',
+      hint: 'Standard: {{years}} Jahre. Heute kopiert die Synchronisierung Ladevorgänge, die am {{day}} oder später begonnen haben.',
+      limit:
+        'Höchstens {{years}} Jahre, die kürzeste Aufbewahrungsfrist: Die Ladevorgänge eines gelöschten Dokuments bleiben älter als der Horizont, die Synchronisierung kopiert sie also nie zurück.',
     },
     purge: {
       title: 'Löschliste',

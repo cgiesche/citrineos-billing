@@ -93,6 +93,10 @@ export const en: Messages = {
       'Something you selected can no longer be purged. The Purge list was reloaded; please select again.',
     purgeLeavesDocumentBehind:
       'A selected document can only be purged together with the documents named beside it. Select them too.',
+    horizonBeyondRetentionPeriod:
+      'The retention horizon cannot be longer than the shortest Retention Period: the sync would copy the Transactions of purged documents back.',
+    retentionPeriodBelowHorizon:
+      'This would leave a Retention Period shorter than the retention horizon: the sync would copy the Transactions of purged documents back. Shorten the retention horizon first.',
     userHasActs: 'A recorded act names this User. The record cannot be deleted.',
     customerArchived:
       'This Customer is archived. It gets no Assignments and no Drafts. Restore it first.',
@@ -568,7 +572,9 @@ export const en: Messages = {
       intro:
         'Transactions that never reach a document (Unassigned, Dismissed, Held and exempt Transactions, and those of zero quantity) can be purged this many years after the end of the year they started in. The sync ignores Transactions that are older, so that purged Transactions are not copied back from CitrineOS.',
       years: 'Years after the end of the year',
-      hint: 'Default: {{years}} years. Today the sync copies Transactions that started on {{day}} or later. Do not set it longer than the shortest Retention Period: otherwise the sync copies the Transactions of purged documents back.',
+      hint: 'Default: {{years}} years. Today the sync copies Transactions that started on {{day}} or later.',
+      limit:
+        'At most {{years}} years, the shortest Retention Period: the Transactions of a purged document stay older than the horizon, so the sync never copies them back.',
     },
     purge: {
       title: 'Purge list',

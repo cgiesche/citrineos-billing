@@ -1,9 +1,6 @@
 import { z } from 'zod'
-import { dayOf } from '../billing/rules.ts'
-import { DEFAULT_RETENTION_HORIZON_YEARS } from '../db/schema.ts'
-import { retentionHorizonYears, setRetentionHorizonYears } from '../retention/horizon.ts'
+import { retentionHorizonSetting } from '../retention/horizon-setting.ts'
 import { purging } from '../retention/purge.ts'
-import { firstDayTheSyncCopies } from '../retention/retention.ts'
 import { userList } from '../retention/users.ts'
 import { id } from './inputs.ts'
 import { procedure, router } from './trpc.ts'
@@ -13,22 +10,18 @@ const ids = z.array(z.uuid()).max(10_000)
 /** The retention horizon, the Purge list and the Purge (spec sections 12.2 to 12.4, ADR 0010). */
 export const retentionRouter = router({
   /**
-   * The retention horizon in years, its default, and the first start day
-   * the sync still copies as of today.
+   * The retention horizon in years, its default, the most it can be set to,
+   * and the first start day the sync still copies as of today.
    */
-  horizon: procedure.query(async ({ ctx }) => {
-    const years = await retentionHorizonYears(ctx.db)
-    return {
-      years,
-      defaultYears: DEFAULT_RETENTION_HORIZON_YEARS,
-      syncFrom: firstDayTheSyncCopies(dayOf(ctx.now(), ctx.timeZone), years),
-    }
-  }),
+  horizon: procedure.query(({ ctx }) => retentionHorizonSetting(ctx.db, ctx).get()),
 
-  /** Sets the retention horizon. It names no User. */
+  /**
+   * Sets the retention horizon, to no more than the shortest Retention
+   * Period. It names no User.
+   */
   setHorizon: procedure
     .input(z.object({ years: z.number().int().min(0).max(99) }))
-    .mutation(({ ctx, input }) => setRetentionHorizonYears(ctx.db, input.years)),
+    .mutation(({ ctx, input }) => retentionHorizonSetting(ctx.db, ctx).set(input.years)),
 
   /** What has passed its Retention Period or the retention horizon. Nothing of it is removed without a Purge. */
   purgeList: procedure.query(({ ctx }) => purging(ctx.db, ctx).list()),

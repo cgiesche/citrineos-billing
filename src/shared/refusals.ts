@@ -60,6 +60,8 @@ export const refusals = [
   'customerArchiveBlocked',
   'notPurgeable',
   'purgeLeavesDocumentBehind',
+  'horizonBeyondRetentionPeriod',
+  'retentionPeriodBelowHorizon',
   'userHasActs',
 ] as const
 

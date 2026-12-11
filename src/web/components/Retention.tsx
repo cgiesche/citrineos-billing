@@ -30,7 +30,7 @@ export function RetentionHorizonCard() {
 function HorizonForm({
   horizon,
 }: {
-  horizon: { years: number; defaultYears: number; syncFrom: string }
+  horizon: { years: number; defaultYears: number; longestYears: number | null; syncFrom: string }
 }) {
   const { t } = useTranslation()
   const format = useFormat()
@@ -48,10 +48,15 @@ function HorizonForm({
     >
       <Field
         label={t('retention.horizon.years')}
-        hint={t('retention.horizon.hint', {
-          years: horizon.defaultYears,
-          day: format.day(horizon.syncFrom),
-        })}
+        hint={[
+          t('retention.horizon.hint', {
+            years: horizon.defaultYears,
+            day: format.day(horizon.syncFrom),
+          }),
+          ...(horizon.longestYears === null
+            ? []
+            : [t('retention.horizon.limit', { years: horizon.longestYears })]),
+        ].join(' ')}
       >
         {(id) => (
           <Input
@@ -59,7 +64,7 @@ function HorizonForm({
             type="number"
             inputMode="numeric"
             min={0}
-            max={99}
+            max={horizon.longestYears ?? 99}
             value={years}
             onChange={(event) => setYears(event.target.value)}
           />
