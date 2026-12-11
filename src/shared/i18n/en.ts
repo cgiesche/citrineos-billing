@@ -68,7 +68,23 @@ export const en: Partially<Messages> = {
     body: 'The login was not completed. Please try again.',
     action: 'Log in again',
   },
+  common: {
+    search: 'Search',
+    optional: 'optional',
+    edit: 'Edit',
+  },
   refusals: {
+    assignmentOnIssuedInvoice:
+      'Transactions of this Assignment are on an issued Invoice. It can no longer be deleted.',
+    assignmentOnDraft: 'Transactions of this Assignment are on a Draft. Delete the Draft first.',
+    assignmentLeavesIssuedTransaction:
+      'Transactions of this Assignment are on an issued Invoice. The Assignment must keep covering them: it can end no earlier than the day of the last of them.',
+    assignmentEndsBeforeItStarts: 'The Assignment ends before it starts.',
+    transactionOnIssuedDocument:
+      'This Transaction is on an issued Invoice. It cannot be dismissed.',
+    transactionOnDraft: 'This Transaction is on a Draft. Delete the Draft first.',
+    transactionAlreadyDismissed: 'This Transaction is already dismissed.',
+    transactionNotDismissed: 'This Transaction is not dismissed.',
     priceVersionOnIssuedInvoice:
       'An Invoice has been issued with this price. It can no longer be changed or deleted.',
     tariffIsDefault:
@@ -92,6 +108,80 @@ export const en: Partially<Messages> = {
       'With this format and start value a number that was already assigned could come up again. Choose a higher start value or another prefix.',
     numberFormatOfOtherRange:
       'The other number range already has this format. Choose another prefix.',
+  },
+  transactions: {
+    emptyFilter: 'No Transaction is in this condition.',
+    customer: 'Customer',
+    condition: 'Condition',
+    allConditions: 'All conditions',
+    conditions: {
+      zeroQuantity: 'Zero quantity',
+      dismissed: 'Dismissed',
+      held: 'Held',
+      unassigned: 'Unassigned',
+      exempt: 'Exempt',
+      notPriceable: 'Not priceable',
+      uninvoiced: 'Uninvoiced',
+      onDraft: 'On a Draft',
+      onIssuedDocument: 'On an issued Invoice',
+    },
+    dismiss: 'Dismiss',
+    dismissTitle: 'Dismiss Transaction',
+    dismissIntro:
+      'A Dismissed Transaction reaches no document until it is restored. The reason, the User and the time are recorded.',
+    dismissReason: 'Reason',
+    restore: 'Restore',
+    dismissedBy: '{{reason}} ({{user}}, {{time}})',
+    notPriceableHint:
+      'Not priceable: the Tariff of the Assignment has no price for the start day. Such Transactions reach no Draft until a price is added under “Tariffs”.',
+  },
+  unassigned: {
+    title: 'Unassigned Transactions',
+    intro:
+      'Transactions whose Authorization was neither assigned to a Customer nor exempt on the day they started. They reach no document until the Authorization is assigned or exempt.',
+    empty: 'Every Transaction is assigned or exempt.',
+    count: 'Transactions',
+    totalKwh: 'Total (kWh)',
+    firstUse: 'First use',
+    lastUse: 'Last use',
+    assign: 'Assign',
+    exempt: 'Exempt',
+    assignTitle: 'Assign {{label}}',
+    exemptTitle: 'Exempt {{label}}',
+    noCustomers: 'There are no Customers yet. Create one under “Customers” first.',
+  },
+  customers: {
+    companyName: 'Company name',
+    contactPerson: 'Contact person (optional)',
+    email: 'Email address (optional)',
+    emailHint:
+      'At most one address. With it you state that the Customer accepts documents by email.',
+    defaultBillingMode: 'Billing Mode of new Assignments',
+    vatId: 'VAT ID (optional)',
+    search: 'Name or Customer Number',
+    noMatch: 'No Customer matches this search.',
+    customerReference: 'Customer Reference',
+    customerReferenceHint:
+      'Optional, for example a cost centre or an order number. Printed on Invoices as "Ihr Zeichen".',
+  },
+  assignments: {
+    billingMode: 'Billing Mode',
+    billingModes: { invoiced: 'Invoiced', receiptOnly: 'Receipt-only (not available yet)' },
+    billingModeHint: 'The Billing Mode cannot be changed afterwards.',
+    tariff: 'Tariff',
+    customer: 'Customer',
+    chooseCustomer: 'Choose a Customer …',
+    label: 'Label of the Authorization',
+    change: 'Change period',
+    edit: 'Change the period of the Assignment of {{label}}',
+    editIntro:
+      'A change affects only Transactions that are on no issued Invoice. To end an Assignment, set its “valid until”.',
+    earliestEnd:
+      'Transactions of this Assignment are on an issued Invoice. It can no longer be deleted and can end no earlier than {{day}}.',
+    tariffHint:
+      'Without a choice the default Tariff applies. A change affects only Transactions that are on no issued Invoice.',
+    defaultTariff: 'Default Tariff ({{name}})',
+    archivedTariff: '{{name}} (archived)',
   },
   periodConflict: {
     assignment:
@@ -202,27 +292,6 @@ export const en: Partially<Messages> = {
     nextCounterHint: 'The counter of the next number.',
     nextNumber: 'Next number: {{number}}',
     nextNumberAfterSave: 'Next number after saving: {{number}}',
-  },
-  common: {
-    edit: 'Edit',
-  },
-  transactions: {
-    condition: 'Condition',
-    notPriceable: 'Not priceable',
-    notPriceableHint:
-      'Not priceable: the Tariff of the Assignment has no price for the start day. Such Transactions reach no Draft until a price is added under “Tariffs”.',
-  },
-  customers: {
-    customerReference: 'Customer Reference',
-    customerReferenceHint:
-      'Optional, for example a cost centre or an order number. Printed on Invoices as "Ihr Zeichen".',
-  },
-  assignments: {
-    tariff: 'Tariff',
-    tariffHint:
-      'Without a choice the default Tariff applies. A change affects only Transactions that are on no issued Invoice.',
-    defaultTariff: 'Default Tariff ({{name}})',
-    archivedTariff: '{{name}} (archived)',
   },
   tariffs: {
     intro:

@@ -1,5 +1,5 @@
 {
-  "id": "3591f1dd-7f2f-41e0-a8ac-4780dadb245e",
+  "id": "1a8f3fbd-d23a-4704-9753-ad3327c038a4",
   "prevId": "5addfc9d-4a6d-4296-b140-e64b086c8640",
   "version": "7",
   "dialect": "postgresql",
@@ -237,6 +237,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "contact_person": {
+          "name": "contact_person",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
         "street": {
           "name": "street",
           "type": "text",
@@ -265,6 +272,27 @@
           "notNull": true,
           "default": "''"
         },
+        "email": {
+          "name": "email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "default_billing_mode": {
+          "name": "default_billing_mode",
+          "type": "billing_mode",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'invoiced'"
+        },
+        "tax_identifiers": {
+          "name": "tax_identifiers",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
         "customer_reference": {
           "name": "customer_reference",
           "type": "text",
@@ -292,7 +320,153 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "customers_business_only_check": {
+          "name": "customers_business_only_check",
+          "value": "\"customers\".\"kind\" = 'business' OR (\"customers\".\"contact_person\" = '' AND \"customers\".\"tax_identifiers\" = '[]'::jsonb)"
+        },
+        "customers_email_check": {
+          "name": "customers_email_check",
+          "value": "\"customers\".\"email\" IS NULL OR \"customers\".\"email\" <> ''"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.dismissals": {
+      "name": "dismissals",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dismissed_by": {
+          "name": "dismissed_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "dismissed_at": {
+          "name": "dismissed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "restored_by": {
+          "name": "restored_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "restored_at": {
+          "name": "restored_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "dismissals_transaction_idx": {
+          "name": "dismissals_transaction_idx",
+          "columns": [
+            {
+              "expression": "transaction_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "dismissals_one_in_force_key": {
+          "name": "dismissals_one_in_force_key",
+          "columns": [
+            {
+              "expression": "transaction_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"dismissals\".\"restored_at\" IS NULL",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "dismissals_transaction_id_transactions_id_fk": {
+          "name": "dismissals_transaction_id_transactions_id_fk",
+          "tableFrom": "dismissals",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "dismissals_dismissed_by_users_id_fk": {
+          "name": "dismissals_dismissed_by_users_id_fk",
+          "tableFrom": "dismissals",
+          "tableTo": "users",
+          "columnsFrom": [
+            "dismissed_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "dismissals_restored_by_users_id_fk": {
+          "name": "dismissals_restored_by_users_id_fk",
+          "tableFrom": "dismissals",
+          "tableTo": "users",
+          "columnsFrom": [
+            "restored_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "dismissals_reason_check": {
+          "name": "dismissals_reason_check",
+          "value": "btrim(\"dismissals\".\"reason\") <> ''"
+        },
+        "dismissals_restore_check": {
+          "name": "dismissals_restore_check",
+          "value": "(\"dismissals\".\"restored_by\" IS NULL) = (\"dismissals\".\"restored_at\" IS NULL)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.exemptions": {
@@ -1333,44 +1507,10 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "metering_statement": {
-          "name": "metering_statement",
-          "type": "metering_statement",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'notStated'"
-        },
-        "metering_statement_changed_by": {
-          "name": "metering_statement_changed_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "metering_statement_changed_at": {
-          "name": "metering_statement_changed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {},
-      "foreignKeys": {
-        "stations_metering_statement_changed_by_users_id_fk": {
-          "name": "stations_metering_statement_changed_by_users_id_fk",
-          "tableFrom": "stations",
-          "tableTo": "users",
-          "columnsFrom": [
-            "metering_statement_changed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
         "stations_citrineos_id_unique": {
@@ -1382,12 +1522,7 @@
         }
       },
       "policies": {},
-      "checkConstraints": {
-        "stations_metering_statement_change_check": {
-          "name": "stations_metering_statement_change_check",
-          "value": "num_nulls(\"stations\".\"metering_statement_changed_by\", \"stations\".\"metering_statement_changed_at\") IN (0, 2)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.sync_status": {
@@ -1769,15 +1904,6 @@
       "values": [
         "draft",
         "issued"
-      ]
-    },
-    "public.metering_statement": {
-      "name": "metering_statement",
-      "schema": "public",
-      "values": [
-        "signedRecords",
-        "conformityAssessedMeter",
-        "notStated"
       ]
     },
     "public.price_kind": {

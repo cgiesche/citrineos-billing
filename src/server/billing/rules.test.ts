@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
+  assignmentChangeRefusal,
   billedQuantityWh,
+  conditionOf,
   conflictingEntry,
   dayOf,
   extractVat,
@@ -394,5 +396,185 @@ describe('Transactions of a Draft for a Customer and a Billing Period', () => {
         transaction('first', '2026-12-11T12:00:00Z'),
       ]),
     ).toEqual(['first', 'second'])
+  })
+})
+
+describe('the condition of a Transaction', () => {
+  const assignments = [
+    { authorizationId: 'card', validFrom: '2026-12-10', validTo: '2026-12-20', tariff: 'default' },
+    { authorizationId: 'fleet', validFrom: '2026-12-10', validTo: null, tariff: 'fleet' },
+  ]
+  const exemptions = [{ authorizationId: 'card', validFrom: '2026-12-21', validTo: '2026-12-22' }]
+  const priceVersions: Record<string, { validFrom: string }[]> = {
+    default: [{ validFrom: '2026-12-12' }],
+    fleet: [{ validFrom: '2026-12-16' }],
+  }
+
+  const condition = (
+    startedAt: string,
+    transaction: Partial<Parameters<typeof conditionOf>[0]> = {},
+    facts: { document?: 'draft' | 'issued' | null; dismissed?: boolean } = {},
+  ) =>
+    conditionOf(
+      {
+        authorizationId: 'card',
+        startedAt: new Date(startedAt),
+        endedAt: new Date(new Date(startedAt).getTime() + 60 * 60 * 1000),
+        meterStartWh: 1000,
+        meterStopWh: 8250,
+        citrineosTotalKwh: 7.25,
+        ...transaction,
+      },
+      {
+        document: null,
+        dismissed: false,
+        assignments,
+        exemptions,
+        priceVersionsOf: (assignment: (typeof assignments)[number]) =>
+          priceVersions[assignment.tariff] ?? [],
+        timeZone: berlin,
+        ...facts,
+      },
+    )
+
+  it('is uninvoiced when the Transaction is assigned, has a price and is on no Invoice', () => {
+    expect(condition('2026-12-15T12:00:00Z')).toBe('uninvoiced')
+  })
+
+  it('is unassigned when no Assignment and no Exemption covers the start day', () => {
+    expect(condition('2026-12-09T12:00:00Z')).toBe('unassigned')
+    expect(condition('2026-12-23T12:00:00Z')).toBe('unassigned')
+    expect(condition('2026-12-15T12:00:00Z', { authorizationId: 'other' })).toBe('unassigned')
+  })
+
+  it('is unassigned when the Transaction has no Authorization', () => {
+    expect(condition('2026-12-15T12:00:00Z', { authorizationId: null })).toBe('unassigned')
+  })
+
+  it('goes by the start day in the time zone of the instance', () => {
+    // 23:30 in Berlin on the day before the Assignment starts.
+    expect(condition('2026-12-09T22:30:00Z')).toBe('unassigned')
+    // 00:30 in Berlin on its first day.
+    expect(condition('2026-12-09T23:30:00Z')).toBe('notPriceable')
+  })
+
+  it('is exempt when an Exemption covers the start day', () => {
+    expect(condition('2026-12-21T12:00:00Z')).toBe('exempt')
+  })
+
+  it('is not priceable without a Price Version for the start day', () => {
+    expect(condition('2026-12-11T12:00:00Z')).toBe('notPriceable')
+  })
+
+  it('goes by the Price Versions of the Tariff that applies to the Assignment', () => {
+    expect(condition('2026-12-15T12:00:00Z', { authorizationId: 'fleet' })).toBe('notPriceable')
+    expect(condition('2026-12-16T12:00:00Z', { authorizationId: 'fleet' })).toBe('uninvoiced')
+  })
+
+  it('is not priceable without an end time, whose day would decide the VAT rate', () => {
+    expect(condition('2026-12-15T12:00:00Z', { endedAt: null })).toBe('notPriceable')
+  })
+
+  it('is zero quantity at 0 kWh, assigned or not', () => {
+    const nothing = { meterStartWh: 1000, meterStopWh: 1000, citrineosTotalKwh: 0 }
+    expect(condition('2026-12-15T12:00:00Z', nothing)).toBe('zeroQuantity')
+    expect(condition('2026-12-09T12:00:00Z', nothing)).toBe('zeroQuantity')
+  })
+
+  it('is held when a reading is missing, the readings run backwards or they contradict the total', () => {
+    expect(condition('2026-12-15T12:00:00Z', { meterStopWh: null })).toBe('held')
+    expect(condition('2026-12-15T12:00:00Z', { meterStartWh: 9000 })).toBe('held')
+    expect(condition('2026-12-15T12:00:00Z', { citrineosTotalKwh: 7 })).toBe('held')
+    expect(condition('2026-12-09T12:00:00Z', { meterStopWh: null })).toBe('held')
+  })
+
+  it('is dismissed once dismissed, whatever else holds', () => {
+    expect(condition('2026-12-15T12:00:00Z', {}, { dismissed: true })).toBe('dismissed')
+    expect(condition('2026-12-09T12:00:00Z', {}, { dismissed: true })).toBe('dismissed')
+    expect(condition('2026-12-15T12:00:00Z', { meterStopWh: null }, { dismissed: true })).toBe(
+      'dismissed',
+    )
+    expect(condition('2026-12-15T12:00:00Z', { meterStopWh: 1000 }, { dismissed: true })).toBe(
+      'dismissed',
+    )
+  })
+
+  it('is on a Draft while a Draft holds it', () => {
+    expect(condition('2026-12-15T12:00:00Z', {}, { document: 'draft' })).toBe('onDraft')
+    expect(condition('2026-12-11T12:00:00Z', {}, { document: 'draft' })).toBe('onDraft')
+  })
+
+  it('is on an issued document and nothing else while an issued Invoice holds it', () => {
+    expect(condition('2026-12-15T12:00:00Z', {}, { document: 'issued' })).toBe('onIssuedDocument')
+    // The Assignment may have ended since, and the readings may contradict by now.
+    expect(condition('2026-12-23T12:00:00Z', {}, { document: 'issued' })).toBe('onIssuedDocument')
+    expect(condition('2026-12-15T12:00:00Z', { meterStopWh: null }, { document: 'issued' })).toBe(
+      'onIssuedDocument',
+    )
+  })
+})
+
+describe('changing an Assignment whose Transactions are on Invoices', () => {
+  const issued = (day: string) => ({ day, state: 'issued' as const })
+  const onDraft = (day: string) => ({ day, state: 'draft' as const })
+  const period = (validFrom: string, validTo: string | null) => ({ validFrom, validTo })
+
+  it('can be deleted while none of its Transactions is on an Invoice', () => {
+    expect(assignmentChangeRefusal('delete', [])).toBeUndefined()
+  })
+
+  it('cannot be deleted once a Transaction is on an issued Invoice', () => {
+    expect(assignmentChangeRefusal('delete', [issued('2026-12-15')])).toBe(
+      'assignmentOnIssuedInvoice',
+    )
+    expect(assignmentChangeRefusal('delete', [onDraft('2026-12-10'), issued('2026-12-15')])).toBe(
+      'assignmentOnIssuedInvoice',
+    )
+  })
+
+  it('cannot be deleted while a Transaction is on a Draft: the Draft goes first', () => {
+    expect(assignmentChangeRefusal('delete', [onDraft('2026-12-15')])).toBe('assignmentOnDraft')
+  })
+
+  it('can be ended on the day of its last Transaction on an issued Invoice, or later', () => {
+    const invoiced = [issued('2026-12-12'), issued('2026-12-15')]
+    expect(assignmentChangeRefusal(period('2026-12-10', '2026-12-15'), invoiced)).toBeUndefined()
+    expect(assignmentChangeRefusal(period('2026-12-10', '2026-12-31'), invoiced)).toBeUndefined()
+    expect(assignmentChangeRefusal(period('2026-12-10', null), invoiced)).toBeUndefined()
+  })
+
+  it('cannot be ended before the day of its last Transaction on an issued Invoice', () => {
+    expect(
+      assignmentChangeRefusal(period('2026-12-10', '2026-12-14'), [
+        issued('2026-12-12'),
+        issued('2026-12-15'),
+      ]),
+    ).toBe('assignmentLeavesIssuedTransaction')
+  })
+
+  it('cannot start after the day of its first Transaction on an issued Invoice', () => {
+    const invoiced = [issued('2026-12-12'), issued('2026-12-15')]
+    expect(assignmentChangeRefusal(period('2026-12-13', null), invoiced)).toBe(
+      'assignmentLeavesIssuedTransaction',
+    )
+    expect(assignmentChangeRefusal(period('2026-12-12', null), invoiced)).toBeUndefined()
+  })
+
+  it('cannot leave a Transaction that is on a Draft: the Draft goes first', () => {
+    expect(
+      assignmentChangeRefusal(period('2026-12-10', '2026-12-14'), [onDraft('2026-12-15')]),
+    ).toBe('assignmentOnDraft')
+    expect(
+      assignmentChangeRefusal(period('2026-12-10', '2026-12-15'), [onDraft('2026-12-15')]),
+    ).toBeUndefined()
+  })
+
+  it('names the issued Invoice first when it leaves both', () => {
+    expect(
+      assignmentChangeRefusal(period('2026-12-10', '2026-12-11'), [
+        onDraft('2026-12-12'),
+        issued('2026-12-15'),
+      ]),
+    ).toBe('assignmentLeavesIssuedTransaction')
   })
 })

@@ -16,6 +16,7 @@ it('applies the checked-in migrations to an empty database, and again without ch
     'assignments',
     'authorizations',
     'customers',
+    'dismissals',
     'exemptions',
     'invoice_lines',
     'invoices',
