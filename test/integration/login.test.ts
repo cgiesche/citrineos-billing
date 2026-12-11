@@ -4,6 +4,8 @@ import { accessClaim, publicUrl, startTestApp, type TestApp, timeZone } from '..
 /** What the UI needs of the Jurisdiction of the instance, which is Germany. */
 const jurisdiction = {
   code: 'DE',
+  country: 'DE',
+  cancellationInvoice: { title: { de: 'Stornorechnung', en: 'Cancellation Invoice' } },
   currency: 'EUR',
   operatorTaxIdentifiers: [
     { scheme: 'steuernummer', label: { de: 'Steuernummer', en: 'Steuernummer (tax number)' } },

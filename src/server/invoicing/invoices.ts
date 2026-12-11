@@ -15,6 +15,7 @@ import {
 } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { LineBlock } from '../../shared/conditions.ts'
+import type { Language } from '../../shared/i18n/index.ts'
 import type { MeteringStatement } from '../../shared/metering-statement.ts'
 import { refuse } from '../api/trpc.ts'
 import type { SessionUser } from '../auth/sessions.ts'
@@ -59,7 +60,6 @@ import {
   type Logo,
   renderInvoicePdf,
 } from '../documents/invoice-pdf.ts'
-import { DOCUMENT_LANGUAGE } from '../documents/invoice-texts.ts'
 import type { InvoiceField, Jurisdiction, TaxRegime } from '../jurisdiction/jurisdiction.ts'
 import { negatedLine, negatedTotals } from './cancellation.ts'
 import { assignNumber } from './number-ranges.ts'
@@ -144,6 +144,12 @@ export type InvoiceView = {
   pdfSha256: string | null
   customerId: string
   /**
+   * The one language of the document: the document language of the Customer
+   * as of now on a Draft, as frozen on an issued Invoice. A Cancellation
+   * Invoice has the language of the Invoice it cancels.
+   */
+  language: Language
+  /**
    * The payment term in whole days: as of now on a Draft, as frozen on an
    * issued Invoice. Absent where the Operator has set none.
    */
@@ -175,10 +181,11 @@ export type InvoiceView = {
 const UNIT_CODE = 'KWH'
 
 /**
- * The Operator's master data as a document issued now would freeze it: the
- * seller, the logo and the payment term.
+ * The Operator's master data as a document issued now in a language would
+ * freeze it: the seller with the footer text of that language, the logo and
+ * the payment term.
  */
-async function currentOperator(db: Db) {
+async function currentOperator(db: Db, language: Language) {
   const [found] = await db
     .select({ row: operator, logo: logos })
     .from(operator)
@@ -205,7 +212,7 @@ async function currentOperator(db: Db) {
           bankName: row.bankName,
         }
       : null,
-    footerText: row?.footerTexts[DOCUMENT_LANGUAGE] ?? '',
+    footerText: row?.footerTexts[language] ?? '',
   }
   const logo: (Logo & { id: string }) | null = found?.logo ?? null
   return { seller, logo, paymentTermDays: row ? row.paymentTermDays : null }
@@ -350,7 +357,9 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
       taxOn: (endDay) => lineTaxOn(endDay, tax),
     },
   )
-  const { seller, logo, paymentTermDays } = await currentOperator(db)
+  // A document issued now has the document language of its Customer.
+  const language = customer.documentLanguage
+  const { seller, logo, paymentTermDays } = await currentOperator(db, language)
   const buyer = buyerOf(customer)
   const priced = lines.flatMap((line) => (line.priced ? [line.priced] : []))
   // An Invoice lies within one Tax Regime: the one of the day its Transactions
@@ -404,6 +413,7 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
     // Of the lines a document prints: those that have an amount.
     stations: stationsOf(lines.filter((line) => line.priced)),
     totals: invoiceTotals(lines),
+    language,
     seller,
     logo,
     paymentTermDays,
@@ -455,7 +465,8 @@ function documentOf(
   { timeZone, jurisdiction }: Clock,
 ): InvoiceDocument {
   return {
-    legal: invoiceLegal(jurisdiction, content.taxRegime),
+    language: content.language,
+    legal: invoiceLegal(jurisdiction, content.taxRegime, content.language),
     number: issue?.number ?? null,
     issuedOn: issue?.issuedOn ?? null,
     cancels: null,
@@ -699,6 +710,7 @@ export function invoicing(db: Database, clock: Clock) {
         return {
           ...base,
           issuedBy: null,
+          language: content.language,
           paymentTermDays: content.paymentTermDays,
           dueOn: null,
           customer: content.buyer,
@@ -724,10 +736,12 @@ export function invoicing(db: Database, clock: Clock) {
             .from(users)
             .where(eq(users.id, invoice.issuedBy))
         : []
-      if (!invoice.buyer || !invoice.seller) throw new Error(`issued Invoice ${id} is incomplete`)
+      if (!invoice.buyer || !invoice.seller || !invoice.language)
+        throw new Error(`issued Invoice ${id} is incomplete`)
       return {
         ...base,
         issuedBy: issuer?.displayName ?? null,
+        language: invoice.language,
         paymentTermDays: invoice.paymentTermDays,
         dueOn: invoice.dueOn,
         customer: invoice.buyer,
@@ -855,35 +869,49 @@ export function invoicing(db: Database, clock: Clock) {
       })
     },
 
-    /** The preview of a Draft: the real rendering, made now and stored nowhere. */
-    async previewPdf(id: string): Promise<Buffer> {
+    /**
+     * The preview of a Draft: the real rendering, made now and stored nowhere,
+     * in the document language of the Customer as of now.
+     */
+    async previewPdf(id: string): Promise<{ language: Language; pdf: Buffer }> {
       const invoice = await invoiceRow(db, id)
       if (invoice.state !== 'draft') refuse('notADraft')
       const content = await draftContent(db, invoice, clock)
-      return renderInvoicePdf(documentOf(invoice, content, undefined, clock))
+      return {
+        language: content.language,
+        pdf: await renderInvoicePdf(documentOf(invoice, content, undefined, clock)),
+      }
     },
 
     /** The stored original of an issued Invoice or Cancellation Invoice. */
     async storedPdf(
       id: string,
-    ): Promise<{ number: string; kind: InvoiceView['kind']; pdf: Buffer } | undefined> {
+    ): Promise<
+      { number: string; kind: InvoiceView['kind']; language: Language; pdf: Buffer } | undefined
+    > {
       const [stored] = await db
         .select({
           number: invoices.number,
+          language: invoices.language,
           cancelsInvoiceId: invoices.cancelsInvoiceId,
           pdf: invoices.pdf,
         })
         .from(invoices)
         .where(and(eq(invoices.id, id), eq(invoices.state, 'issued')))
-      return stored?.number && stored.pdf
-        ? { number: stored.number, kind: kindOf(stored), pdf: stored.pdf }
+      return stored?.number && stored.language && stored.pdf
+        ? {
+            number: stored.number,
+            kind: kindOf(stored),
+            language: stored.language,
+            pdf: stored.pdf,
+          }
         : undefined
     },
 
     /**
      * Issue: the irreversible act of a User. It assigns the next number of the
-     * Invoice range, sets the document date to today, freezes lines, Customer
-     * and the Operator's master data, renders the PDF and stores it with its
+     * Invoice range, sets the document date to today, freezes lines, Customer,
+     * the Operator's master data and the language, renders the PDF and stores it with its
      * SHA-256 hash, all or nothing: a refused Issue uses up no number.
      */
     async issue(id: string, user: SessionUser): Promise<void> {
@@ -937,6 +965,7 @@ export function invoicing(db: Database, clock: Clock) {
             jurisdiction: clock.jurisdiction.code,
             timeZone: clock.timeZone,
             currency: clock.jurisdiction.currency,
+            language: content.language,
             taxRegime: content.taxRegime.code,
             overridesUsed: content.overridesUsed,
             priceKind: 'gross',
@@ -961,7 +990,7 @@ export function invoicing(db: Database, clock: Clock) {
      * Cancels an issued Invoice: the act of a User, with a reason. There is no
      * Draft. The Cancellation Invoice is issued at once with the next number
      * of the Invoice range and today's date; it repeats what the original
-     * froze, with negated amounts, and releases the Transactions of the
+     * froze, its language included, with negated amounts, and releases the Transactions of the
      * original, which is not touched. All or nothing: a refused cancellation
      * uses up no number.
      */
@@ -975,8 +1004,23 @@ export function invoicing(db: Database, clock: Clock) {
           .from(invoices)
           .where(eq(invoices.cancelsInvoiceId, id))
         if (already) refuse('invoiceAlreadyCancelled')
-        const { number: originalNumber, issuedOn: originalIssuedOn, seller, buyer } = original
-        if (!originalNumber || !originalIssuedOn || !seller || !buyer || !original.timeZone)
+        const {
+          number: originalNumber,
+          issuedOn: originalIssuedOn,
+          seller,
+          buyer,
+          // Whatever the document language of the Customer is by now. The seller
+          // it froze holds the footer text of this language.
+          language,
+        } = original
+        if (
+          !originalNumber ||
+          !originalIssuedOn ||
+          !seller ||
+          !buyer ||
+          !language ||
+          !original.timeZone
+        )
           throw new Error(`issued Invoice ${id} is incomplete`)
 
         const lines = (
@@ -1023,10 +1067,12 @@ export function invoicing(db: Database, clock: Clock) {
           ? await tx.select().from(logos).where(eq(logos.id, original.logoId))
           : []
         const pdf = await renderInvoicePdf({
+          language,
           // It is taxed as the Invoice it cancels was, whatever the Tax Regime is today.
           legal: invoiceLegal(
             clock.jurisdiction,
             frozenRegime(clock.jurisdiction, original.taxRegime),
+            language,
           ),
           number,
           issuedOn,
@@ -1076,6 +1122,7 @@ export function invoicing(db: Database, clock: Clock) {
             jurisdiction: original.jurisdiction,
             timeZone: original.timeZone,
             currency: original.currency,
+            language,
             taxRegime: original.taxRegime,
             priceKind: original.priceKind,
             seller,

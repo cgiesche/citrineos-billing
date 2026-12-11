@@ -19,6 +19,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
+import type { Language } from '../../shared/i18n/index.ts'
 import { type MeteringStatement, meteringStatements } from '../../shared/metering-statement.ts'
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
@@ -223,9 +224,15 @@ export const customers = pgTable(
      * cost centre, an order number), empty where it has none.
      */
     customerReference: text('customer_reference').notNull().default(''),
+    /**
+     * The document language: the one language of the documents issued to the
+     * Customer from now on. Issue freezes it on the document.
+     */
+    documentLanguage: text('document_language').$type<Language>().notNull().default('de'),
     createdAt: instant('created_at').notNull(),
   },
   (t) => [
+    check('customers_document_language_check', sql`${t.documentLanguage} IN ('de', 'en')`),
     check(
       'customers_business_only_check',
       sql`${t.kind} = 'business' OR (${t.contactPerson} = '' AND ${t.taxIdentifiers} = '[]'::jsonb)`,
@@ -609,6 +616,12 @@ export const invoices = pgTable(
     timeZone: text('time_zone'),
     /** ISO 4217. */
     currency: text('currency'),
+    /**
+     * The one language of the document: the document language of the Customer
+     * at Issue and, on a Cancellation Invoice, the language of the Invoice it
+     * cancels.
+     */
+    language: text('language').$type<Language>(),
     taxRegime: text('tax_regime'),
     priceKind: priceKind('price_kind'),
     seller: jsonb('seller').$type<FrozenSeller>(),
@@ -646,11 +659,12 @@ export const invoices = pgTable(
   (t) => [
     index('invoices_customer_idx').on(t.customerId),
     check('invoices_period_check', sql`${t.periodTo} >= ${t.periodFrom}`),
+    check('invoices_language_check', sql`${t.language} IN ('de', 'en')`),
     check(
       'invoices_state_check',
       sql`CASE ${t.state}
-        WHEN 'draft' THEN num_nonnulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.taxRegime}, ${t.priceKind}, ${t.seller}, ${t.logoId}, ${t.paymentTermDays}, ${t.dueOn}, ${t.stations}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.overridesUsed}, ${t.pdf}, ${t.pdfSha256}) = 0
-        ELSE num_nulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.taxRegime}, ${t.priceKind}, ${t.seller}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.pdf}, ${t.pdfSha256}) = 0
+        WHEN 'draft' THEN num_nonnulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.language}, ${t.taxRegime}, ${t.priceKind}, ${t.seller}, ${t.logoId}, ${t.paymentTermDays}, ${t.dueOn}, ${t.stations}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.overridesUsed}, ${t.pdf}, ${t.pdfSha256}) = 0
+        ELSE num_nulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.language}, ${t.taxRegime}, ${t.priceKind}, ${t.seller}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.pdf}, ${t.pdfSha256}) = 0
       END`,
     ),
     check(

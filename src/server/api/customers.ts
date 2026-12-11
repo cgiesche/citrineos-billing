@@ -1,6 +1,7 @@
 import { TRPCError } from '@trpc/server'
 import { and, asc, eq, ilike, min, not, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { languages } from '../../shared/i18n/index.ts'
 import { claimPeriod } from '../billing/authorization-entries.ts'
 import {
   assignmentChangeRefusal,
@@ -29,9 +30,8 @@ import { procedure, refuse, router } from './trpc.ts'
 const billingMode = z.enum(['invoiced'])
 
 /**
- * The master data of a Customer (spec section 2.1), without document
- * language. What only a business has is dropped for a private person: the
- * contact person and the tax identifiers.
+ * The master data of a Customer (spec section 2.1). What only a business has
+ * is dropped for a private person: the contact person and the tax identifiers.
  */
 const masterData = z
   .object({
@@ -57,6 +57,8 @@ const masterData = z
       .default([]),
     /** The Customer Reference: free text, for either kind; empty for none. */
     customerReference: line.default(''),
+    /** The document language; a Customer keeps the one it has where none is named. */
+    documentLanguage: z.enum(languages).optional(),
   })
   .transform((data) => ({
     ...data,

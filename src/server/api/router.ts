@@ -14,8 +14,9 @@ export const appRouter = router({
     /**
      * The logged-in User, as the layout shows them, the time zone of the
      * instance, in which the UI shows every time, as the documents do, and
-     * what the UI needs of the Jurisdiction: the currency and the tax
-     * identifiers a party can have.
+     * what the UI needs of the Jurisdiction: its country and currency, the
+     * tax identifiers a party can have and the name of the correction
+     * document.
      */
     me: procedure.query(({ ctx }) => ({
       displayName: ctx.user.displayName,
@@ -23,6 +24,8 @@ export const appRouter = router({
       timeZone: ctx.timeZone,
       jurisdiction: {
         code: ctx.jurisdiction.code,
+        country: ctx.jurisdiction.country,
+        cancellationInvoice: { title: ctx.jurisdiction.cancellationInvoice.title },
         currency: ctx.jurisdiction.currency,
         operatorTaxIdentifiers: ctx.jurisdiction.operatorTaxIdentifiers,
         customerTaxIdentifiers: ctx.jurisdiction.customerTaxIdentifiers,
