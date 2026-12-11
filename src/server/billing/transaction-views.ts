@@ -103,6 +103,7 @@ export async function transactionViews(
       tariffId: assignments.tariffId,
       customerId: customers.id,
       customerName: customers.name,
+      customerArchivedAt: customers.archivedAt,
     })
     .from(assignments)
     .innerJoin(customers, eq(customers.id, assignments.customerId))
@@ -207,6 +208,7 @@ export async function transactionViews(
       exemptions: exempt,
       priceVersionsOf: tariffs.priceVersionsOf,
       valuedByCostBasis: costBases.valuedByCostBasis,
+      archivedCustomer: (assignment) => assignment.customerArchivedAt !== null,
       timeZone,
     })
     const startDay = dayOf(transaction.startedAt, timeZone)

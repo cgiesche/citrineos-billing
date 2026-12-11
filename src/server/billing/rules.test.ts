@@ -502,6 +502,41 @@ describe('the condition of a Transaction', () => {
       },
     )
 
+  describe('of an Archived Customer', () => {
+    const archived = {
+      archivedCustomer: (assignment: { authorizationId: string }) =>
+        assignment.authorizationId === 'card',
+    }
+
+    it('is a Transaction of an Archived Customer when its Assignment is one of such a Customer', () => {
+      expect(condition('2026-12-15T12:00:00Z', {}, archived)).toBe('ofArchivedCustomer')
+      // Of another Customer, who is not archived.
+      expect(condition('2026-12-17T12:00:00Z', { authorizationId: 'fleet' }, archived)).toBe(
+        'uninvoiced',
+      )
+    })
+
+    it('is one whether it is held or has no price, since neither is settled for such a Customer', () => {
+      expect(condition('2026-12-15T12:00:00Z', { meterStopWh: null }, archived)).toBe(
+        'ofArchivedCustomer',
+      )
+      expect(condition('2026-12-11T12:00:00Z', {}, archived)).toBe('ofArchivedCustomer')
+    })
+
+    it('stays what needs no action: on a valid issued document, dismissed, zero quantity', () => {
+      const at = '2026-12-15T12:00:00Z'
+      expect(condition(at, {}, { ...archived, document: 'issued' })).toBe('onIssuedDocument')
+      expect(condition(at, {}, { ...archived, dismissed: true })).toBe('dismissed')
+      expect(condition(at, { meterStopWh: 1000, citrineosTotalKwh: 0 }, archived)).toBe(
+        'zeroQuantity',
+      )
+    })
+
+    it('is unassigned outside the ended Assignment', () => {
+      expect(condition('2026-12-23T12:00:00Z', {}, archived)).toBe('unassigned')
+    })
+  })
+
   it('is uninvoiced when the Transaction is assigned, has a price and is on no Invoice', () => {
     expect(condition('2026-12-15T12:00:00Z')).toBe('uninvoiced')
   })

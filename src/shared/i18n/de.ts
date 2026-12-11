@@ -74,6 +74,15 @@ export const de = {
     country: 'Land (Kürzel, z. B. DE)',
   },
   refusals: {
+    customerArchived:
+      'Dieser Kunde ist archiviert. Er erhält keine Zuordnungen und keine Entwürfe. Stellen Sie ihn zuerst wieder her.',
+    customerNotArchived: 'Dieser Kunde ist nicht archiviert.',
+    customerHasIssuedDocuments:
+      'An diesen Kunden wurden Dokumente ausgestellt. Er kann nicht gelöscht, sondern nur archiviert werden.',
+    customerWithoutIssuedDocuments:
+      'Dieser Kunde hat nie ein Dokument erhalten. Er wird nicht archiviert, sondern gelöscht.',
+    customerArchiveBlocked:
+      'Der Kunde hat noch Entwürfe oder offene Ladevorgänge. Rechnen Sie diese zuerst ab oder verwerfen Sie sie.',
     notFound: 'Diesen Eintrag gibt es nicht mehr.',
     syncFailed:
       'CitrineOS konnte nicht gelesen werden. Es wurde nichts übernommen. Versuchen Sie es später noch einmal.',
@@ -176,11 +185,15 @@ export const de = {
     notPriceableHint:
       'Nicht bepreisbar: Der Tarif der Zuordnung hat für den Tag des Beginns keinen Preis. Solche Ladevorgänge kommen auf keinen Entwurf, bis unter „Tarife“ ein Preis ergänzt ist. Bei der Abrechnungsart „Nur Ladebeleg“ fehlt der Kostenbasis ein Wert: der Strompreis des Haushalts für den Tag des Beginns (beim Kunden unter „Zuordnungen“) oder der gesetzliche Wert für das Jahr (unter „Einstellungen“).',
     empty: 'Noch keine Ladevorgänge. Starten Sie eine Synchronisierung.',
+    restoreCustomer: 'Kunde wiederherstellen',
+    ofArchivedCustomerHint:
+      'Für einen archivierten Kunden wird nichts erstellt. Stellen Sie den Kunden wieder her oder verwerfen Sie den Ladevorgang.',
     emptyFilter: 'Kein Ladevorgang ist in diesem Zustand.',
     customer: 'Kunde',
     condition: 'Zustand',
     allConditions: 'Alle Zustände',
     conditions: {
+      ofArchivedCustomer: 'Ladevorgang eines archivierten Kunden',
       zeroQuantity: 'Keine Menge',
       dismissed: 'Verworfen',
       held: 'Zurückgehalten',
@@ -257,6 +270,8 @@ export const de = {
     defaultBillingMode: 'Abrechnungsart für neue Zuordnungen',
     taxIdentifier: '{{label}} (optional)',
     search: 'Name oder Kundennummer',
+    showArchived: 'Archivierte Kunden anzeigen',
+    emptyArchived: 'Es gibt keine archivierten Kunden.',
     noMatch: 'Kein Kunde passt zu dieser Suche.',
     addressHint: 'Die Anschrift ist nötig, um eine Rechnung auszustellen.',
     customerReference: 'Kundenreferenz',
@@ -266,6 +281,34 @@ export const de = {
     documentLanguageHint:
       'Die Sprache der Dokumente dieses Kunden. Ein Dokument hat genau eine Sprache; sie wird beim Ausstellen festgeschrieben. Eine Änderung wirkt nur auf künftige Dokumente.',
     empty: 'Noch keine Kunden.',
+  },
+  removal: {
+    deleteTitle: 'Kunde löschen',
+    deleteIntro:
+      'Dieser Kunde hat nie ein Dokument erhalten. Mit ihm werden seine Zuordnungen und Entwürfe gelöscht; seine Ladevorgänge sind danach wieder nicht zugeordnet. Seine Kundennummer wird nicht neu vergeben.',
+    delete: 'Kunde löschen',
+    deleteConfirm: 'Soll der Kunde „{{name}}“ endgültig gelöscht werden?',
+    archiveTitle: 'Kunde archivieren',
+    archiveIntro:
+      'An diesen Kunden wurden Dokumente ausgestellt. Er kann deshalb nicht gelöscht, sondern nur archiviert werden: Er verschwindet aus Listen und Auswahlfeldern, alle Zuordnungen enden heute, und er erhält keine neuen Entwürfe und keine E-Mails. Seine ausgestellten Dokumente bleiben lesbar und herunterladbar, seine Stammdaten unverändert.',
+    archive: 'Kunde archivieren',
+    archiveConfirm: 'Soll der Kunde „{{name}}“ archiviert werden? Alle Zuordnungen enden heute.',
+    blocked:
+      'Der Kunde kann noch nicht archiviert werden. Rechnen Sie Folgendes zuerst ab oder verwerfen Sie es:',
+    drafts: {
+      invoice: 'Rechnungsentwurf für {{period}}',
+      chargingReceipt: 'Ladebeleg-Entwurf für {{period}}',
+    },
+    transaction: 'Ladevorgang vom {{time}} ({{condition}})',
+    archived:
+      'Dieser Kunde ist seit {{time}} archiviert. Er erhält keine Zuordnungen, keine Entwürfe und keine E-Mails; seine ausgestellten Dokumente bleiben erhalten.',
+    restore: 'Kunde wiederherstellen',
+    restoreHint: 'Beendete Zuordnungen bleiben beendet.',
+    tile_one: '{{count}} Ladevorgang eines archivierten Kunden',
+    tile_other: '{{count}} Ladevorgänge archivierter Kunden',
+    tileHint:
+      'Für einen archivierten Kunden wird nichts erstellt. Stellen Sie den Kunden wieder her oder verwerfen Sie den Ladevorgang.',
+    tileLink: 'Ladevorgänge ansehen',
   },
   assignments: {
     title: 'Zuordnungen',
@@ -574,6 +617,10 @@ export const de = {
     preCheckProceed: 'Sie können die Entwürfe trotzdem erstellen.',
     preCheckClean: 'Für diesen Zeitraum ist vorher nichts zu beheben.',
     items: {
+      ofArchivedCustomer_one:
+        '{{count}} Ladevorgang eines archivierten Kunden: Für ihn wird nichts erstellt.',
+      ofArchivedCustomer_other:
+        '{{count}} Ladevorgänge archivierter Kunden: Für sie wird nichts erstellt.',
       unassigned_one: '{{count}} nicht zugeordneter Ladevorgang.',
       unassigned_other: '{{count}} nicht zugeordnete Ladevorgänge.',
       held_one: '{{count}} zurückgehaltener Ladevorgang.',
@@ -598,6 +645,7 @@ export const de = {
         'Die Besteuerungsart wechselt am {{days}}. Diese Kunden erhalten deshalb zwei Entwürfe, einen bis zum Tag davor und einen ab diesem Tag:',
     },
     fix: {
+      ofArchivedCustomer: 'Wiederherstellen oder verwerfen',
       unassigned: 'Zuordnen oder befreien',
       held: 'Ladevorgänge ansehen',
       noPriceVersion: 'Tarife ansehen',

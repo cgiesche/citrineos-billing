@@ -89,6 +89,15 @@ export const en: Messages = {
     country: 'Country (code, e.g. DE)',
   },
   refusals: {
+    customerArchived:
+      'This Customer is archived. It gets no Assignments and no Drafts. Restore it first.',
+    customerNotArchived: 'This Customer is not archived.',
+    customerHasIssuedDocuments:
+      'Documents were issued to this Customer. It cannot be deleted, only archived.',
+    customerWithoutIssuedDocuments:
+      'This Customer never received a document. It is deleted, not archived.',
+    customerArchiveBlocked:
+      'The Customer still has Drafts or open Transactions. Bill or dismiss them first.',
     notFound: 'This entry no longer exists.',
     noTransactionsForDraft: 'The period has no Transactions that can go onto a Draft.',
     issueBlocked: 'The Draft cannot be issued yet. Details are missing.',
@@ -166,11 +175,15 @@ export const en: Messages = {
     quantity: 'Quantity (kWh)',
     noAuthorization: 'without an Authorization',
     empty: 'No Transactions yet. Run a sync.',
+    restoreCustomer: 'Restore Customer',
+    ofArchivedCustomerHint:
+      'Nothing is created for an Archived Customer. Restore the Customer or dismiss the Transaction.',
     emptyFilter: 'No Transaction is in this condition.',
     customer: 'Customer',
     condition: 'Condition',
     allConditions: 'All conditions',
     conditions: {
+      ofArchivedCustomer: 'Transaction of an Archived Customer',
       zeroQuantity: 'Zero quantity',
       dismissed: 'Dismissed',
       held: 'Held',
@@ -250,6 +263,8 @@ export const en: Messages = {
     defaultBillingMode: 'Billing Mode of new Assignments',
     taxIdentifier: '{{label}} (optional)',
     search: 'Name or Customer Number',
+    showArchived: 'Show Archived Customers',
+    emptyArchived: 'There are no Archived Customers.',
     noMatch: 'No Customer matches this search.',
     customerReference: 'Customer Reference',
     customerReferenceHint:
@@ -257,6 +272,33 @@ export const en: Messages = {
     documentLanguage: 'Document language',
     documentLanguageHint:
       'The language of this Customer’s documents. A document has exactly one language; it is frozen at Issue. A change affects future documents only.',
+  },
+  removal: {
+    deleteTitle: 'Delete Customer',
+    deleteIntro:
+      'This Customer never received a document. Its Assignments and Drafts are deleted with it; its Transactions are Unassigned Transactions again afterwards. Its Customer Number is not handed out again.',
+    delete: 'Delete Customer',
+    deleteConfirm: 'Delete the Customer "{{name}}" for good?',
+    archiveTitle: 'Archive Customer',
+    archiveIntro:
+      'Documents were issued to this Customer. It therefore cannot be deleted, only archived: it disappears from lists and pickers, all its Assignments end today, and it gets no new Drafts and no emails. Its issued documents stay readable and downloadable, its master data unchanged.',
+    archive: 'Archive Customer',
+    archiveConfirm: 'Archive the Customer "{{name}}"? All its Assignments end today.',
+    blocked: 'The Customer cannot be archived yet. Bill or dismiss the following first:',
+    drafts: {
+      invoice: 'Invoice Draft for {{period}}',
+      chargingReceipt: 'Charging Receipt Draft for {{period}}',
+    },
+    transaction: 'Transaction of {{time}} ({{condition}})',
+    archived:
+      'This Customer has been archived since {{time}}. It gets no Assignments, no Drafts and no emails; its issued documents are kept.',
+    restore: 'Restore Customer',
+    restoreHint: 'Ended Assignments stay ended.',
+    tile_one: '{{count}} Transaction of an Archived Customer',
+    tile_other: '{{count}} Transactions of Archived Customers',
+    tileHint:
+      'Nothing is created for an Archived Customer. Restore the Customer or dismiss the Transaction.',
+    tileLink: 'Show Transactions',
   },
   assignments: {
     title: 'Assignments',
@@ -561,6 +603,10 @@ export const en: Messages = {
     preCheckProceed: 'You may create the Drafts anyway.',
     preCheckClean: 'Nothing needs fixing for this period.',
     items: {
+      ofArchivedCustomer_one:
+        '{{count}} Transaction of an Archived Customer: nothing is created for it.',
+      ofArchivedCustomer_other:
+        '{{count}} Transactions of Archived Customers: nothing is created for them.',
       unassigned_one: '{{count}} Unassigned Transaction.',
       unassigned_other: '{{count}} Unassigned Transactions.',
       held_one: '{{count}} Held Transaction.',
@@ -582,6 +628,7 @@ export const en: Messages = {
         'The Tax Regime switches on {{days}}. These Customers therefore get two Drafts, one up to the day before and one from that day on:',
     },
     fix: {
+      ofArchivedCustomer: 'Restore or dismiss',
       unassigned: 'Assign or exempt',
       held: 'Show Transactions',
       noPriceVersion: 'Show Tariffs',

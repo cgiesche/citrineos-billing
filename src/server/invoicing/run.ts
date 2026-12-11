@@ -64,7 +64,11 @@ export function issueAllCovers(
  */
 export type PreCheckItem =
   | { kind: 'unassigned' | 'held' | 'noPriceVersion'; transactions: number }
-  | { kind: 'noCostBasisValue'; transactions: number; customers: { id: string; name: string }[] }
+  | {
+      kind: 'noCostBasisValue' | 'ofArchivedCustomer'
+      transactions: number
+      customers: { id: string; name: string }[]
+    }
   | { kind: 'bareTokenLabel'; authorizations: { id: string; tokenValue: string }[] }
   | { kind: 'noIban'; drafts: number }
   | { kind: 'meteringStatement'; stations: PreCheckStation[] }
@@ -130,17 +134,23 @@ export function preCheckOf(facts: {
   count('unassigned', where('unassigned').length)
   count('held', where('held').length)
   count('noPriceVersion', where('notPriceable', false).length)
-  const unvalued = where('notPriceable', true)
-  if (unvalued.length > 0) {
+  const withCustomers = (
+    kind: 'noCostBasisValue' | 'ofArchivedCustomer',
+    found: typeof facts.transactions,
+  ) => {
+    if (found.length === 0) return
     const customers = new Map(
-      unvalued.flatMap(({ customer }) => (customer ? [[customer.id, customer] as const] : [])),
+      found.flatMap(({ customer }) => (customer ? [[customer.id, customer] as const] : [])),
     )
     items.push({
-      kind: 'noCostBasisValue',
-      transactions: unvalued.length,
+      kind,
+      transactions: found.length,
       customers: [...customers.values()].sort((a, b) => a.name.localeCompare(b.name)),
     })
   }
+  withCustomers('noCostBasisValue', where('notPriceable', true))
+  // Nothing is created for an Archived Customer: restore it, or dismiss the Transaction.
+  withCustomers('ofArchivedCustomer', where('ofArchivedCustomer'))
 
   // What the Drafts of the period hold or will hold, by the kind of document.
   const invoiceLines = [...where('uninvoiced'), ...where('onDraft', false)]

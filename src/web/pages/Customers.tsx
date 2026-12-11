@@ -211,8 +211,9 @@ export function Customers() {
   const navigate = useNavigate()
   const [search, setSearch] = useState('')
   const searching = search.trim() !== ''
+  const [archived, setArchived] = useState(false)
   const customers = useQuery(
-    api.customers.list.queryOptions(searching ? { search } : undefined, {
+    api.customers.list.queryOptions(searching ? { search, archived } : { archived }, {
       // The table keeps its rows while the next search is under way.
       placeholderData: keepPreviousData,
     }),
@@ -239,6 +240,14 @@ export function Customers() {
               />
             )}
           </Field>
+          <label className="mt-3 flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={archived}
+              onChange={(event) => setArchived(event.target.checked)}
+            />
+            {t('customers.showArchived')}
+          </label>
         </div>
         <DataTable
           empty={
@@ -246,7 +255,9 @@ export function Customers() {
               ? t('app.loading')
               : searching
                 ? t('customers.noMatch')
-                : t('customers.empty')
+                : archived
+                  ? t('customers.emptyArchived')
+                  : t('customers.empty')
           }
           columns={[
             { label: t('customers.customerNumber') },

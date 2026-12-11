@@ -232,6 +232,11 @@ export const customers = pgTable(
      */
     documentLanguage: text('document_language').$type<Language>().notNull().default('de'),
     createdAt: instant('created_at').notNull(),
+    /**
+     * When the Customer became an Archived Customer (spec section 12.1);
+     * absent while it is active, and again once it is restored.
+     */
+    archivedAt: instant('archived_at'),
   },
   (t) => [
     check('customers_document_language_check', sql`${t.documentLanguage} IN ('de', 'en')`),

@@ -15,11 +15,10 @@ import { type PreCheckItem, preCheckOf } from './run.ts'
  *
  * It holds the items whose data exists: Unassigned Transactions, Held
  * Transactions, Transactions without a Price Version or without a Cost Basis
- * value, bare token Labels, a positive total without an IBAN, Stations whose
+ * value, Transactions of an Archived Customer, bare token Labels, a positive total without an IBAN, Stations whose
  * Metering Statement is not "signed records" on an Invoice Draft or "not
  * stated" on a Charging Receipt Draft, and Customers who get two Drafts
- * because of a Tax Regime switch. The item on Archived Customers comes with
- * what it checks.
+ * because of a Tax Regime switch.
  */
 export async function preCheck(
   db: Db,
