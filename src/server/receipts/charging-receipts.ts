@@ -17,6 +17,7 @@ import {
 import { alias } from 'drizzle-orm/pg-core'
 import type { LineBlock } from '../../shared/conditions.ts'
 import type { Language } from '../../shared/i18n/index.ts'
+import { refuseArchivedCustomer } from '../api/customer-removal.ts'
 import { postgresErrorCode, refuse } from '../api/trpc.ts'
 import type { SessionUser } from '../auth/sessions.ts'
 import { type CostBasis, methodOn } from '../billing/cost-basis.ts'
@@ -653,6 +654,7 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
           .where(eq(assignments.id, assignmentId))
         if (!assignment) return refuse('notFound')
         if (assignment.billingMode !== 'receiptOnly') return refuse('assignmentNotReceiptOnly')
+        await refuseArchivedCustomer(tx, assignment.customerId)
         const ids: string[] = []
         for (const { period, transactions: chosen } of await draftPlans(
           tx,
@@ -699,7 +701,8 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
         .select({ assignment: assignments })
         .from(assignments)
         .innerJoin(customers, eq(customers.id, assignments.customerId))
-        .where(eq(assignments.billingMode, 'receiptOnly'))
+        // Nothing is created for an Archived Customer (spec section 12.1).
+        .where(and(eq(assignments.billingMode, 'receiptOnly'), isNull(customers.archivedAt)))
         .orderBy(asc(customers.customerNumber), asc(assignments.validFrom), asc(assignments.id))
       const due: { assignmentId: string; customerId: string; period: Period }[] = []
       for (const { assignment } of receiptOnly) {

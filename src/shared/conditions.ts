@@ -8,6 +8,8 @@ export const transactionConditions = [
   'held',
   'unassigned',
   'exempt',
+  /** Attributed to an Archived Customer and on no valid issued document (spec section 12.1). */
+  'ofArchivedCustomer',
   'notPriceable',
   'uninvoiced',
   /** The counterpart of `uninvoiced` for a receipt-only Assignment. */
