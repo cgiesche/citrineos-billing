@@ -15,6 +15,7 @@ import {
 import type { MeteringStatement } from '../../shared/metering-statement.ts'
 import { refuse } from '../api/trpc.ts'
 import type { SessionUser } from '../auth/sessions.ts'
+import { releaseInForce } from '../billing/releases.ts'
 import {
   assignmentCovering,
   type Day,
@@ -236,6 +237,7 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
       meterStartWh: transactions.meterStartWh,
       meterStopWh: transactions.meterStopWh,
       citrineosTotalKwh: transactions.citrineosTotalKwh,
+      released: releaseInForce,
       rawToken: transactions.rawToken,
       operatorLabel: authorizations.operatorLabel,
       citrineosName: authorizations.citrineosName,
@@ -407,7 +409,7 @@ export function invoicing(db: Database, clock: Clock) {
         const earliest = new Date(new Date(`${period.from}T00:00:00Z`).getTime() - dayMs)
         const latest = new Date(new Date(`${period.to}T00:00:00Z`).getTime() + 2 * dayMs)
         const free = await tx
-          .select()
+          .select({ ...getTableColumns(transactions), released: releaseInForce })
           .from(transactions)
           .where(
             and(

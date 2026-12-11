@@ -1,6 +1,6 @@
 import { desc, eq } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
-import type { TransactionCondition } from '../../shared/conditions.ts'
+import type { HoldReason, TransactionCondition } from '../../shared/conditions.ts'
 import type { Db } from '../db/client.ts'
 import {
   assignments,
@@ -10,11 +10,20 @@ import {
   exemptions,
   invoiceLines,
   invoices,
+  releases,
   transactions,
   users,
 } from '../db/schema.ts'
 import { tariffResolution } from '../invoicing/tariffs.ts'
-import { assignmentCovering, billedQuantityWh, conditionOf, dayOf, labelOf } from './rules.ts'
+import {
+  assignmentCovering,
+  billedQuantityWh,
+  conditionOf,
+  dayOf,
+  holdReasonOf,
+  labelOf,
+  releasable,
+} from './rules.ts'
 
 /** The latest dismissal of a Transaction; it is in force until it names who restored it. */
 export type DismissalView = {
@@ -24,6 +33,18 @@ export type DismissalView = {
   dismissedAt: string
   restoredBy: string | null
   restoredAt: string | null
+}
+
+/**
+ * What puts the quantity of a Transaction in doubt, whether it still holds
+ * the Transaction back or a User has released it.
+ */
+export type HoldView = {
+  reason: HoldReason
+  /** A User can release it: both readings exist, their difference can be a quantity, and nobody has yet. */
+  releasable: boolean
+  /** The release in force: who accepted the reading difference as the quantity, and when. */
+  release: { releasedBy: string; releasedAt: string } | null
 }
 
 export type TransactionView = {
@@ -36,6 +57,8 @@ export type TransactionView = {
   rawToken: string | null
   meterStartWh: number | null
   meterStopWh: number | null
+  /** What CitrineOS reports as the total: shown beside a hold it causes, never billed. */
+  citrineosTotalKwh: number | null
   /** The billed quantity in Wh; absent while the readings do not give one. */
   quantityWh: number | undefined
   condition: TransactionCondition
@@ -45,13 +68,15 @@ export type TransactionView = {
    */
   customer: { id: string; name: string } | null
   dismissal: DismissalView | null
+  /** Absent while the readings are consistent. */
+  hold: HoldView | null
 }
 
 /**
  * Every copied Transaction with the condition it is in (spec section 2.9),
  * the latest first. Nothing is stored about a condition: it follows from the
- * copy, the Assignments and Exemptions, the Tariffs, the Invoices and
- * the dismissals whenever it is asked for.
+ * copy, the Assignments and Exemptions, the Tariffs, the Invoices, the
+ * dismissals and the releases whenever it is asked for.
  */
 export async function transactionViews(db: Db, timeZone: string): Promise<TransactionView[]> {
   const rows = await db
@@ -110,8 +135,34 @@ export async function transactionViews(db: Db, timeZone: string): Promise<Transa
       restoredAt: restoredAt?.toISOString() ?? null,
     })
   }
+  // A release counts for the readings it accepted, and for no others.
+  const releaseKey = (transactionId: string, meterStartWh: number, meterStopWh: number) =>
+    [transactionId, meterStartWh, meterStopWh].join(' ')
+  const released = new Map(
+    (
+      await db
+        .select({
+          transactionId: releases.transactionId,
+          meterStartWh: releases.meterStartWh,
+          meterStopWh: releases.meterStopWh,
+          releasedBy: users.displayName,
+          releasedAt: releases.releasedAt,
+        })
+        .from(releases)
+        .innerJoin(users, eq(users.id, releases.releasedBy))
+    ).map(({ transactionId, meterStartWh, meterStopWh, releasedBy, releasedAt }) => [
+      releaseKey(transactionId, meterStartWh, meterStopWh),
+      { releasedBy, releasedAt: releasedAt.toISOString() },
+    ]),
+  )
 
-  return rows.map(({ transaction, authorization }) => {
+  return rows.map(({ transaction: copy, authorization }) => {
+    const release =
+      copy.meterStartWh === null || copy.meterStopWh === null
+        ? undefined
+        : released.get(releaseKey(copy.id, copy.meterStartWh, copy.meterStopWh))
+    const transaction = { ...copy, released: release !== undefined }
+    const holdReason = holdReasonOf(transaction)
     const line = invoiced.get(transaction.id)
     const dismissal = dismissed.get(transaction.id) ?? null
     const condition = conditionOf(transaction, {
@@ -143,10 +194,18 @@ export async function transactionViews(db: Db, timeZone: string): Promise<Transa
       rawToken: transaction.rawToken,
       meterStartWh: transaction.meterStartWh,
       meterStopWh: transaction.meterStopWh,
+      citrineosTotalKwh: transaction.citrineosTotalKwh,
       quantityWh: billedQuantityWh(transaction),
       condition,
       customer,
       dismissal,
+      hold: holdReason
+        ? {
+            reason: holdReason,
+            releasable: releasable(holdReason) && !release,
+            release: release ?? null,
+          }
+        : null,
     }
   })
 }
