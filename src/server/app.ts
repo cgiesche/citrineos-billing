@@ -14,6 +14,8 @@ import type { Config } from './config.ts'
 import type { Database } from './db/client.ts'
 import { registerDocumentFiles } from './documents/routes.ts'
 import { invoicing } from './invoicing/invoices.ts'
+import { jurisdictions } from './jurisdiction/index.ts'
+import type { Jurisdiction } from './jurisdiction/jurisdiction.ts'
 import { startPoll } from './sync/poll.ts'
 import { syncOperation } from './sync/sync.ts'
 
@@ -24,6 +26,11 @@ export type AppOptions = {
   db: Database
   /** Reads CitrineOS for the sync. */
   citrineos: CitrineosReader
+  /**
+   * Stands in for the Jurisdiction the configuration names. Only the test
+   * suite passes one: the product ships no other way to choose.
+   */
+  jurisdiction?: Jurisdiction
   /** Runs the background poll: a sync at startup and at every configured interval. */
   poll?: boolean
   /** Absent: nothing is logged. */
@@ -36,6 +43,7 @@ export type AppOptions = {
 /** The one process: API, login and the built web UI behind one Fastify instance. */
 export async function buildApp(options: AppOptions) {
   const { config, db, citrineos, now = () => new Date(), webRoot = builtWebUi } = options
+  const jurisdiction = options.jurisdiction ?? jurisdictions[config.jurisdiction]
   const app = fastify(options.logger ? { loggerInstance: options.logger } : {})
   const sessions = sessionStore(db, now)
   const sync = syncOperation(db, citrineos, now)
@@ -56,7 +64,7 @@ export async function buildApp(options: AppOptions) {
   await app.register(cookie)
   registerLogin(app, { config, db, sessions, now })
   registerDocumentFiles(app, {
-    invoicing: invoicing(db, { timeZone: config.timeZone, now }),
+    invoicing: invoicing(db, { timeZone: config.timeZone, now, jurisdiction }),
     userOf: async (request) => sessionUserOf(sessions, request),
   })
 
@@ -69,6 +77,7 @@ export async function buildApp(options: AppOptions) {
         db,
         sync,
         timeZone: config.timeZone,
+        jurisdiction,
         now,
         log: req.log,
       }),

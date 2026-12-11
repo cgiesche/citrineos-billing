@@ -3,7 +3,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import type { SessionUser } from '../auth/sessions.ts'
 import type { Invoicing } from '../invoicing/invoices.ts'
-import { germany } from '../jurisdiction/germany.ts'
+import { invoiceTexts } from './invoice-texts.ts'
 
 type Options = {
   invoicing: Invoicing
@@ -37,7 +37,7 @@ export function registerDocumentFiles(app: FastifyInstance, { invoicing, userOf 
     const id = await invoiceId(request, reply)
     if (!id) return reply
     try {
-      return pdf(reply, germany.invoice.fileName(null), await invoicing.previewPdf(id))
+      return pdf(reply, invoiceTexts.fileName(null), await invoicing.previewPdf(id))
     } catch (error) {
       // Not there, or no Draft any more.
       if (error instanceof TRPCError) return reply.code(404).send({ error: 'Not Found' })
@@ -50,6 +50,6 @@ export function registerDocumentFiles(app: FastifyInstance, { invoicing, userOf 
     if (!id) return reply
     const stored = await invoicing.storedPdf(id)
     if (!stored) return reply.code(404).send({ error: 'Not Found' })
-    return pdf(reply, germany.invoice.fileName(stored.number), stored.pdf)
+    return pdf(reply, invoiceTexts.fileName(stored.number), stored.pdf)
   })
 }

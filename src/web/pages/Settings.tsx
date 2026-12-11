@@ -5,13 +5,13 @@ import { AddressFields } from '@/components/AddressFields'
 import { Card, Notice } from '@/components/Card'
 import { Field } from '@/components/Field'
 import { PageTitle } from '@/components/PageTitle'
+import { ReferenceValuesCard, TaxRegimeCard } from '@/components/TaxSettings'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useFailureText } from '@/lib/refusal'
 import { cn } from '@/lib/utils'
 
-type Scheme = 'steuernummer' | 'ustIdNr'
 type DocumentLanguage = 'de' | 'en'
 
 type MasterData = {
@@ -21,7 +21,8 @@ type MasterData = {
   postalCode: string
   city: string
   country: string
-  taxIdentifiers: Record<Scheme, string>
+  /** One value per tax identifier the Jurisdiction declares for the Operator, by its scheme. */
+  taxIdentifiers: Record<string, string>
   email: string
   phone: string
   website: string
@@ -43,13 +44,15 @@ type NumberRange = {
   nextNumber: string
 }
 
-const schemes: Scheme[] = ['steuernummer', 'ustIdNr']
 const documentLanguages: DocumentLanguage[] = ['de', 'en']
 
 const textArea =
   'min-h-24 w-full rounded-md border bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50'
 
-/** The business settings: company master data, logo and the two number ranges. */
+/**
+ * The business settings: company master data, logo, the Tax Regime, the two
+ * number ranges, and the Reference Values with their Overrides.
+ */
 export function Settings() {
   const { t } = useTranslation()
   const operator = useQuery(api.operator.get.queryOptions())
@@ -68,6 +71,7 @@ export function Settings() {
       ) : (
         <Card title={t('settings.operator')}>{loading}</Card>
       )}
+      <TaxRegimeCard />
       <Card title={t('settings.numberRanges')} intro={t('settings.numberRangesIntro')}>
         {ranges.data ? (
           <div className="grid gap-8 lg:grid-cols-2">
@@ -80,6 +84,7 @@ export function Settings() {
           loading
         )}
       </Card>
+      <ReferenceValuesCard />
     </>
   )
 }
@@ -109,7 +114,10 @@ function SaveRow({ save }: { save: { isPending: boolean; isSuccess: boolean; err
 
 /** Company master data, bank details, payment term and footer texts: one form, saved as one. */
 function MasterDataForm({ initial }: { initial: MasterData }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const language = i18n.resolvedLanguage === 'de' ? 'de' : 'en'
+  const schemes =
+    useQuery(api.session.me.queryOptions()).data?.jurisdiction.operatorTaxIdentifiers ?? []
   const [data, setData] = useState<MasterData>(initial)
   const save = useMutation(api.operator.save.mutationOptions())
   const text =
@@ -155,16 +163,12 @@ function MasterDataForm({ initial }: { initial: MasterData }) {
           </Field>
           <AddressFields value={data} onChange={setData} />
           <div className="hidden sm:block" />
-          {schemes.map((scheme) => (
-            <Field
-              key={scheme}
-              label={t(`settings.taxIdentifiers.${scheme}`)}
-              hint={scheme === 'steuernummer' ? t('settings.taxIdentifierHint') : undefined}
-            >
+          {schemes.map(({ scheme, label }) => (
+            <Field key={scheme} label={label[language]}>
               {(id) => (
                 <Input
                   id={id}
-                  value={data.taxIdentifiers[scheme]}
+                  value={data.taxIdentifiers[scheme] ?? ''}
                   onChange={(event) =>
                     setData({
                       ...data,

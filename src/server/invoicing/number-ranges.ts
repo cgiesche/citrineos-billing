@@ -3,6 +3,7 @@ import { refuse } from '../api/trpc.ts'
 import { type Day, dayOf } from '../billing/rules.ts'
 import type { Database } from '../db/client.ts'
 import { invoices, numberCounters, numberRanges as rangeRows } from '../db/schema.ts'
+import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
 import {
   type Counters,
   collidingNumber,
@@ -19,7 +20,7 @@ import {
  * through `assignNumber`, which Issue calls.
  */
 
-type Clock = { timeZone: string; now: () => Date }
+type Clock = { timeZone: string; now: () => Date; jurisdiction: Jurisdiction }
 
 /** A transaction on the database. */
 type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
@@ -107,10 +108,12 @@ export function numberRangeSettings(db: Database, clock: Clock) {
 
     /**
      * Sets format and start value of a range, for future numbers only. Refuses
-     * what could repeat an existing number, and a format the other range has:
-     * their numbers would be told apart by nothing.
+     * what could repeat an existing number, a format the other range has (their
+     * numbers would be told apart by nothing), and what the Jurisdiction's own
+     * check on the format does not accept.
      */
     async save({ range, nextCounter, ...format }: NumberRangeInput): Promise<void> {
+      if (!clock.jurisdiction.acceptsNumberFormat(range, format)) refuse('numberFormatNotAllowed')
       await db.transaction(async (tx) => {
         // Always in the same order, so that two saves cannot wait for each other.
         const formats = new Map<NumberRange, NumberFormat>()

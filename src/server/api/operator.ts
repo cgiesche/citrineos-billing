@@ -7,7 +7,6 @@ import { invoices, logos, operator } from '../db/schema.ts'
 import { imageTypeOf, printsLogo } from '../documents/invoice-pdf.ts'
 import { numberRangeSettings } from '../invoicing/number-ranges.ts'
 import { numberRanges } from '../invoicing/numbering.ts'
-import { germany } from '../jurisdiction/germany.ts'
 import { address } from './inputs.ts'
 import { procedure, refuse, router } from './trpc.ts'
 
@@ -19,10 +18,6 @@ const optionalEmail = line.refine(
 /** A text of several lines; line ends are kept as typed. */
 const footerText = z.string().trim().max(1500)
 
-const schemes = germany.operatorTaxIdentifierSchemes
-type Scheme = (typeof schemes)[number]
-const perScheme = <T>(value: (scheme: Scheme) => T) =>
-  Object.fromEntries(schemes.map((scheme) => [scheme, value(scheme)])) as Record<Scheme, T>
 const perLanguage = <T>(value: (language: (typeof languages)[number]) => T) =>
   Object.fromEntries(languages.map((language) => [language, value(language)])) as Record<
     (typeof languages)[number],
@@ -35,7 +30,7 @@ const masterData = z.object({
   nameLine2: line,
   ...address,
   /** One value per tax identifier the Jurisdiction declares; an empty value means none. */
-  taxIdentifiers: z.object(perScheme(() => z.string().trim().max(50))),
+  taxIdentifiers: z.record(z.string().max(50), z.string().trim().max(50)),
   email: optionalEmail,
   phone: line,
   website: line,
@@ -86,11 +81,13 @@ export const operatorRouter = router({
       street: row?.street ?? '',
       postalCode: row?.postalCode ?? '',
       city: row?.city ?? '',
-      // An Operator under German law is most likely in Germany.
-      country: row?.country || germany.code,
-      taxIdentifiers: perScheme(
-        (scheme) =>
+      // An Operator is most likely in the country of its Jurisdiction.
+      country: row?.country || ctx.jurisdiction.country,
+      taxIdentifiers: Object.fromEntries(
+        ctx.jurisdiction.operatorTaxIdentifiers.map(({ scheme }) => [
+          scheme,
           row?.taxIdentifiers.find((identifier) => identifier.scheme === scheme)?.value ?? '',
+        ]),
       ),
       email: row?.email ?? '',
       phone: row?.phone ?? '',
@@ -115,11 +112,11 @@ export const operatorRouter = router({
     if (input.bic !== '' && !isBic(input.bic)) refuse('bicInvalid')
     const data = {
       ...input,
-      taxIdentifiers: schemes.flatMap((scheme) =>
-        input.taxIdentifiers[scheme] === ''
-          ? []
-          : [{ scheme, value: input.taxIdentifiers[scheme] }],
-      ),
+      // Those the Jurisdiction declares for the Operator, and no others.
+      taxIdentifiers: ctx.jurisdiction.operatorTaxIdentifiers.flatMap(({ scheme }) => {
+        const value = input.taxIdentifiers[scheme] ?? ''
+        return value === '' ? [] : [{ scheme, value }]
+      }),
     }
     await ctx.db
       .insert(operator)

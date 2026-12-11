@@ -25,11 +25,13 @@ it('applies the checked-in migrations to an empty database, and again without ch
     'number_counters',
     'number_ranges',
     'operator',
+    'overrides',
     'price_versions',
     'sessions',
     'stations',
     'sync_status',
     'tariffs',
+    'tax_regime_settings',
     'transactions',
     'users',
   ])

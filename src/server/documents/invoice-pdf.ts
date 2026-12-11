@@ -5,7 +5,8 @@ import pdfmake from 'pdfmake'
 import type { Day, Period } from '../billing/rules.ts'
 import type { FrozenBuyer, FrozenSeller, FrozenStation } from '../db/schema.ts'
 import type { InvoiceTotals } from '../invoicing/pricing.ts'
-import { germany } from '../jurisdiction/germany.ts'
+import type { Jurisdiction, TaxRegime } from '../jurisdiction/jurisdiction.ts'
+import { addressLines, DOCUMENT_LANGUAGE, invoiceTexts as texts } from './invoice-texts.ts'
 
 /**
  * The Invoice layout: code shipped with the service and rendered in-process
@@ -32,6 +33,45 @@ export type InvoiceDocument = {
   stations: FrozenStation[]
   totals: InvoiceTotals
   payment: InvoicePayment
+  legal: InvoiceLegal
+}
+
+/**
+ * What the Jurisdiction and the Tax Regime of an Invoice decide of its
+ * printing. The layout itself holds no rule and no legal text of any country.
+ */
+export type InvoiceLegal = {
+  /** ISO 4217. */
+  currency: string
+  /** ISO 3166: an address there is printed without its country. */
+  homeCountry: string
+  /** What is printed in front of a tax identifier, by its scheme. */
+  taxIdentifierLabels: Record<string, string | undefined>
+  /**
+   * Whether the Invoice shows VAT. Without it there is one total, and no rate
+   * and no tax amount anywhere.
+   */
+  chargesVat: boolean
+  /** The notices the Tax Regime requires. */
+  notices: string[]
+  /** The disclosure text of a Station, by its Metering Statement. */
+  disclosureText: (station: FrozenStation) => string
+}
+
+/** What a Jurisdiction and one of its Tax Regimes decide of an Invoice. */
+export function invoiceLegal(jurisdiction: Jurisdiction, taxRegime: TaxRegime): InvoiceLegal {
+  return {
+    currency: jurisdiction.currency,
+    homeCountry: jurisdiction.country,
+    taxIdentifierLabels: Object.fromEntries(
+      [...jurisdiction.operatorTaxIdentifiers, ...jurisdiction.customerTaxIdentifiers].map(
+        ({ scheme, label }) => [scheme, label[DOCUMENT_LANGUAGE]],
+      ),
+    ),
+    chargesVat: taxRegime.chargesVat,
+    notices: taxRegime.notice ? [taxRegime.notice[DOCUMENT_LANGUAGE]] : [],
+    disclosureText: jurisdiction.disclosureText[DOCUMENT_LANGUAGE],
+  }
 }
 
 /**
@@ -86,16 +126,8 @@ pdfmake.setFonts({
 pdfmake.setUrlAccessPolicy(() => false)
 pdfmake.setLocalAccessPolicy((file) => path.resolve(file).startsWith(fontFolder + path.sep))
 
-const { locale, currency, invoice: texts } = germany
+const { locale } = texts
 
-const money = new Intl.NumberFormat(locale, { style: 'currency', currency })
-/** A unit price shows its cents and, where it has them, up to 4 decimals. */
-const unitPrice = new Intl.NumberFormat(locale, {
-  style: 'currency',
-  currency,
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 4,
-})
 const kwh = new Intl.NumberFormat(locale, { minimumFractionDigits: 3, maximumFractionDigits: 3 })
 const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 })
 // A day is written without regard to any time zone: it is a calendar date.
@@ -165,6 +197,18 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     timeZone: document.timeZone,
   })
   const isDraft = document.number === null
+  const { legal } = document
+  const { currency } = legal
+  const money = new Intl.NumberFormat(locale, { style: 'currency', currency })
+  /** A unit price shows its cents and, where it has them, up to 4 decimals. */
+  const unitPrice = new Intl.NumberFormat(locale, {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  })
+  const address = (party: Parameters<typeof addressLines>[0]) =>
+    addressLines(party, legal.homeCountry)
 
   const header: [string, string][] = [
     ...(document.number === null ? [] : [[texts.number, document.number] as [string, string]]),
@@ -185,6 +229,8 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     bold: true,
   })
   const columns = texts.columns
+  // Under a Tax Regime with VAT the headers of the money columns state the Price Kind.
+  const priced = (header: string) => (legal.chargesVat ? columns.gross(header) : header)
   // The flat fee has a column where a line has one, and none otherwise.
   const withFlatFee = document.lines.some((line) => line.flatFeeCents > 0)
   const flatFeeCell = (cell: TableCell): TableCell[] => (withFlatFee ? [cell] : [])
@@ -201,19 +247,30 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     right(money.format(line.amountCents / 100)),
   ])
 
-  const totalRows: TableCell[][] = [
-    [head(texts.totals.gross), head(money.format(document.totals.grossCents / 100), 'right')],
-    ...document.totals.vatBreakdown.flatMap((block) => [
-      [
-        texts.totals.includedVat(percent.format(block.rateBasisPoints / 10_000)),
-        right(money.format(block.vatCents / 100)),
-      ],
-    ]),
-    [texts.totals.net, right(money.format(document.totals.netCents / 100))],
-  ]
+  const rate = (basisPoints: number) => percent.format(basisPoints / 10_000)
+  const amount = (cents: number) => right(money.format(cents / 100))
+  const { vatBreakdown } = document.totals
+  // In the order of derivation: the lines add up to the first figure. With two
+  // VAT rates each has a block of its own: its share of the total, the VAT in
+  // it and the net amount.
+  const totalRows: TableCell[][] = !legal.chargesVat
+    ? [[head(texts.totals.total), head(money.format(document.totals.grossCents / 100), 'right')]]
+    : [
+        [head(texts.totals.gross), head(money.format(document.totals.grossCents / 100), 'right')],
+        ...(vatBreakdown.length === 1
+          ? vatBreakdown.flatMap((block) => [
+              [texts.totals.includedVat(rate(block.rateBasisPoints)), amount(block.vatCents)],
+              [texts.totals.net, amount(block.netCents)],
+            ])
+          : vatBreakdown.flatMap((block) => [
+              [texts.totals.grossAtRate(rate(block.rateBasisPoints)), amount(block.grossCents)],
+              [texts.totals.includedVat(rate(block.rateBasisPoints)), amount(block.vatCents)],
+              [texts.totals.netAtRate(rate(block.rateBasisPoints)), amount(block.netCents)],
+            ])),
+      ]
 
   const sellerIdentifiers = document.seller.taxIdentifiers.map(
-    ({ scheme, value }) => `${texts.taxIdentifier[scheme] ?? scheme}: ${value}`,
+    ({ scheme, value }) => `${legal.taxIdentifierLabels[scheme] ?? scheme}: ${value}`,
   )
 
   const { seller } = document
@@ -302,17 +359,17 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
             { text: texts.stations.title, style: 'heading' },
             ...document.stations.map((station, index) => {
               const name = station.meterSerialNumber
-                ? `${station.name}, ${germany.meterSerialNumber(station.meterSerialNumber)}`
+                ? `${station.name}, ${texts.stations.meterSerialNumber(station.meterSerialNumber)}`
                 : station.name
               return {
                 margin: [0, index === 0 ? 0 : 6, 0, 0] as Margin,
                 stack: [
                   {
                     text: station.location
-                      ? `${name}: ${germany.addressLines(station.location).join(', ')}`
+                      ? `${name}: ${address(station.location).join(', ')}`
                       : name,
                   },
-                  { text: germany.disclosureText(station) },
+                  { text: legal.disclosureText(station) },
                 ],
               }
             }),
@@ -326,7 +383,7 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
       columns: [
         {
           width: '*',
-          text: germany.addressLines(document.buyer).join('\n'),
+          text: address(document.buyer).join('\n'),
           margin: [0, 60, 0, 0],
         },
         {
@@ -335,7 +392,7 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
             ...(document.logo
               ? [{ ...logoImage(document.logo), margin: [0, 0, 0, 8] as Margin }]
               : []),
-            { text: germany.addressLines(seller).join('\n') },
+            { text: address(seller).join('\n') },
             ...(contact.length > 0
               ? [{ text: contact.join('\n'), margin: [0, 4, 0, 0] as Margin }]
               : []),
@@ -371,9 +428,9 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
             head(columns.meterStart, 'right'),
             head(columns.meterStop, 'right'),
             head(columns.quantity, 'right'),
-            head(columns.unitPrice, 'right'),
-            ...flatFeeCell(head(columns.flatFee, 'right')),
-            head(columns.amount, 'right'),
+            head(priced(columns.unitPrice), 'right'),
+            ...flatFeeCell(head(priced(columns.flatFee), 'right')),
+            head(priced(columns.amount), 'right'),
           ],
           ...lineRows,
         ],
@@ -386,6 +443,7 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
         { width: 'auto', layout: 'noBorders', table: { widths: [200, 70], body: totalRows } },
       ],
     },
+    ...legal.notices.map((text) => ({ text, margin: [0, 12, 0, 0] as Margin })),
     paymentBlock,
     stationBlock,
   ]

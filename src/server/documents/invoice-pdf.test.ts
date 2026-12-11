@@ -1,7 +1,15 @@
 import { extractText } from 'unpdf'
 import { describe, expect, it } from 'vitest'
+import { fictional } from '../../../test/support/fictional-jurisdiction.ts'
 import { showsQrCode, textOf } from '../../../test/support/pdf.ts'
-import { type InvoiceDocument, imageTypeOf, printsLogo, renderInvoicePdf } from './invoice-pdf.ts'
+import { germany } from '../jurisdiction/germany.ts'
+import {
+  type InvoiceDocument,
+  imageTypeOf,
+  invoiceLegal,
+  printsLogo,
+  renderInvoicePdf,
+} from './invoice-pdf.ts'
 
 const document: InvoiceDocument = {
   number: 'RE-2027-0001',
@@ -82,6 +90,7 @@ const document: InvoiceDocument = {
       { category: 'S', rateBasisPoints: 1900, grossCents: 1231, vatCents: 197, netCents: 1034 },
     ],
   },
+  legal: invoiceLegal(germany, germany.taxRegimes[0]),
 }
 
 describe('the PDF of an issued Invoice', () => {
@@ -568,5 +577,125 @@ describe('an Invoice of several pages', () => {
       'SIM-16: Musterhof, Hofweg 3, 12345 Musterstadt',
     ])
       expect(text.split(once).length - 1).toBe(1)
+  })
+})
+
+describe('an Invoice with two VAT rates', () => {
+  const twoRates: InvoiceDocument = {
+    ...document,
+    totals: {
+      grossCents: 1231,
+      vatCents: 170,
+      netCents: 1061,
+      vatBreakdown: [
+        { category: 'S', rateBasisPoints: 700, grossCents: 331, vatCents: 22, netCents: 309 },
+        { category: 'S', rateBasisPoints: 1900, grossCents: 900, vatCents: 144, netCents: 756 },
+      ],
+    },
+  }
+
+  it('shows one VAT block per rate: its share of the total, the VAT in it and the net amount', async () => {
+    const text = await textOf(await renderInvoicePdf(twoRates))
+
+    expect(text).toContain(
+      'Gesamtbetrag (brutto) 12,31 € ' +
+        'davon zu 7 % (brutto) 3,31 € darin enthaltene Umsatzsteuer (7 %) 0,22 € Nettobetrag zu 7 % 3,09 € ' +
+        'davon zu 19 % (brutto) 9,00 € darin enthaltene Umsatzsteuer (19 %) 1,44 € Nettobetrag zu 19 % 7,56 €',
+    )
+  })
+})
+
+describe('the Invoice of a Kleinunternehmer', () => {
+  const kleinunternehmer = germany.taxRegimes.find(({ code }) => code === 'kleinunternehmer')
+  if (!kleinunternehmer) throw new Error('Germany has no Kleinunternehmer regime')
+  const withoutVat: InvoiceDocument = {
+    ...document,
+    lines: document.lines.map((line) => ({ ...line, flatFeeCents: 100 })),
+    totals: { grossCents: 1231, vatCents: 0, netCents: 1231, vatBreakdown: [] },
+    legal: invoiceLegal(germany, kleinunternehmer),
+  }
+  const rendered = async () => textOf(await renderInvoicePdf(withoutVat))
+
+  it('shows one total', async () => {
+    const text = await rendered()
+
+    expect(text).toContain('Gesamtbetrag 12,31 €')
+    expect(text.split('12,31 €').length - 1).toBe(1)
+  })
+
+  it('carries the § 19 notice in the German wording', async () => {
+    expect(await rendered()).toContain('Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.')
+  })
+
+  it('holds no rate and no tax amount anywhere', async () => {
+    const text = (await rendered()).replace(
+      'Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.',
+      '',
+    )
+
+    expect(text).not.toContain('%')
+    expect(text).not.toMatch(/Umsatzsteuer|USt\.|MwSt|Mehrwertsteuer|brutto|netto/i)
+    // The headers of the money columns state no Price Kind.
+    expect(text).toContain('Preis je kWh Pauschale Betrag')
+  })
+
+  it('holds the reduced mandatory content: both parties, the tax identifier, date, quantity and type', async () => {
+    const text = await rendered()
+
+    expect(text).toContain('Ladepark Musterhof GmbH')
+    expect(text).toContain('Steuernummer: 12/345/67890')
+    expect(text).toContain('Erika Mustermann')
+    expect(text).toContain('Rechnungsdatum 01.03.2027')
+    expect(text).toContain('Lieferung von Ladestrom')
+    expect(text).toContain('7,250')
+  })
+
+  it('carries no such notice under regular VAT', async () => {
+    expect(await textOf(await renderInvoicePdf(document))).not.toContain('§ 19')
+  })
+})
+
+describe('an Invoice under the fictional Jurisdiction', () => {
+  const [standard, levyFree] = fictional.taxRegimes
+  const abroad: InvoiceDocument = {
+    ...document,
+    seller: { ...document.seller, taxIdentifiers: [{ scheme: 'registryNumber', value: 'R-4711' }] },
+    totals: {
+      grossCents: 1231,
+      vatCents: 137,
+      netCents: 1094,
+      vatBreakdown: [
+        { category: 'S', rateBasisPoints: 1250, grossCents: 1231, vatCents: 137, netCents: 1094 },
+      ],
+    },
+    legal: invoiceLegal(fictional, standard),
+  }
+
+  it('is written in its currency, with its rate and its tax identifier', async () => {
+    const text = await textOf(await renderInvoicePdf(abroad))
+
+    expect(text).toContain('Gesamtbetrag (brutto) 12,31 XTS')
+    expect(text).toContain('darin enthaltene Umsatzsteuer (12,5 %) 1,37 XTS')
+    expect(text).toContain('Registernummer: R-4711')
+    expect(text).not.toContain('€')
+  })
+
+  it('prints the country of a party in Germany, which is abroad there', async () => {
+    expect(await textOf(await renderInvoicePdf(abroad))).toContain('Deutschland')
+  })
+
+  it('words the disclosure text and the notice of its Tax Regime its own way', async () => {
+    const text = await textOf(
+      await renderInvoicePdf({
+        ...abroad,
+        totals: { grossCents: 1231, vatCents: 0, netCents: 1231, vatBreakdown: [] },
+        legal: invoiceLegal(fictional, levyFree ?? standard),
+      }),
+    )
+
+    expect(text).toContain('Die Mengen stammen vom Zähler der Ladestation SIM-16 in Testland.')
+    expect(text).toContain('Abgabenfrei nach Artikel 7 des Abgabengesetzes von Testland.')
+    expect(text).not.toContain('UStG')
+    expect(text).not.toContain('%')
   })
 })

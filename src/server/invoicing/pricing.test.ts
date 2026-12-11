@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest'
+import { fictional } from '../../../test/support/fictional-jurisdiction.ts'
+import { lineTaxOn, type TaxRegimeSetting } from '../billing/tax.ts'
 import { invoiceTotals, type LineSource, type PriceVersion, priceLines } from './pricing.ts'
 
 const berlin = 'Europe/Berlin'
-const standardRate = { category: 'S', rateBasisPointsOn: () => 1900 }
+
+// The billing rules run against the fictional Jurisdiction: 10 % until the
+// end of 2026 and 12.5 % from 2027, and a Tax Regime without VAT.
+const taxOn =
+  (taxRegimes: TaxRegimeSetting[] = []) =>
+  (endDay: string) =>
+    lineTaxOn(endDay, { jurisdiction: fictional, taxRegimes, overrides: [] })
 
 const source = (
   transactionId: string,
@@ -26,7 +34,7 @@ const priceVersions: PriceVersion[] = [
 ]
 
 const price = (sources: LineSource[], versions = priceVersions) =>
-  priceLines(sources, { priceVersionsOf: () => versions, timeZone: berlin, vat: standardRate })
+  priceLines(sources, { priceVersionsOf: () => versions, timeZone: berlin, taxOn: taxOn() })
 
 describe('the lines of an Invoice', () => {
   it('carry quantity, unit price and amount of their Transaction', () => {
@@ -38,8 +46,11 @@ describe('the lines of an Invoice', () => {
       flatFeeCents: 0,
       priceVersionId: 'new',
       amountCents: 331, // 7.250 kWh at 0.4567 = 3.311075
+      taxRegime: 'standard',
       vatCategory: 'S',
-      vatRateBasisPoints: 1900,
+      vatRateBasisPoints: 1000,
+      vatRateOverrideId: null,
+      vatRateMissing: false,
     })
   })
 
@@ -77,7 +88,7 @@ describe('the lines of an Invoice', () => {
       {
         priceVersionsOf: (line) => (line.transactionId === 'night' ? night : priceVersions),
         timeZone: berlin,
-        vat: standardRate,
+        taxOn: taxOn(),
       },
     )
 
@@ -154,38 +165,31 @@ describe('the totals of an Invoice with gross prices', () => {
       source('c', '2026-12-13T08:00:00Z', 140, 210),
     ])
 
-    // 0.09 includes 0.01437… VAT. Extracted per line it would be 0.00 three times.
+    // 0.09 includes 0.00818… VAT at 10 %. Extracted per line it would be 0.00 three times.
     expect(invoiceTotals(lines)).toEqual({
       grossCents: 9,
       vatCents: 1,
       netCents: 8,
       vatBreakdown: [
-        { category: 'S', rateBasisPoints: 1900, grossCents: 9, vatCents: 1, netCents: 8 },
+        { category: 'S', rateBasisPoints: 1000, grossCents: 9, vatCents: 1, netCents: 8 },
       ],
     })
   })
 
   it('carry one VAT block per rate', () => {
-    const vat = {
-      category: 'S',
-      rateBasisPointsOn: (day: string) => (day < '2027-01-01' ? 1900 : 2100),
-    }
-    const lines = priceLines(
-      [
-        source('old-rate', '2026-12-30T08:00:00Z', 0, 26_057), // 11.90
-        // Starts in 2026 and ends in 2027: the end day decides the rate.
-        source('new-rate', '2026-12-31T22:30:00Z', 0, 26_495), // 12.10
-      ],
-      { priceVersionsOf: () => priceVersions, timeZone: berlin, vat },
-    )
+    const lines = price([
+      source('old-rate', '2026-12-30T08:00:00Z', 0, 24_086), // 11.00
+      // Starts in 2026 and ends in 2027: the end day decides the rate.
+      source('new-rate', '2026-12-31T22:30:00Z', 0, 24_633), // 11.25
+    ])
 
     expect(invoiceTotals(lines)).toEqual({
-      grossCents: 2400,
-      vatCents: 400,
+      grossCents: 2225,
+      vatCents: 225,
       netCents: 2000,
       vatBreakdown: [
-        { category: 'S', rateBasisPoints: 1900, grossCents: 1190, vatCents: 190, netCents: 1000 },
-        { category: 'S', rateBasisPoints: 2100, grossCents: 1210, vatCents: 210, netCents: 1000 },
+        { category: 'S', rateBasisPoints: 1000, grossCents: 1100, vatCents: 100, netCents: 1000 },
+        { category: 'S', rateBasisPoints: 1250, grossCents: 1125, vatCents: 125, netCents: 1000 },
       ],
     })
   })
@@ -197,5 +201,54 @@ describe('the totals of an Invoice with gross prices', () => {
     ])
 
     expect(invoiceTotals(lines).grossCents).toBe(457)
+  })
+})
+
+describe('under a Tax Regime without VAT', () => {
+  const levyFree = (sources: LineSource[], from = '2026-01-01') =>
+    priceLines(sources, {
+      priceVersionsOf: () => priceVersions,
+      timeZone: berlin,
+      taxOn: taxOn([{ validFrom: from, taxRegime: 'levyFree' }]),
+    })
+
+  it('a line carries the entered price and no VAT rate', () => {
+    const [line] = levyFree([source('t1', '2026-12-11T03:13:00Z', 1_500_000, 1_507_250)])
+
+    expect(line?.priced).toMatchObject({
+      amountCents: 331,
+      taxRegime: 'levyFree',
+      vatCategory: 'O',
+      vatRateBasisPoints: null,
+    })
+  })
+
+  it('the totals are one sum, with no VAT and no VAT block', () => {
+    const lines = levyFree([
+      source('a', '2026-12-11T08:00:00Z', 0, 10_000),
+      source('b', '2026-12-12T08:00:00Z', 10_000, 20_000),
+    ])
+
+    expect(invoiceTotals(lines)).toEqual({
+      grossCents: 914,
+      vatCents: 0,
+      netCents: 914,
+      vatBreakdown: [],
+    })
+  })
+
+  it('the end day of a Transaction decides its Tax Regime', () => {
+    // The regime begins on 1 January 2027; both Transactions start on 31 December.
+    const [before, across] = levyFree(
+      [
+        source('before', '2026-12-31T08:00:00Z', 0, 10_000),
+        // Ends at 01:00 local time on 1 January.
+        source('across', '2026-12-31T22:30:00Z', 0, 10_000),
+      ],
+      '2027-01-01',
+    )
+
+    expect(before?.priced).toMatchObject({ taxRegime: 'standard', vatRateBasisPoints: 1000 })
+    expect(across?.priced).toMatchObject({ taxRegime: 'levyFree', vatRateBasisPoints: null })
   })
 })

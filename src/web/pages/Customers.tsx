@@ -37,12 +37,10 @@ const blank: CustomerData = {
   customerReference: '',
 }
 
-/** The one tax identifier a Customer can have: the VAT ID of a business. */
-const vatIdScheme = 'ustIdNr'
-
 /**
  * The master data of a Customer: for creating one and for editing. A contact
- * person and a VAT ID exist for a business only.
+ * person exists for a business only, and the tax identifiers are those the
+ * Jurisdiction declares for a Customer of the kind.
  */
 export function CustomerForm({
   initial = blank,
@@ -57,17 +55,19 @@ export function CustomerForm({
   pending: boolean
   error: unknown
   saved?: boolean
-  onSubmit: (
-    data: CustomerData & { taxIdentifiers: { scheme: 'ustIdNr'; value: string }[] },
-  ) => void
+  onSubmit: (data: CustomerData) => void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const language = i18n.resolvedLanguage === 'de' ? 'de' : 'en'
+  const session = useQuery(api.session.me.queryOptions())
   const failureText = useFailureText()
   const [data, setData] = useState(initial)
-  const [vatId, setVatId] = useState(
-    initial.taxIdentifiers.find(({ scheme }) => scheme === vatIdScheme)?.value ?? '',
-  )
   const business = data.kind === 'business'
+  const identifiers = (session.data?.jurisdiction.customerTaxIdentifiers ?? []).filter(
+    ({ customerKinds }) => customerKinds.includes(data.kind),
+  )
+  const identifier = (scheme: string) =>
+    data.taxIdentifiers.find((each) => each.scheme === scheme)?.value ?? ''
   return (
     <form
       className="grid gap-4 sm:grid-cols-2"
@@ -75,7 +75,9 @@ export function CustomerForm({
         event.preventDefault()
         onSubmit({
           ...data,
-          taxIdentifiers: business && vatId.trim() ? [{ scheme: vatIdScheme, value: vatId }] : [],
+          taxIdentifiers: identifiers.flatMap(({ scheme }) =>
+            identifier(scheme).trim() ? [{ scheme, value: identifier(scheme) }] : [],
+          ),
         })
       }}
     >
@@ -104,29 +106,37 @@ export function CustomerForm({
         )}
       </Field>
       {business && (
-        <>
-          <Field label={t('customers.contactPerson')}>
-            {(id) => (
-              <Input
-                id={id}
-                value={data.contactPerson}
-                maxLength={200}
-                onChange={(event) => setData({ ...data, contactPerson: event.target.value })}
-              />
-            )}
-          </Field>
-          <Field label={t('customers.vatId')}>
-            {(id) => (
-              <Input
-                id={id}
-                value={vatId}
-                maxLength={50}
-                onChange={(event) => setVatId(event.target.value)}
-              />
-            )}
-          </Field>
-        </>
+        <Field label={t('customers.contactPerson')}>
+          {(id) => (
+            <Input
+              id={id}
+              value={data.contactPerson}
+              maxLength={200}
+              onChange={(event) => setData({ ...data, contactPerson: event.target.value })}
+            />
+          )}
+        </Field>
       )}
+      {identifiers.map(({ scheme, label }) => (
+        <Field key={scheme} label={t('customers.taxIdentifier', { label: label[language] })}>
+          {(id) => (
+            <Input
+              id={id}
+              value={identifier(scheme)}
+              maxLength={50}
+              onChange={(event) =>
+                setData({
+                  ...data,
+                  taxIdentifiers: [
+                    ...data.taxIdentifiers.filter((each) => each.scheme !== scheme),
+                    { scheme, value: event.target.value },
+                  ],
+                })
+              }
+            />
+          )}
+        </Field>
+      ))}
       <AddressFields value={data} onChange={setData} />
       <p className="text-xs text-muted-foreground sm:col-span-2">{t('customers.addressHint')}</p>
       <Field label={t('customers.email')} hint={t('customers.emailHint')}>
