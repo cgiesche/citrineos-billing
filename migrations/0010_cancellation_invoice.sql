@@ -8,7 +8,7 @@ ALTER TABLE "invoices" ADD CONSTRAINT "invoices_cancels_invoice_id_invoices_id_f
 CREATE UNIQUE INDEX "invoice_lines_holds_transaction_key" ON "invoice_lines" USING btree ("transaction_id") WHERE NOT "invoice_lines"."released";--> statement-breakpoint
 ALTER TABLE "invoices" ADD CONSTRAINT "invoices_cancels_invoice_id_unique" UNIQUE("cancels_invoice_id");--> statement-breakpoint
 ALTER TABLE "invoices" ADD CONSTRAINT "invoices_cancellation_check" CHECK (("invoices"."cancels_invoice_id" IS NULL) = ("invoices"."cancellation_reason" IS NULL) AND "invoices"."cancels_invoice_id" <> "invoices"."id");--> statement-breakpoint
-ALTER TABLE "invoices" ADD CONSTRAINT "invoices_payment_check" CHECK (("invoices"."paid_on" IS NULL OR ("invoices"."state" = 'issued' AND "invoices"."cancels_invoice_id" IS NULL)) AND ("invoices"."payment_note" = '' OR "invoices"."paid_on" IS NOT NULL));-- What follows is written by hand: Drizzle does not describe triggers.--> statement-breakpoint
+ALTER TABLE "invoices" ADD CONSTRAINT "invoices_payment_check" CHECK (("invoices"."paid_on" IS NULL OR ("invoices"."state" = 'issued' AND "invoices"."cancels_invoice_id" IS NULL)) AND ("invoices"."payment_note" = '' OR "invoices"."paid_on" IS NOT NULL));--> statement-breakpoint
 -- What follows is written by hand: Drizzle does not describe triggers.
 
 -- An issued Invoice and its stored PDF are never changed or deleted; only its

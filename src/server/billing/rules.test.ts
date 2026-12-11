@@ -7,6 +7,7 @@ import {
   dayOf,
   extractVat,
   formatKwh,
+  holdReasonOf,
   isDay,
   labelOf,
   lineAmountCents,
@@ -166,6 +167,61 @@ describe('billed quantity', () => {
         citrineosTotalKwh: 1.6000000000000227,
       }),
     ).toBe(1600)
+  })
+})
+
+describe('why a Transaction is held', () => {
+  const reason = (
+    meterStartWh: number | null,
+    meterStopWh: number | null,
+    citrineosTotalKwh: number | null = null,
+  ) => holdReasonOf({ meterStartWh, meterStopWh, citrineosTotalKwh })
+
+  it('is a missing reading, whichever it is', () => {
+    expect(reason(null, 1_507_250, 7.25)).toBe('readingMissing')
+    expect(reason(1_500_000, null, 7.25)).toBe('readingMissing')
+    expect(reason(null, null)).toBe('readingMissing')
+  })
+
+  it('is an end reading below the start reading, by as little as 1 Wh', () => {
+    expect(reason(1_500_001, 1_500_000, 0)).toBe('readingsBackwards')
+  })
+
+  it('is a reading difference more than 0.01 kWh away from the total CitrineOS reports', () => {
+    expect(reason(0, 7250, 7.261)).toBe('totalContradicts')
+    expect(reason(0, 7250, 7.239)).toBe('totalContradicts')
+    expect(reason(0, 7250, 0)).toBe('totalContradicts')
+  })
+
+  it('is none at a difference of exactly 0.01 kWh, above or below', () => {
+    expect(reason(0, 7250, 7.26)).toBeUndefined()
+    expect(reason(0, 7250, 7.24)).toBeUndefined()
+  })
+
+  it('is none when the readings agree with the total, or CitrineOS reports no total', () => {
+    expect(reason(1_500_000, 1_507_250, 7.25)).toBeUndefined()
+    expect(reason(1_500_000, 1_507_250)).toBeUndefined()
+    expect(reason(1000, 1000, 0)).toBeUndefined()
+  })
+
+  it('stays the same when a User has released the Transaction', () => {
+    expect(
+      holdReasonOf({ meterStartWh: 0, meterStopWh: 7250, citrineosTotalKwh: 9, released: true }),
+    ).toBe('totalContradicts')
+  })
+})
+
+describe('the billed quantity of a released Transaction', () => {
+  const released = (meterStartWh: number | null, meterStopWh: number | null) =>
+    billedQuantityWh({ meterStartWh, meterStopWh, citrineosTotalKwh: 9, released: true })
+
+  it('is the reading difference, whatever total CitrineOS reports', () => {
+    expect(released(0, 7250)).toBe(7250)
+  })
+
+  it('is still not determined when a reading is missing or the readings run backwards', () => {
+    expect(released(null, 7250)).toBeUndefined()
+    expect(released(7250, 0)).toBeUndefined()
   })
 })
 
@@ -385,6 +441,14 @@ describe('Transactions of a Draft for a Customer and a Billing Period', () => {
     ).toEqual([])
   })
 
+  it('holds a Transaction whose readings contradict the total once a User has released it', () => {
+    expect(
+      chosen([
+        transaction('released', '2026-12-11T12:00:00Z', { citrineosTotalKwh: 7, released: true }),
+      ]),
+    ).toEqual(['released'])
+  })
+
   it('leaves out a Transaction without an end time', () => {
     expect(chosen([transaction('endless', '2026-12-11T12:00:00Z', { endedAt: null })])).toEqual([])
   })
@@ -486,6 +550,15 @@ describe('the condition of a Transaction', () => {
     expect(condition('2026-12-15T12:00:00Z', { meterStartWh: 9000 })).toBe('held')
     expect(condition('2026-12-15T12:00:00Z', { citrineosTotalKwh: 7 })).toBe('held')
     expect(condition('2026-12-09T12:00:00Z', { meterStopWh: null })).toBe('held')
+  })
+
+  it('is no longer held once released: the reading difference counts as the quantity', () => {
+    const released = { citrineosTotalKwh: 7, released: true }
+    expect(condition('2026-12-15T12:00:00Z', released)).toBe('uninvoiced')
+    expect(condition('2026-12-09T12:00:00Z', released)).toBe('unassigned')
+    expect(
+      condition('2026-12-15T12:00:00Z', { ...released, meterStartWh: 1000, meterStopWh: 1000 }),
+    ).toBe('zeroQuantity')
   })
 
   it('is dismissed once dismissed, whatever else holds', () => {

@@ -1,5 +1,5 @@
 {
-  "id": "530caf69-eab9-40f9-92ef-79a56cb22760",
+  "id": "375f7672-beb2-4112-a7ad-a656d28ea2c1",
   "prevId": "d1f5424b-9a47-4b75-9f60-3f07531d22b7",
   "version": "7",
   "dialect": "postgresql",
@@ -565,13 +565,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "released": {
-          "name": "released",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "position": {
           "name": "position",
           "type": "integer",
@@ -678,22 +671,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "invoice_lines_holds_transaction_key": {
-          "name": "invoice_lines_holds_transaction_key",
-          "columns": [
-            {
-              "expression": "transaction_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "NOT \"invoice_lines\".\"released\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -738,7 +715,15 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
+      "uniqueConstraints": {
+        "invoice_lines_transaction_id_unique": {
+          "name": "invoice_lines_transaction_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "transaction_id"
+          ]
+        }
+      },
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -785,31 +770,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "cancels_invoice_id": {
-          "name": "cancels_invoice_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cancellation_reason": {
-          "name": "cancellation_reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "paid_on": {
-          "name": "paid_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "payment_note": {
-          "name": "payment_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
         },
         "number": {
           "name": "number",
@@ -970,19 +930,6 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "invoices_cancels_invoice_id_invoices_id_fk": {
-          "name": "invoices_cancels_invoice_id_invoices_id_fk",
-          "tableFrom": "invoices",
-          "tableTo": "invoices",
-          "columnsFrom": [
-            "cancels_invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
         "invoices_issued_by_users_id_fk": {
           "name": "invoices_issued_by_users_id_fk",
           "tableFrom": "invoices",
@@ -1012,13 +959,6 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "invoices_cancels_invoice_id_unique": {
-          "name": "invoices_cancels_invoice_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "cancels_invoice_id"
-          ]
-        },
         "invoices_number_unique": {
           "name": "invoices_number_unique",
           "nullsNotDistinct": false,
@@ -1036,14 +976,6 @@
         "invoices_state_check": {
           "name": "invoices_state_check",
           "value": "CASE \"invoices\".\"state\"\n        WHEN 'draft' THEN num_nonnulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"logo_id\", \"invoices\".\"payment_term_days\", \"invoices\".\"due_on\", \"invoices\".\"stations\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n        ELSE num_nulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n      END"
-        },
-        "invoices_cancellation_check": {
-          "name": "invoices_cancellation_check",
-          "value": "(\"invoices\".\"cancels_invoice_id\" IS NULL) = (\"invoices\".\"cancellation_reason\" IS NULL) AND \"invoices\".\"cancels_invoice_id\" <> \"invoices\".\"id\""
-        },
-        "invoices_payment_check": {
-          "name": "invoices_payment_check",
-          "value": "(\"invoices\".\"paid_on\" IS NULL OR (\"invoices\".\"state\" = 'issued' AND \"invoices\".\"cancels_invoice_id\" IS NULL)) AND (\"invoices\".\"payment_note\" = '' OR \"invoices\".\"paid_on\" IS NOT NULL)"
         }
       },
       "isRLSEnabled": false
@@ -1464,6 +1396,116 @@
         "price_versions_flat_fee_check": {
           "name": "price_versions_flat_fee_check",
           "value": "\"price_versions\".\"flat_fee_cents\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.releases": {
+      "name": "releases",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "meter_start_wh": {
+          "name": "meter_start_wh",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "meter_stop_wh": {
+          "name": "meter_stop_wh",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "released_by": {
+          "name": "released_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "released_at": {
+          "name": "released_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "releases_readings_key": {
+          "name": "releases_readings_key",
+          "columns": [
+            {
+              "expression": "transaction_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "meter_start_wh",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "meter_stop_wh",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "releases_transaction_id_transactions_id_fk": {
+          "name": "releases_transaction_id_transactions_id_fk",
+          "tableFrom": "releases",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "releases_released_by_users_id_fk": {
+          "name": "releases_released_by_users_id_fk",
+          "tableFrom": "releases",
+          "tableTo": "users",
+          "columnsFrom": [
+            "released_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "releases_readings_check": {
+          "name": "releases_readings_check",
+          "value": "\"releases\".\"meter_stop_wh\" >= \"releases\".\"meter_start_wh\""
         }
       },
       "isRLSEnabled": false

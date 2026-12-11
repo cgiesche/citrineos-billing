@@ -183,7 +183,12 @@ describe('the sync status', () => {
       citrineos.now = citrineosAdapter(restored.transport)
       await api.mutate('sync.run')
 
-      expect(restored.queries).toEqual([citrineosQueries.schema, citrineosQueries.snapshot])
+      // The recorded CitrineOS holds a Transaction without an Authorization: its token is in the log.
+      expect(restored.queries).toEqual([
+        citrineosQueries.schema,
+        citrineosQueries.snapshot,
+        citrineosQueries.rawTokens,
+      ])
       expect((await api.query<Status>('sync.status')).problem).toBeNull()
     })
   })

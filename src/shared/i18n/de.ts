@@ -1,4 +1,4 @@
-import type { TransactionCondition } from '../conditions.ts'
+import type { HoldReason, TransactionCondition } from '../conditions.ts'
 import type { Refusal } from '../refusals.ts'
 
 /**
@@ -111,6 +111,9 @@ export const de = {
       'Dieser Ladevorgang steht auf einem Entwurf. Löschen Sie zuerst den Entwurf.',
     transactionAlreadyDismissed: 'Dieser Ladevorgang ist bereits verworfen.',
     transactionNotDismissed: 'Dieser Ladevorgang ist nicht verworfen.',
+    transactionNotHeld: 'Dieser Ladevorgang ist nicht zurückgehalten.',
+    transactionNotReleasable:
+      'Dieser Ladevorgang kann nicht freigegeben werden: Ein Zählerstand fehlt, oder der Zählerstand am Ende liegt unter dem am Beginn. Er kann nur verworfen werden.',
     ibanInvalid: 'Die IBAN ist nicht gültig. Bitte prüfen Sie die Eingabe.',
     bicInvalid: 'Der BIC ist nicht gültig. Ein BIC hat 8 oder 11 Zeichen.',
     logoTooLarge: 'Die Datei ist zu groß. Ein Logo darf höchstens 512 KB haben.',
@@ -179,6 +182,22 @@ export const de = {
     dismissReason: 'Grund',
     restore: 'Wiederherstellen',
     dismissedBy: '{{reason}} ({{user}}, {{time}})',
+    holdReasons: {
+      readingMissing: 'Ein Zählerstand fehlt.',
+      readingsBackwards: 'Der Zählerstand am Ende liegt unter dem am Beginn.',
+      totalContradicts:
+        'Die Differenz der Zählerstände weicht um mehr als 0,01 kWh von der Summe ab, die CitrineOS meldet.',
+    } satisfies Record<HoldReason, string>,
+    citrineosTotal: 'CitrineOS meldet {{total}} kWh.',
+    releasedBy: 'Freigegeben von {{user}}, {{time}}. Grund der Zurückhaltung:',
+    release: 'Freigeben',
+    releaseTitle: 'Ladevorgang freigeben',
+    releaseIntro:
+      'Mit der Freigabe gilt die Differenz der Zählerstände als Menge: {{quantity}} kWh. Eine Menge wird nie von Hand eingegeben. Benutzer und Zeitpunkt werden festgehalten; die Freigabe lässt sich nicht zurücknehmen, der Ladevorgang aber weiterhin verwerfen.',
+    releaseStale:
+      'Bringt eine spätere Synchronisierung andere Zählerstände, gilt die Freigabe für sie nicht.',
+    heldHint:
+      'Zurückgehalten: Die Menge ist zweifelhaft, deshalb kommt der Ladevorgang auf keinen Entwurf. Er verlässt den Zustand von selbst, sobald eine Synchronisierung stimmige Daten bringt. Liegen beide Zählerstände vor und laufen sie nicht rückwärts, können Sie ihn freigeben; sonst nur verwerfen.',
   },
   unassigned: {
     title: 'Nicht zugeordnete Ladevorgänge',
@@ -194,6 +213,15 @@ export const de = {
     assignTitle: '{{label}} zuordnen',
     exemptTitle: '{{label}} befreien',
     noCustomers: 'Es gibt noch keine Kunden. Legen Sie zuerst unter „Kunden“ einen an.',
+    withoutAuthorization: 'Ohne Autorisierung',
+    noRawToken: 'kein Token festgehalten',
+    withoutAuthorizationHint:
+      'Ladevorgänge ohne Autorisierung wurden mit einem Token gestartet, das CitrineOS nicht kennt. Sie lassen sich weder zuordnen noch befreien, nur verwerfen. Legen Sie die Autorisierung in CitrineOS an, damit künftige Ladevorgänge dieses Tokens zugeordnet werden können.',
+    dismissGroupTitle: 'Ladevorgänge ohne Autorisierung verwerfen',
+    dismissGroupIntro_one:
+      'Verwirft den einen nicht zugeordneten Ladevorgang dieses Tokens ({{token}}). Grund, Benutzer und Zeitpunkt werden festgehalten.',
+    dismissGroupIntro_other:
+      'Verwirft die {{count}} nicht zugeordneten Ladevorgänge dieses Tokens ({{token}}). Grund, Benutzer und Zeitpunkt werden festgehalten.',
   },
   customers: {
     new: 'Neuer Kunde',

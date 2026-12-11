@@ -176,7 +176,9 @@ async function copy(tx: Transaction, snapshot: CitrineosSnapshot): Promise<SyncR
           citrineosTransactionId: proposed(transactions.citrineosTransactionId),
           citrineosStationId: proposed(transactions.citrineosStationId),
           authorizationId: proposed(transactions.authorizationId),
-          rawToken: proposed(transactions.rawToken),
+          // The token of a Transaction without an Authorization comes from a log
+          // of CitrineOS that does not keep it for good: a token once copied stays.
+          rawToken: sql`COALESCE(${proposed(transactions.rawToken)}, ${transactions.rawToken})`,
           startedAt: proposed(transactions.startedAt),
           endedAt: proposed(transactions.endedAt),
           meterStartWh: proposed(transactions.meterStartWh),

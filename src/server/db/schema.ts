@@ -319,6 +319,34 @@ export const dismissals = pgTable(
   ],
 )
 
+/**
+ * A release: a User accepted the reading difference of a Held Transaction as
+ * its quantity (spec section 2.9). It names the readings it accepted and
+ * counts only while the copy still has them: readings a later sync brings
+ * were accepted by nobody. A database trigger keeps a row from ever being
+ * changed or deleted.
+ */
+export const releases = pgTable(
+  'releases',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    transactionId: uuid('transaction_id')
+      .notNull()
+      .references(() => transactions.id),
+    meterStartWh: integer('meter_start_wh').notNull(),
+    meterStopWh: integer('meter_stop_wh').notNull(),
+    releasedBy: uuid('released_by')
+      .notNull()
+      .references(() => users.id),
+    releasedAt: instant('released_at').notNull(),
+  },
+  (t) => [
+    // The same readings of a Transaction are released at most once.
+    uniqueIndex('releases_readings_key').on(t.transactionId, t.meterStartWh, t.meterStopWh),
+    check('releases_readings_check', sql`${t.meterStopWh} >= ${t.meterStartWh}`),
+  ],
+)
+
 export const priceKind = pgEnum('price_kind', ['gross'])
 
 /**

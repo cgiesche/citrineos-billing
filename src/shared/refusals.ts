@@ -30,6 +30,8 @@ export const refusals = [
   'transactionOnDraft',
   'transactionAlreadyDismissed',
   'transactionNotDismissed',
+  'transactionNotHeld',
+  'transactionNotReleasable',
   'ibanInvalid',
   'bicInvalid',
   'logoTooLarge',

@@ -1,11 +1,62 @@
 import { and, eq, isNull, not } from 'drizzle-orm'
 import { z } from 'zod'
 import { transactionConditions } from '../../shared/conditions.ts'
-import { dayOf, formatKwh } from '../billing/rules.ts'
+import { releaseInForce } from '../billing/releases.ts'
+import { dayOf, formatKwh, holdReasonOf, releasable } from '../billing/rules.ts'
 import { transactionViews } from '../billing/transaction-views.ts'
-import { dismissals, invoiceLines, invoices, transactions } from '../db/schema.ts'
+import type { Database } from '../db/client.ts'
+import { dismissals, invoiceLines, invoices, releases, transactions } from '../db/schema.ts'
 import { id } from './inputs.ts'
 import { procedure, refuse, router } from './trpc.ts'
+
+type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
+
+const reason = z.string().trim().min(1).max(500)
+
+/** The state of the Invoice a Transaction is on, if it is on one. */
+async function documentOf(tx: Tx, transactionId: string) {
+  const [line] = await tx
+    .select({ state: invoices.state })
+    .from(invoiceLines)
+    .innerJoin(invoices, eq(invoices.id, invoiceLines.invoiceId))
+    // A line a cancellation released holds the Transaction no longer.
+    .where(and(eq(invoiceLines.transactionId, transactionId), not(invoiceLines.released)))
+  return line?.state
+}
+
+/**
+ * Dismisses one Transaction. Not for a Transaction on an issued Invoice.
+ * While it is on a Draft, the Draft has to go first: a Draft does not yet
+ * lose a line by itself.
+ */
+async function dismiss(
+  tx: Tx,
+  input: { id: string; reason: string },
+  by: { userId: string; at: Date },
+) {
+  // Holds the Transaction, so that no Draft and no second dismissal takes it meanwhile.
+  const [transaction] = await tx
+    .select({ id: transactions.id })
+    .from(transactions)
+    .where(eq(transactions.id, input.id))
+    .for('update')
+  if (!transaction) return refuse('notFound')
+  const document = await documentOf(tx, input.id)
+  if (document) {
+    return refuse(document === 'issued' ? 'transactionOnIssuedDocument' : 'transactionOnDraft')
+  }
+  const inForce = await tx
+    .select({ id: dismissals.id })
+    .from(dismissals)
+    .where(and(eq(dismissals.transactionId, input.id), isNull(dismissals.restoredAt)))
+  if (inForce.length > 0) return refuse('transactionAlreadyDismissed')
+  await tx.insert(dismissals).values({
+    transactionId: input.id,
+    reason: input.reason,
+    dismissedBy: by.userId,
+    dismissedAt: by.at,
+  })
+}
 
 export const transactionsRouter = router({
   /**
@@ -30,7 +81,8 @@ export const transactionsRouter = router({
 
   /**
    * The Unassigned list: the Unassigned Transactions grouped by Authorization,
-   * by Label. A Transaction without an Authorization is not among them.
+   * by Label, and after them those without an Authorization grouped by the raw
+   * token CitrineOS recorded, the ones without any last (spec section 14.1).
    */
   unassigned: procedure.query(async ({ ctx }) => {
     const all = await transactionViews(ctx.db, ctx.timeZone)
@@ -42,21 +94,26 @@ export const transactionsRouter = router({
     }
     const groups = Map.groupBy(
       all.filter((transaction) => transaction.condition === 'unassigned'),
-      (transaction) => transaction.authorization?.id,
+      ({ authorization, rawToken }) =>
+        // A raw token can read like anything: the kind of key keeps the two apart.
+        JSON.stringify(authorization ? ['authorization', authorization.id] : ['token', rawToken]),
     )
-    return [...groups]
-      .flatMap(([, members]) => {
-        const authorization = members[0]?.authorization
-        if (!authorization) return []
+    return [...groups.values()]
+      .flatMap((members) => {
+        const [one] = members
+        if (!one) return []
         const starts = members.map(({ startedAt }) => startedAt.getTime())
-        const first = firstStart.get(authorization.id)
+        const first = one.authorization && firstStart.get(one.authorization.id)
         return [
           {
-            authorization: {
-              ...authorization,
+            /** Absent for Transactions without an Authorization, which can only be dismissed. */
+            authorization: one.authorization && {
+              ...one.authorization,
               /** The day of its first Transaction: the default start of an Assignment. */
               firstTransactionDay: first ? dayOf(first, ctx.timeZone) : null,
             },
+            /** Without an Authorization: the raw token of the group, where CitrineOS recorded one. */
+            rawToken: one.authorization ? null : one.rawToken,
             transactionCount: members.length,
             totalKwh: formatKwh(
               members.reduce((sum, { quantityWh }) => sum + (quantityWh ?? 0), 0),
@@ -66,50 +123,82 @@ export const transactionsRouter = router({
           },
         ]
       })
-      .sort((a, b) => a.authorization.label.localeCompare(b.authorization.label, 'de'))
+      .sort((a, b) => {
+        if (a.authorization && b.authorization)
+          return a.authorization.label.localeCompare(b.authorization.label, 'de')
+        if (a.authorization || b.authorization) return a.authorization ? -1 : 1
+        if (a.rawToken === null || b.rawToken === null)
+          return Number(a.rawToken === null) - Number(b.rawToken === null)
+        return a.rawToken.localeCompare(b.rawToken, 'de')
+      })
   }),
 
   /**
    * Dismisses a Transaction with a reason, whether or not its Authorization
-   * is assigned, and names the User. Not for a Transaction on an issued
-   * Invoice. While it is on a Draft, the Draft has to go first: a Draft does
-   * not yet lose a line by itself.
+   * is assigned, and names the User.
    */
-  dismiss: procedure
-    .input(id.extend({ reason: z.string().trim().min(1).max(500) }))
+  dismiss: procedure.input(id.extend({ reason })).mutation(async ({ ctx, input }) => {
+    await ctx.db.transaction((tx) => dismiss(tx, input, { userId: ctx.user.id, at: ctx.now() }))
+  }),
+
+  /**
+   * Dismisses every Unassigned Transaction without an Authorization that has
+   * the given raw token, or none: a group of the Unassigned list, for which
+   * nothing else can be done. All of them or none, with one reason.
+   */
+  dismissWithoutAuthorization: procedure
+    .input(z.object({ rawToken: z.string().nullable(), reason }))
     .mutation(async ({ ctx, input }) => {
+      const group = (await transactionViews(ctx.db, ctx.timeZone)).filter(
+        (transaction) =>
+          transaction.condition === 'unassigned' &&
+          !transaction.authorization &&
+          transaction.rawToken === input.rawToken,
+      )
+      if (group.length === 0) return refuse('notFound')
+      const by = { userId: ctx.user.id, at: ctx.now() }
       await ctx.db.transaction(async (tx) => {
-        // Holds the Transaction, so that no Draft and no second dismissal takes it meanwhile.
-        const [transaction] = await tx
-          .select({ id: transactions.id })
-          .from(transactions)
-          .where(eq(transactions.id, input.id))
-          .for('update')
-        if (!transaction) return refuse('notFound')
-        const [line] = await tx
-          .select({ state: invoices.state })
-          .from(invoiceLines)
-          .innerJoin(invoices, eq(invoices.id, invoiceLines.invoiceId))
-          // A line a cancellation released holds the Transaction no longer.
-          .where(and(eq(invoiceLines.transactionId, input.id), not(invoiceLines.released)))
-        if (line) {
-          return refuse(
-            line.state === 'issued' ? 'transactionOnIssuedDocument' : 'transactionOnDraft',
-          )
-        }
-        const inForce = await tx
-          .select({ id: dismissals.id })
-          .from(dismissals)
-          .where(and(eq(dismissals.transactionId, input.id), isNull(dismissals.restoredAt)))
-        if (inForce.length > 0) return refuse('transactionAlreadyDismissed')
-        await tx.insert(dismissals).values({
-          transactionId: input.id,
-          reason: input.reason,
-          dismissedBy: ctx.user.id,
-          dismissedAt: ctx.now(),
-        })
+        for (const { id } of group) await dismiss(tx, { id, reason: input.reason }, by)
       })
     }),
+
+  /**
+   * Releases a Held Transaction: accepts the reading difference as its
+   * quantity, and names the User. Only with both readings, and only when the
+   * end reading is not below the start reading. The release names the readings
+   * it accepts; no quantity is entered (spec sections 2.8 and 2.9).
+   */
+  release: procedure.input(id).mutation(async ({ ctx, input }) => {
+    await ctx.db.transaction(async (tx) => {
+      // Holds the Transaction, so that no sync changes the readings meanwhile.
+      const [transaction] = await tx
+        .select({
+          meterStartWh: transactions.meterStartWh,
+          meterStopWh: transactions.meterStopWh,
+          citrineosTotalKwh: transactions.citrineosTotalKwh,
+          released: releaseInForce,
+        })
+        .from(transactions)
+        .where(eq(transactions.id, input.id))
+        .for('update')
+      if (!transaction) return refuse('notFound')
+      // An issued Invoice has frozen the Transaction.
+      if ((await documentOf(tx, input.id)) === 'issued')
+        return refuse('transactionOnIssuedDocument')
+      const held = holdReasonOf(transaction)
+      if (!held || transaction.released) return refuse('transactionNotHeld')
+      const { meterStartWh, meterStopWh } = transaction
+      if (!releasable(held) || meterStartWh === null || meterStopWh === null)
+        return refuse('transactionNotReleasable')
+      await tx.insert(releases).values({
+        transactionId: input.id,
+        meterStartWh,
+        meterStopWh,
+        releasedBy: ctx.user.id,
+        releasedAt: ctx.now(),
+      })
+    })
+  }),
 
   /** Restores a Dismissed Transaction, and names the User. */
   restore: procedure.input(id).mutation(async ({ ctx, input }) => {

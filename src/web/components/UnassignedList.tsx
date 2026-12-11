@@ -20,16 +20,46 @@ type Authorization = {
   firstTransactionDay: string | null
 }
 
+type Group = {
+  authorization: Authorization | null
+  rawToken: string | null
+  transactionCount: number
+}
+
+/** The Unassigned Transactions without an Authorization that share a raw token, or have none. */
+type TokenGroup = { rawToken: string | null; transactionCount: number }
+
 /**
  * The Unassigned list: the Unassigned Transactions grouped by Authorization,
- * each group with "assign" and "exempt".
+ * each group with "assign" and "exempt"; and those without an Authorization
+ * grouped by raw token, which can only be dismissed.
  */
 export function UnassignedList() {
   const { t } = useTranslation()
   const format = useFormat()
   const groups = useQuery(api.transactions.unassigned.queryOptions())
   const [acting, setActing] = useState<{ act: 'assign' | 'exempt'; on: Authorization }>()
+  const [dismissing, setDismissing] = useState<TokenGroup>()
   const close = () => setActing(undefined)
+
+  const identityCells = ({ authorization, rawToken }: Group) =>
+    authorization
+      ? [
+          <Link
+            key="label"
+            to={`/authorizations/${authorization.id}`}
+            className="font-medium underline"
+          >
+            {authorization.label}
+          </Link>,
+          authorization.tokenValue,
+        ]
+      : [
+          <span key="label" className="text-muted-foreground">
+            {t('unassigned.withoutAuthorization')}
+          </span>,
+          rawToken ?? t('unassigned.noRawToken'),
+        ]
 
   return (
     <Card title={t('unassigned.title')} intro={t('unassigned.intro')}>
@@ -44,42 +74,100 @@ export function UnassignedList() {
           { label: t('unassigned.lastUse') },
           { label: '' },
         ]}
-        rows={(groups.data ?? []).map((group) => ({
-          key: group.authorization.id,
-          cells: [
-            <Link
-              key="label"
-              to={`/authorizations/${group.authorization.id}`}
-              className="font-medium underline"
-            >
-              {group.authorization.label}
-            </Link>,
-            group.authorization.tokenValue,
-            group.transactionCount,
-            format.kwh(group.totalKwh),
-            format.time(group.firstUse),
-            format.time(group.lastUse),
-            <span key="actions" className="inline-flex gap-2">
-              <Button
-                size="sm"
-                onClick={() => setActing({ act: 'assign', on: group.authorization })}
-              >
-                {t('unassigned.assign')}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setActing({ act: 'exempt', on: group.authorization })}
-              >
-                {t('unassigned.exempt')}
-              </Button>
-            </span>,
-          ],
-        }))}
+        rows={(groups.data ?? []).map((group) => {
+          const { authorization } = group
+          return {
+            key: authorization ? authorization.id : JSON.stringify(['token', group.rawToken]),
+            cells: [
+              ...identityCells(group),
+              group.transactionCount,
+              format.kwh(group.totalKwh),
+              format.time(group.firstUse),
+              format.time(group.lastUse),
+              authorization ? (
+                <span key="actions" className="inline-flex gap-2">
+                  <Button size="sm" onClick={() => setActing({ act: 'assign', on: authorization })}>
+                    {t('unassigned.assign')}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setActing({ act: 'exempt', on: authorization })}
+                  >
+                    {t('unassigned.exempt')}
+                  </Button>
+                </span>
+              ) : (
+                <Button
+                  key="dismiss"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setDismissing(group)}
+                >
+                  {t('transactions.dismiss')}
+                </Button>
+              ),
+            ],
+          }
+        })}
       />
+      {groups.data?.some((group) => !group.authorization) && (
+        <p className="mt-4 text-xs text-muted-foreground">
+          {t('unassigned.withoutAuthorizationHint')}
+        </p>
+      )}
       {acting?.act === 'assign' && <AssignDialog authorization={acting.on} onClose={close} />}
       {acting?.act === 'exempt' && <ExemptDialog authorization={acting.on} onClose={close} />}
+      {dismissing && (
+        <DismissGroupDialog group={dismissing} onClose={() => setDismissing(undefined)} />
+      )}
     </Card>
+  )
+}
+
+/** Dismisses the Unassigned Transactions without an Authorization of one raw token, with one reason. */
+function DismissGroupDialog({ group, onClose }: { group: TokenGroup; onClose: () => void }) {
+  const { t } = useTranslation()
+  const [reason, setReason] = useState('')
+  const dismiss = useMutation(
+    api.transactions.dismissWithoutAuthorization.mutationOptions({ onSuccess: onClose }),
+  )
+
+  return (
+    <Dialog title={t('unassigned.dismissGroupTitle')} onClose={onClose}>
+      <p className="mb-4 text-sm text-muted-foreground">
+        {t('unassigned.dismissGroupIntro', {
+          count: group.transactionCount,
+          token: group.rawToken ?? t('unassigned.noRawToken'),
+        })}
+      </p>
+      <form
+        className="grid gap-4"
+        onSubmit={(event) => {
+          event.preventDefault()
+          dismiss.mutate({ rawToken: group.rawToken, reason })
+        }}
+      >
+        <Field label={t('transactions.dismissReason')}>
+          {(id) => (
+            <Input
+              id={id}
+              required
+              pattern=".*\S.*"
+              maxLength={500}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          )}
+        </Field>
+        <DialogActions
+          submitLabel={t('transactions.dismiss')}
+          pending={dismiss.isPending}
+          error={dismiss.error}
+          onClose={onClose}
+        />
+      </form>
+    </Dialog>
   )
 }
 
