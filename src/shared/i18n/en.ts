@@ -89,6 +89,11 @@ export const en: Messages = {
     country: 'Country (code, e.g. DE)',
   },
   refusals: {
+    notPurgeable:
+      'Something you selected can no longer be purged. The Purge list was reloaded; please select again.',
+    purgeLeavesDocumentBehind:
+      'A selected document can only be purged together with the documents named beside it. Select them too.',
+    userHasActs: 'A recorded act names this User. The record cannot be deleted.',
     customerArchived:
       'This Customer is archived. It gets no Assignments and no Drafts. Restore it first.',
     customerNotArchived: 'This Customer is not archived.',
@@ -556,6 +561,64 @@ export const en: Messages = {
     nextCounterHint: 'The counter of the next number.',
     nextNumber: 'Next number: {{number}}',
     nextNumberAfterSave: 'Next number after saving: {{number}}',
+  },
+  retention: {
+    horizon: {
+      title: 'Retention horizon',
+      intro:
+        'Transactions that never reach a document (Unassigned, Dismissed, Held and exempt Transactions, and those of zero quantity) can be purged this many years after the end of the year they started in. The sync ignores Transactions that are older, so that purged Transactions are not copied back from CitrineOS.',
+      years: 'Years after the end of the year',
+      hint: 'Default: {{years}} years. Today the sync copies Transactions that started on {{day}} or later. Do not set it longer than the shortest Retention Period: otherwise the sync copies the Transactions of purged documents back.',
+    },
+    purge: {
+      title: 'Purge list',
+      intro:
+        'What has passed its Retention Period or the retention horizon. Nothing is deleted automatically: you select and confirm. A Purge cannot be undone. An open tax assessment or audit can extend the time documents must be kept; check before you purge.',
+      empty: 'Nothing has passed its Retention Period or the retention horizon.',
+      documents: 'Documents after their Retention Period',
+      transactions: 'Transactions on no document, past the retention horizon',
+      assignments: 'Ended Assignments nothing refers to',
+      exemptions: 'Ended Exemptions nothing refers to',
+      select: 'Select',
+      selectAll: 'Select all',
+      selectNone: 'Select none',
+      number: 'Number',
+      kind: 'Kind',
+      kinds: {
+        invoice: 'Invoice',
+        cancellationInvoice: '{{cancellationInvoice}}',
+        chargingReceipt: 'Charging Receipt',
+      },
+      issuedOn: 'Date of Issue',
+      retainedUntil: 'Retained until',
+      customer: 'Customer',
+      together: 'only together with {{numbers}}',
+      started: 'Start',
+      station: 'Station',
+      authorization: 'Authorization',
+      condition: 'Condition',
+      period: 'Period',
+      purge: 'Purge selected ({{count}})',
+      confirmTitle: 'Purge for good',
+      confirm:
+        'You are about to delete for good: {{documents}} documents with their PDFs, Deliveries and Transactions, {{transactions}} Transactions on no document, {{assignments}} Assignments and {{exemptions}} Exemptions. Of every document only number, kind, date of Issue, Customer Number and this Purge with your name stay. This cannot be undone.',
+      confirmButton: 'Purge now',
+      done: 'Purged: {{documents}} documents, {{transactions}} Transactions, {{assignments}} Assignments, {{exemptions}} Exemptions, {{customers}} Archived Customers.',
+    },
+    users: {
+      title: 'Users',
+      intro:
+        'Everyone who has logged in. A User record is created at the first login and cannot be edited here; access is managed in the login provider. A record stays as long as a retained act names it. A User who never performed a recorded act can be deleted.',
+      name: 'Name',
+      email: 'Email',
+      firstLogin: 'First login',
+      lastLogin: 'Last login',
+      delete: 'Delete',
+      deleteTitle: 'Delete User',
+      deleteConfirm:
+        'Delete the User record of {{name}}? An open session of this User ends. A new record is created if the person logs in again.',
+      named: 'named by recorded acts',
+    },
   },
   tariffs: {
     intro:

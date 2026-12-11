@@ -7,6 +7,7 @@ import { documentsRouter } from './documents.ts'
 import { invoicesRouter } from './invoices.ts'
 import { invoicingRunRouter } from './invoicing-run.ts'
 import { numberRangesRouter, operatorRouter } from './operator.ts'
+import { retentionRouter, usersRouter } from './retention.ts'
 import { stationsRouter } from './stations.ts'
 import { syncRouter } from './sync.ts'
 import { priceVersionsRouter, tariffsRouter } from './tariffs.ts'
@@ -56,6 +57,8 @@ export const appRouter = router({
   deliveries: deliveriesRouter,
   taxRegime: taxRegimeRouter,
   referenceValues: referenceValuesRouter,
+  retention: retentionRouter,
+  users: usersRouter,
 })
 
 export type AppRouter = typeof appRouter

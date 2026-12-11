@@ -58,6 +58,9 @@ export const refusals = [
   'customerHasIssuedDocuments',
   'customerWithoutIssuedDocuments',
   'customerArchiveBlocked',
+  'notPurgeable',
+  'purgeLeavesDocumentBehind',
+  'userHasActs',
 ] as const
 
 export type Refusal = (typeof refusals)[number]

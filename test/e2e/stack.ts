@@ -62,9 +62,12 @@ async function startStack(postgresUrl: string) {
 
   const database = await openDatabase(result.config.databaseUrl)
   await database.migrate()
+  // The clock of the application: the real one, moved ahead by what a test asked for.
+  let ahead = 0
   const app = await buildApp({
     config: result.config,
     db: database.db,
+    now: () => new Date(Date.now() + ahead),
     citrineos: citrineosAdapter(fakeHasura('2.1.0').transport),
     webRoot: builtWebUi,
   })
@@ -74,6 +77,9 @@ async function startStack(postgresUrl: string) {
     url,
     provider,
     smtp,
+    advanceClock(milliseconds: number) {
+      ahead += milliseconds
+    },
     async stop() {
       await app.close()
       await database.close()
@@ -83,7 +89,13 @@ async function startStack(postgresUrl: string) {
   }
 }
 
-export type Stack = { url: string; provider: FakeOidcProvider; smtp: FakeSmtpServer }
+export type Stack = {
+  url: string
+  provider: FakeOidcProvider
+  smtp: FakeSmtpServer
+  /** Moves the clock of the application ahead; sessions run out like everything else. */
+  advanceClock: (milliseconds: number) => void
+}
 
 /**
  * `test` with an application of its own per test, so that no test sees what

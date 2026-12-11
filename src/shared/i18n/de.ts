@@ -74,6 +74,12 @@ export const de = {
     country: 'Land (Kürzel, z. B. DE)',
   },
   refusals: {
+    notPurgeable:
+      'Etwas aus Ihrer Auswahl kann nicht mehr gelöscht werden. Die Löschliste wurde neu geladen; bitte wählen Sie erneut aus.',
+    purgeLeavesDocumentBehind:
+      'Ein ausgewähltes Dokument kann nur zusammen mit den daneben genannten Dokumenten gelöscht werden. Wählen Sie diese mit aus.',
+    userHasActs:
+      'Eine aufgezeichnete Handlung nennt diesen Benutzer. Der Eintrag kann nicht gelöscht werden.',
     customerArchived:
       'Dieser Kunde ist archiviert. Er erhält keine Zuordnungen und keine Entwürfe. Stellen Sie ihn zuerst wieder her.',
     customerNotArchived: 'Dieser Kunde ist nicht archiviert.',
@@ -471,6 +477,64 @@ export const de = {
       'Ladevorgänge, die in einer Befreiung beginnen, werden nicht abgerechnet, zum Beispiel die der eigenen Karte des Betreibers.',
     validFrom: 'Befreit ab',
     validTo: 'Befreit bis (optional)',
+  },
+  retention: {
+    horizon: {
+      title: 'Aufbewahrungshorizont',
+      intro:
+        'Ladevorgänge, die nie auf ein Dokument kommen (nicht zugeordnete, verworfene, zurückgehaltene und befreite Ladevorgänge sowie solche ohne Menge), können so viele Jahre nach dem Ende des Jahres gelöscht werden, in dem sie begonnen haben. Die Synchronisierung ignoriert ältere Ladevorgänge, damit gelöschte Ladevorgänge nicht wieder aus CitrineOS kopiert werden.',
+      years: 'Jahre nach Jahresende',
+      hint: 'Standard: {{years}} Jahre. Heute kopiert die Synchronisierung Ladevorgänge, die am {{day}} oder später begonnen haben. Nicht länger als die kürzeste Aufbewahrungsfrist einstellen: sonst kopiert die Synchronisierung die Ladevorgänge gelöschter Dokumente wieder zurück.',
+    },
+    purge: {
+      title: 'Löschliste',
+      intro:
+        'Was seine Aufbewahrungsfrist oder den Aufbewahrungshorizont überschritten hat. Nichts wird automatisch gelöscht: Sie wählen aus und bestätigen. Eine Löschung kann nicht rückgängig gemacht werden. Eine offene Steuerfestsetzung oder Prüfung kann die Aufbewahrungspflicht verlängern; prüfen Sie das vor dem Löschen.',
+      empty: 'Nichts hat seine Aufbewahrungsfrist oder den Aufbewahrungshorizont überschritten.',
+      documents: 'Dokumente nach Ablauf der Aufbewahrungsfrist',
+      transactions: 'Ladevorgänge auf keinem Dokument, jenseits des Aufbewahrungshorizonts',
+      assignments: 'Beendete Zuordnungen, auf die sich nichts mehr bezieht',
+      exemptions: 'Beendete Befreiungen, auf die sich nichts mehr bezieht',
+      select: 'Auswählen',
+      selectAll: 'Alle auswählen',
+      selectNone: 'Keine auswählen',
+      number: 'Nummer',
+      kind: 'Art',
+      kinds: {
+        invoice: 'Rechnung',
+        cancellationInvoice: '{{cancellationInvoice}}',
+        chargingReceipt: 'Ladebeleg',
+      },
+      issuedOn: 'Ausstellungsdatum',
+      retainedUntil: 'Aufzubewahren bis',
+      customer: 'Kunde',
+      together: 'nur zusammen mit {{numbers}}',
+      started: 'Beginn',
+      station: 'Ladestation',
+      authorization: 'Autorisierung',
+      condition: 'Zustand',
+      period: 'Zeitraum',
+      purge: 'Auswahl löschen ({{count}})',
+      confirmTitle: 'Endgültig löschen',
+      confirm:
+        'Sie löschen endgültig: {{documents}} Dokumente mit ihren PDFs, Zustellungen und Ladevorgänge, {{transactions}} Ladevorgänge auf keinem Dokument, {{assignments}} Zuordnungen und {{exemptions}} Befreiungen. Von jedem Dokument bleiben nur Nummer, Art, Ausstellungsdatum, Kundennummer und diese Löschung mit Ihrem Namen. Das kann nicht rückgängig gemacht werden.',
+      confirmButton: 'Jetzt löschen',
+      done: 'Gelöscht: {{documents}} Dokumente, {{transactions}} Ladevorgänge, {{assignments}} Zuordnungen, {{exemptions}} Befreiungen, {{customers}} archivierte Kunden.',
+    },
+    users: {
+      title: 'Benutzer',
+      intro:
+        'Alle, die sich angemeldet haben. Ein Benutzer wird bei der ersten Anmeldung angelegt und kann hier nicht bearbeitet werden; der Zugang wird im Anmeldedienst verwaltet. Ein Eintrag bleibt, solange eine aufbewahrte Handlung ihn nennt. Ein Benutzer, der nie eine aufgezeichnete Handlung vorgenommen hat, kann gelöscht werden.',
+      name: 'Name',
+      email: 'E-Mail',
+      firstLogin: 'Erste Anmeldung',
+      lastLogin: 'Letzte Anmeldung',
+      delete: 'Löschen',
+      deleteTitle: 'Benutzer löschen',
+      deleteConfirm:
+        'Den Benutzer {{name}} löschen? Eine offene Sitzung dieses Benutzers endet. Meldet sich die Person erneut an, wird ein neuer Eintrag angelegt.',
+      named: 'in aufgezeichneten Handlungen genannt',
+    },
   },
   tariffs: {
     intro:

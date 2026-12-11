@@ -1,6 +1,5 @@
 import { sql } from 'drizzle-orm'
 import {
-  type AnyPgColumn,
   bigint,
   boolean,
   check,
@@ -681,9 +680,8 @@ export const invoices = pgTable(
      * On a Cancellation Invoice: the Invoice it cancels. An Invoice is
      * cancelled once at most, and a Cancellation Invoice never (a trigger).
      */
-    cancelsInvoiceId: uuid('cancels_invoice_id')
-      .unique()
-      .references((): AnyPgColumn => invoices.id),
+    // No foreign key: the Invoice may be purged first, and its stub keeps the id.
+    cancelsInvoiceId: uuid('cancels_invoice_id').unique(),
     /** Why the User cancelled; on a Cancellation Invoice only, never printed. */
     cancellationReason: text('cancellation_reason'),
     /**
@@ -958,9 +956,8 @@ export const chargingReceipts = pgTable(
      * On a replacement: the withdrawn Charging Receipt it replaces, set at
      * Issue. A withdrawn Charging Receipt is replaced at most once.
      */
-    replacesChargingReceiptId: uuid('replaces_charging_receipt_id')
-      .unique()
-      .references((): AnyPgColumn => chargingReceipts.id),
+    // No foreign key: the withdrawn one may be purged first, and its stub keeps the id.
+    replacesChargingReceiptId: uuid('replaces_charging_receipt_id').unique(),
 
     // The Withdrawal: absent until a User withdraws the issued Charging Receipt.
     withdrawnAt: instant('withdrawn_at'),
@@ -1148,6 +1145,56 @@ export const discrepancies = pgTable(
     check(
       'discrepancies_acknowledgement_check',
       sql`(${t.acknowledgedAt} IS NULL) = (${t.acknowledgedBy} IS NULL) AND (${t.acknowledgementNote} = '' OR ${t.acknowledgedAt} IS NOT NULL)`,
+    ),
+  ],
+)
+
+/**
+ * The retention horizon (spec section 12.3): how many years after the end of
+ * the year it started in a Transaction on no document may be purged, and from
+ * when on the sync ignores it. One row; while there is none it is 3 years.
+ */
+export const retentionHorizon = pgTable(
+  'retention_horizon',
+  {
+    id: boolean('id').primaryKey().default(true),
+    years: integer('years').notNull(),
+  },
+  (t) => [
+    check('retention_horizon_single_row_check', sql`${t.id}`),
+    check('retention_horizon_years_check', sql`${t.years} BETWEEN 0 AND 99`),
+  ],
+)
+
+/** The years of the retention horizon while the Operator has set none. */
+export const DEFAULT_RETENTION_HORIZON_YEARS = 3
+
+/**
+ * The stub of a purged document (spec section 12.4, ADR 0010): what stays
+ * for good once a Purge removed the document, its PDF and its data. It holds
+ * the number, the kind of document, the date of Issue, the Customer Number
+ * and the Purge with its User and time, and nothing else about the Customer.
+ * It keeps the id of the document, so that a remaining document that names
+ * the purged one still resolves. A database trigger keeps a stub from ever
+ * being changed or deleted.
+ */
+export const documentStubs = pgTable(
+  'document_stubs',
+  {
+    id: uuid('id').primaryKey(),
+    number: text('number').notNull().unique(),
+    kind: text('kind').$type<'invoice' | 'cancellationInvoice' | 'chargingReceipt'>().notNull(),
+    issuedOn: day('issued_on').notNull(),
+    customerNumber: integer('customer_number').notNull(),
+    purgedBy: uuid('purged_by')
+      .notNull()
+      .references(() => users.id),
+    purgedAt: instant('purged_at').notNull(),
+  },
+  (t) => [
+    check(
+      'document_stubs_kind_check',
+      sql`${t.kind} IN ('invoice', 'cancellationInvoice', 'chargingReceipt')`,
     ),
   ],
 )

@@ -641,6 +641,50 @@ export const receiptLinesTable: Table<ReceiptLineRow> = {
 }
 
 /**
+ * A purged document (spec section 12.4): what its stub kept. The export shows
+ * the number, the kind, the date of Issue and the Customer Number, and has
+ * nothing else of it: no amounts, no lines and no PDF.
+ */
+export type ExportStub = {
+  number: string
+  kind: 'invoice' | 'cancellationInvoice' | 'chargingReceipt'
+  issuedOn: Day
+  customerNumber: number
+}
+
+export const purgedDocumentsTable: Table<ExportStub> = {
+  file: 'purged_documents.csv',
+  de: 'Die Dokumente, die in der Spanne ausgestellt und nach Ablauf ihrer Aufbewahrungsfrist gelöscht wurden: eine Zeile je Dokument. Von ihnen gibt es nur noch diese Angaben; in den übrigen Tabellen und bei den PDFs fehlen sie.',
+  en: 'The documents issued in the span that were purged after their Retention Period ended: one row per document. Only this data is left of them; they are in none of the other tables and have no PDF.',
+  columns: [
+    {
+      name: 'number',
+      de: 'Nummer des Dokuments.',
+      en: 'Number of the document.',
+      value: (row) => row.number,
+    },
+    {
+      name: 'kind',
+      de: 'Art: invoice = Rechnung, cancellationInvoice = Stornorechnung, chargingReceipt = Ladebeleg.',
+      en: 'Kind: invoice = Invoice, cancellationInvoice = Cancellation Invoice, chargingReceipt = Charging Receipt.',
+      value: (row) => row.kind,
+    },
+    {
+      name: 'issue_date',
+      de: 'Ausstellungsdatum.',
+      en: 'Date of Issue.',
+      value: (row) => row.issuedOn,
+    },
+    {
+      name: 'customer_number',
+      de: 'Kundennummer.',
+      en: 'Customer Number.',
+      value: (row) => row.customerNumber,
+    },
+  ],
+}
+
+/**
  * A table as CSV by RFC 4180: UTF-8, comma-separated, a header line, CRLF
  * line ends. A field is quoted where a comma, a quote or a line break is in it.
  */
@@ -660,10 +704,11 @@ export function csvOf<R>(table: Table<R>, rows: readonly R[]): string {
   )
 }
 
-/** The five tables of an export over these documents, each as a CSV file by its file name. */
+/** The six tables of an export over these documents, each as a CSV file by its file name. */
 export function tablesOf(
   invoices: readonly ExportInvoice[],
   receipts: readonly ExportReceipt[],
+  purged: readonly ExportStub[] = [],
 ): { file: string; content: string }[] {
   return [
     { file: invoiceTable.file, content: csvOf(invoiceTable, invoices) },
@@ -686,6 +731,7 @@ export function tablesOf(
         receipts.flatMap((of) => of.lines.map((line) => ({ number: of.number, line }))),
       ),
     },
+    { file: purgedDocumentsTable.file, content: csvOf(purgedDocumentsTable, purged) },
   ]
 }
 
@@ -696,4 +742,5 @@ export const tables: readonly Table<never>[] = [
   invoiceLinesTable,
   receiptTable,
   receiptLinesTable,
+  purgedDocumentsTable,
 ]

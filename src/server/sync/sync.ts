@@ -1,4 +1,5 @@
 import { type AnyColumn, sql } from 'drizzle-orm'
+import { dayOf } from '../billing/rules.ts'
 import type { CitrineosReader, CitrineosSnapshot } from '../citrineos/adapter.ts'
 import type { Database } from '../db/client.ts'
 import {
@@ -15,6 +16,8 @@ import {
 import { reviewDiscrepancies, reviewSyncedTransactions } from '../discrepancies/discrepancies.ts'
 import type { CopiedFields } from '../discrepancies/rules.ts'
 import { settleDrafts } from '../invoicing/drafts.ts'
+import { retentionHorizonYears } from '../retention/horizon.ts'
+import { firstDayTheSyncCopies } from '../retention/retention.ts'
 
 /** What a sync did: Transactions newly copied, Authorizations and Stations seen. */
 export type SyncResult = { transactions: number; authorizations: number; stations: number }
@@ -87,7 +90,22 @@ export function syncOperation(
           const snapshot = await citrineos.read()
           // A savepoint: a copy that fails halfway is undone, and the reason can still be stored.
           const result = await tx.transaction(async (copying) => {
-            const copied = await copy(copying, snapshot, now())
+            // A Transaction that started before the retention horizon is ignored, so
+            // that a purged one is not copied back (spec section 3.3).
+            const first = firstDayTheSyncCopies(
+              dayOf(now(), timeZone),
+              await retentionHorizonYears(copying),
+            )
+            const copied = await copy(
+              copying,
+              {
+                ...snapshot,
+                transactions: snapshot.transactions.filter(
+                  (transaction) => dayOf(transaction.startedAt, timeZone) >= first,
+                ),
+              },
+              now(),
+            )
             // A Transaction whose quantity dropped to zero leaves its Draft (spec section 3.4).
             await settleDrafts(copying, timeZone)
             // Whatever changed an Assignment, an Exemption or a household price since is seen here at the latest.
