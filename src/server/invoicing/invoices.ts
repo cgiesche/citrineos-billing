@@ -256,6 +256,8 @@ const buyerOf = (customer: typeof customers.$inferSelect): FrozenBuyer => ({
   customerNumber: customer.customerNumber,
   kind: customer.kind,
   name: customer.name,
+  contactPerson: customer.contactPerson,
+  taxIdentifiers: customer.taxIdentifiers,
   street: customer.street,
   postalCode: customer.postalCode,
   city: customer.city,

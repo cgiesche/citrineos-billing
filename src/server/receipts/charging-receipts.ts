@@ -427,6 +427,7 @@ async function draftContent(db: Db, receipt: ReceiptRow, clock: Clock) {
   const recipient: FrozenRecipient = {
     customerNumber: customer.customerNumber,
     name: customer.name,
+    contactPerson: customer.contactPerson,
     street: customer.street,
     postalCode: customer.postalCode,
     city: customer.city,

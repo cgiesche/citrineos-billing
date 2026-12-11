@@ -614,10 +614,17 @@ export type FrozenSeller = FrozenParty & {
   /** The footer text in the language of the document. */
   footerText: string
 }
-/** The buyer of the EN 16931 model: the Customer at Issue. */
+/**
+ * The buyer of the EN 16931 model: the Customer at Issue. An Invoice issued
+ * before the contact person and the tax identifiers were frozen holds neither.
+ */
 export type FrozenBuyer = FrozenParty & {
   customerNumber: number
   kind: 'private' | 'business'
+  /** Of a business: its contact person; empty for none. */
+  contactPerson?: string
+  /** The buyer identifiers of the model, as the Jurisdiction declares them; a private person has none. */
+  taxIdentifiers?: PartyIdentifier[]
   /** The Customer Reference, the buyer reference of the model; empty for none. */
   customerReference: string
 }
@@ -876,8 +883,16 @@ export type FrozenIssuer = FrozenParty & {
   /** The footer text in the language of the document. */
   footerText: string
 }
-/** The Customer at Issue, as a Charging Receipt names it; the address may be empty. */
-export type FrozenRecipient = FrozenParty & { customerNumber: number }
+/**
+ * The Customer at Issue, as a Charging Receipt names it; the address may be
+ * empty. A Charging Receipt issued before the contact person was frozen holds
+ * none.
+ */
+export type FrozenRecipient = FrozenParty & {
+  customerNumber: number
+  /** Of a business: its contact person; empty for none. */
+  contactPerson?: string
+}
 /**
  * A Station as a Charging Receipt names it, once for all of its lines: its
  * name, its meter serial number where CitrineOS held one, and its Metering

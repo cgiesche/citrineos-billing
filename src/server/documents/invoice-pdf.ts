@@ -260,6 +260,10 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     ...(document.buyer.customerReference
       ? [[texts.customerReference, document.buyer.customerReference] as [string, string]]
       : []),
+    ...(document.buyer.taxIdentifiers ?? []).map(({ scheme, value }): [string, string] => [
+      texts.customerIdentifier(legal.taxIdentifierLabels[scheme] ?? scheme),
+      value,
+    ]),
     [texts.period, `${day(document.period.from)} – ${day(document.period.to)}`],
   ]
 

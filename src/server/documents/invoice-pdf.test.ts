@@ -351,6 +351,38 @@ describe('the header block', () => {
   })
 })
 
+describe('a business Customer', () => {
+  const business: InvoiceDocument = {
+    ...document,
+    buyer: {
+      ...document.buyer,
+      kind: 'business',
+      name: 'Fuhrpark Beispiel GmbH',
+      contactPerson: 'Petra Muster',
+      taxIdentifiers: [{ scheme: 'ustIdNr', value: 'DE123456789' }],
+    },
+  }
+
+  it('is addressed with its contact person under the company name', async () => {
+    expect(await textOf(await renderInvoicePdf(business))).toMatch(
+      /Fuhrpark Beispiel GmbH\s+Petra Muster\s+Heidestraße 17/,
+    )
+  })
+
+  it("has its tax identifier in the header block, told apart from the Operator's", async () => {
+    expect(await textOf(await renderInvoicePdf(business))).toContain(
+      'USt-IdNr. (Kunde) DE123456789',
+    )
+  })
+
+  it('has neither on an Invoice that froze none, as every Invoice issued before they were frozen', async () => {
+    const text = await textOf(await renderInvoicePdf(document))
+
+    expect(text).not.toContain('(Kunde)')
+    expect(text).toMatch(/Erika Mustermann\s+Heidestraße 17/)
+  })
+})
+
 describe('the Stations of an Invoice', () => {
   const [first, second] = document.lines as [
     InvoiceDocument['lines'][number],

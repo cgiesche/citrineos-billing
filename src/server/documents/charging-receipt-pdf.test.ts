@@ -179,6 +179,21 @@ describe('the PDF of an issued Charging Receipt', () => {
     expect(text).not.toContain('Heidestraße')
   })
 
+  it('addresses a business Customer with its contact person under the company name', async () => {
+    const text = await textOf(
+      await renderChargingReceiptPdf({
+        ...document,
+        recipient: {
+          ...document.recipient,
+          name: 'Fuhrpark Beispiel GmbH',
+          contactPerson: 'Petra Muster',
+        },
+      }),
+    )
+
+    expect(text).toMatch(/Fuhrpark Beispiel GmbH\s+Petra Muster\s+Heidestraße 17/)
+  })
+
   it('shows the vehicle reference and the employer of the Assignment', async () => {
     const text = await textOf(await renderChargingReceiptPdf(document))
 
