@@ -2,10 +2,9 @@ import { useTranslation } from 'react-i18next'
 import { Field } from '@/components/Field'
 import { Select } from '@/components/ui/input'
 
-/**
- * The choice of a Billing Mode. Only "invoiced" can be chosen until
- * receipt-only Assignments exist; the other one is shown and disabled.
- */
+export type BillingMode = 'invoiced' | 'receiptOnly'
+
+/** The choice of a Billing Mode: invoiced or receipt-only. */
 export function BillingModeField({
   label,
   value,
@@ -13,8 +12,8 @@ export function BillingModeField({
   fixedAfterwards = false,
 }: {
   label?: string
-  value: 'invoiced'
-  onChange: (next: 'invoiced') => void
+  value: BillingMode
+  onChange: (next: BillingMode) => void
   /** On an Assignment: says that the choice cannot be changed later. */
   fixedAfterwards?: boolean
 }) {
@@ -28,12 +27,10 @@ export function BillingModeField({
         <Select
           id={id}
           value={value}
-          onChange={(event) => onChange(event.target.value as 'invoiced')}
+          onChange={(event) => onChange(event.target.value as BillingMode)}
         >
           <option value="invoiced">{t('assignments.billingModes.invoiced')}</option>
-          <option value="receiptOnly" disabled>
-            {t('assignments.billingModes.receiptOnly')}
-          </option>
+          <option value="receiptOnly">{t('assignments.billingModes.receiptOnly')}</option>
         </Select>
       )}
     </Field>

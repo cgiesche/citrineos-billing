@@ -15,9 +15,11 @@ it('applies the checked-in migrations to an empty database, and again without ch
   expect(tables.rows.map((row) => row.table_name)).toEqual([
     'assignments',
     'authorizations',
+    'cost_basis_changes',
     'customers',
     'dismissals',
     'exemptions',
+    'household_prices',
     'invoice_lines',
     'invoices',
     'login_attempts',

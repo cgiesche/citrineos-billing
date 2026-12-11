@@ -477,7 +477,7 @@ describe('the condition of a Transaction', () => {
   const condition = (
     startedAt: string,
     transaction: Partial<Parameters<typeof conditionOf>[0]> = {},
-    facts: { document?: 'draft' | 'issued' | null; dismissed?: boolean } = {},
+    facts: Partial<Parameters<typeof conditionOf<(typeof assignments)[number]>>[1]> = {},
   ) =>
     conditionOf(
       {
@@ -537,6 +537,46 @@ describe('the condition of a Transaction', () => {
 
   it('is not priceable without an end time, whose day would decide the VAT rate', () => {
     expect(condition('2026-12-15T12:00:00Z', { endedAt: null })).toBe('notPriceable')
+  })
+
+  describe('under a receipt-only Assignment', () => {
+    // The Assignment of "fleet" is receipt-only; its Cost Basis has a value from 16 December on.
+    const receiptOnly = (startedAt: string, transaction = {}, facts = {}) =>
+      condition(
+        startedAt,
+        { authorizationId: 'fleet', ...transaction },
+        {
+          valuedByCostBasis: (assignment: (typeof assignments)[number], startDay: string) =>
+            assignment.authorizationId === 'fleet' ? startDay >= '2026-12-16' : undefined,
+          // A Tariff never prices it: Price Versions that would are not asked.
+          priceVersionsOf: () => [{ validFrom: '2026-01-01' }],
+          ...facts,
+        },
+      )
+
+    it('is an Unreceipted Transaction when its Cost Basis values it, never an Uninvoiced one', () => {
+      expect(receiptOnly('2026-12-16T12:00:00Z')).toBe('unreceipted')
+    })
+
+    it('is not priceable when the Cost Basis has no value for its start day', () => {
+      expect(receiptOnly('2026-12-15T12:00:00Z')).toBe('notPriceable')
+    })
+
+    it('needs no end time, since no VAT rate hangs on its day', () => {
+      expect(receiptOnly('2026-12-16T12:00:00Z', { endedAt: null })).toBe('unreceipted')
+    })
+
+    it('is held, zero quantity or dismissed like any other', () => {
+      expect(receiptOnly('2026-12-16T12:00:00Z', { meterStopWh: null })).toBe('held')
+      expect(receiptOnly('2026-12-16T12:00:00Z', { meterStopWh: 1000, citrineosTotalKwh: 0 })).toBe(
+        'zeroQuantity',
+      )
+      expect(receiptOnly('2026-12-16T12:00:00Z', {}, { dismissed: true })).toBe('dismissed')
+    })
+
+    it('leaves the Transactions of an invoiced Assignment as they are', () => {
+      expect(receiptOnly('2026-12-15T12:00:00Z', { authorizationId: 'card' })).toBe('uninvoiced')
+    })
   })
 
   it('is zero quantity at 0 kWh, assigned or not', () => {

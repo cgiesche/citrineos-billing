@@ -70,7 +70,7 @@ export const transactionsRouter = router({
   list: procedure
     .input(z.object({ condition: z.enum(transactionConditions).optional() }).optional())
     .query(async ({ ctx, input }) =>
-      (await transactionViews(ctx.db, ctx.timeZone))
+      (await transactionViews(ctx.db, ctx))
         .filter((transaction) => !input?.condition || transaction.condition === input.condition)
         .map(({ quantityWh, authorization, startedAt, endedAt, ...transaction }) => ({
           ...transaction,
@@ -89,7 +89,7 @@ export const transactionsRouter = router({
    * token CitrineOS recorded, the ones without any last (spec section 14.1).
    */
   unassigned: procedure.query(async ({ ctx }) => {
-    const all = await transactionViews(ctx.db, ctx.timeZone)
+    const all = await transactionViews(ctx.db, ctx)
     const firstStart = new Map<string, Date>()
     for (const { authorization, startedAt } of all) {
       if (!authorization) continue
@@ -155,7 +155,7 @@ export const transactionsRouter = router({
   dismissWithoutAuthorization: procedure
     .input(z.object({ rawToken: z.string().nullable(), reason }))
     .mutation(async ({ ctx, input }) => {
-      const group = (await transactionViews(ctx.db, ctx.timeZone)).filter(
+      const group = (await transactionViews(ctx.db, ctx)).filter(
         (transaction) =>
           transaction.condition === 'unassigned' &&
           !transaction.authorization &&

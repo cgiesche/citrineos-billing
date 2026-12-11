@@ -3,6 +3,7 @@ import { dayOf, type Period } from '../billing/rules.ts'
 import { transactionViews } from '../billing/transaction-views.ts'
 import type { Db } from '../db/client.ts'
 import { customers, operator, stations, transactions } from '../db/schema.ts'
+import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
 import type { Invoicing } from './invoices.ts'
 import { type PreCheckItem, preCheckOf } from './run.ts'
 
@@ -22,12 +23,19 @@ export async function preCheck(
   db: Db,
   invoicing: Invoicing,
   period: Period,
-  timeZone: string,
+  { timeZone, jurisdiction }: { timeZone: string; jurisdiction: Jurisdiction },
 ): Promise<{ items: PreCheckItem[]; drafts: number }> {
-  const inPeriod = (await transactionViews(db, timeZone)).filter((transaction) => {
-    const startDay = dayOf(transaction.startedAt, timeZone)
-    return period.from <= startDay && startDay <= period.to
-  })
+  const inPeriod = (await transactionViews(db, { timeZone, jurisdiction })).filter(
+    (transaction) => {
+      const startDay = dayOf(transaction.startedAt, timeZone)
+      return (
+        period.from <= startDay &&
+        startDay <= period.to &&
+        // One without a Cost Basis value lacks no Price Version; its own item comes with the Charging Receipt.
+        !(transaction.receiptOnly && transaction.condition === 'notPriceable')
+      )
+    },
+  )
   const measured = new Map(
     (
       await db

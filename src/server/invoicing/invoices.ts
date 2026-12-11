@@ -317,7 +317,10 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
   const ofCustomer = await db
     .select()
     .from(assignments)
-    .where(eq(assignments.customerId, invoice.customerId))
+    // A receipt-only Assignment prices no line of an Invoice (ADR 0002).
+    .where(
+      and(eq(assignments.customerId, invoice.customerId), eq(assignments.billingMode, 'invoiced')),
+    )
   const tariffs = await tariffResolution(db)
   const { jurisdiction } = clock
   const tax = await taxRules(db, jurisdiction)
@@ -538,7 +541,14 @@ async function uninvoiced(db: Db, period: Period, timeZone: string, customerId?:
     .select(getTableColumns(assignments))
     .from(assignments)
     .innerJoin(customers, eq(customers.id, assignments.customerId))
-    .where(customerId ? eq(assignments.customerId, customerId) : undefined)
+    // Only an invoiced Assignment brings a Transaction onto an Invoice: a
+    // receipt-only one is valued by its Cost Basis, never by a Tariff (ADR 0002).
+    .where(
+      and(
+        eq(assignments.billingMode, 'invoiced'),
+        customerId ? eq(assignments.customerId, customerId) : undefined,
+      ),
+    )
     .orderBy(asc(customers.customerNumber))
   if (assigned.length === 0) return []
   const ofAuthorizations = [...new Set(assigned.map((assignment) => assignment.authorizationId))]

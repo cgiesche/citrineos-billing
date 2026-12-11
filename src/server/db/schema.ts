@@ -16,9 +16,11 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
+import type { CostBasisMethod } from '../../shared/cost-basis.ts'
 import type { Language } from '../../shared/i18n/index.ts'
 import { type MeteringStatement, meteringStatements } from '../../shared/metering-statement.ts'
 
@@ -186,7 +188,7 @@ export const customerKind = pgEnum('customer_kind', ['private', 'business'])
 /** Customer Numbers run from 10001; a sequence never hands a number out again. */
 export const customerNumbers = pgSequence('customer_number_seq', { startWith: 10001 })
 
-export const billingMode = pgEnum('billing_mode', ['invoiced'])
+export const billingMode = pgEnum('billing_mode', ['invoiced', 'receiptOnly'])
 
 /** An identifier of a party under a scheme its Jurisdiction declares. */
 export type PartyIdentifier = { scheme: string; value: string }
@@ -263,11 +265,72 @@ export const assignments = pgTable(
     validFrom: day('valid_from').notNull(),
     /** The last day it covers; absent while it is open-ended. */
     validTo: day('valid_to'),
+    /**
+     * Of a receipt-only Assignment, and of no other: the Cost Basis method
+     * from its start on, one of the core's or the code of a statutory one of
+     * the Jurisdiction (spec section 2.6).
+     */
+    costBasisMethod: text('cost_basis_method').$type<CostBasisMethod>(),
+    // Free text of a receipt-only Assignment; empty for an invoiced one. A
+    // Charging Receipt cannot be issued without the vehicle reference.
+    vehicleReference: text('vehicle_reference').notNull().default(''),
+    employerName: text('employer_name').notNull().default(''),
+    employerAddress: text('employer_address').notNull().default(''),
   },
   (t) => [
     index('assignments_customer_idx').on(t.customerId),
     index('assignments_authorization_idx').on(t.authorizationId),
     check('assignments_period_check', sql`${t.validTo} IS NULL OR ${t.validTo} >= ${t.validFrom}`),
+    // A receipt-only Assignment has a Cost Basis and no Tariff, an invoiced
+    // one no Cost Basis (ADR 0002).
+    check(
+      'assignments_cost_basis_check',
+      sql`(${t.billingMode} = 'invoiced') = (${t.costBasisMethod} IS NULL)`,
+    ),
+    check('assignments_tariff_check', sql`${t.billingMode} = 'invoiced' OR ${t.tariffId} IS NULL`),
+    check(
+      'assignments_receipt_details_check',
+      sql`${t.billingMode} <> 'invoiced' OR (${t.vehicleReference} = '' AND ${t.employerName} = '' AND ${t.employerAddress} = '')`,
+    ),
+  ],
+)
+
+/**
+ * A change of the Cost Basis method of a receipt-only Assignment: from this
+ * day on, the first of a year (the boundary the Jurisdiction sets), another
+ * method takes over (spec section 2.6).
+ */
+export const costBasisChanges = pgTable(
+  'cost_basis_changes',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    assignmentId: uuid('assignment_id')
+      .notNull()
+      .references(() => assignments.id, { onDelete: 'cascade' }),
+    validFrom: day('valid_from').notNull(),
+    method: text('method').$type<CostBasisMethod>().notNull(),
+  },
+  (t) => [unique('cost_basis_changes_day_key').on(t.assignmentId, t.validFrom)],
+)
+
+/**
+ * A household supplier price of a receipt-only Assignment: what a kWh costs
+ * the household from a day on, as the Operator entered it, in
+ * ten-thousandths of the currency unit. It can always be changed.
+ */
+export const householdPrices = pgTable(
+  'household_prices',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    assignmentId: uuid('assignment_id')
+      .notNull()
+      .references(() => assignments.id, { onDelete: 'cascade' }),
+    validFrom: day('valid_from').notNull(),
+    price: integer('price').notNull(),
+  },
+  (t) => [
+    unique('household_prices_day_key').on(t.assignmentId, t.validFrom),
+    check('household_prices_price_check', sql`${t.price} >= 0`),
   ],
 )
 

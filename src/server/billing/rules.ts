@@ -220,7 +220,9 @@ export function assignmentCovering<A extends AssignmentPeriod>(
  * freezes it: no other condition applies while it is on one. Otherwise a
  * Draft that holds it says so; a dismissal counts before anything the copy
  * itself shows; and a Transaction reaches a price only with a quantity above
- * zero and an Assignment that covers its start day.
+ * zero and an Assignment that covers its start day. Under a receipt-only
+ * Assignment it is an Unreceipted Transaction where an invoiced one makes it
+ * an Uninvoiced Transaction.
  */
 export function conditionOf<A extends AssignmentPeriod>(
   transaction: MeterReadings & {
@@ -237,6 +239,11 @@ export function conditionOf<A extends AssignmentPeriod>(
     exemptions: readonly AssignmentPeriod[]
     /** The Price Versions of the Tariff that applies to an Assignment. */
     priceVersionsOf: (assignment: A) => readonly { validFrom: Day }[]
+    /**
+     * For a receipt-only Assignment, whether its Cost Basis has a value for a
+     * Transaction that started on the day; nothing for an invoiced Assignment.
+     */
+    valuedByCostBasis?: (assignment: A, startDay: Day) => boolean | undefined
     timeZone: string
   },
 ): TransactionCondition {
@@ -250,6 +257,9 @@ export function conditionOf<A extends AssignmentPeriod>(
   if (assignmentCovering(facts.exemptions, transaction.authorizationId, startDay)) return 'exempt'
   const assignment = assignmentCovering(facts.assignments, transaction.authorizationId, startDay)
   if (!assignment) return 'unassigned'
+  // A receipt-only Assignment has no Tariff and no VAT: its Cost Basis decides.
+  const valued = facts.valuedByCostBasis?.(assignment, startDay)
+  if (valued !== undefined) return valued ? 'unreceipted' : 'notPriceable'
   // The end day decides the VAT rate: without an end there is no price.
   if (transaction.endedAt === null) return 'notPriceable'
   if (!priceVersionFor(startDay, facts.priceVersionsOf(assignment))) return 'notPriceable'
