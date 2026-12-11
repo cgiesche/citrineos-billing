@@ -7,7 +7,7 @@ import { DataTable } from '@/components/DataTable'
 import { Field } from '@/components/Field'
 import { PageTitle } from '@/components/PageTitle'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { Input, Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
 import { useFailureText } from '@/lib/refusal'
@@ -20,6 +20,7 @@ export function Tariffs() {
   const failureText = useFailureText()
   const tariffs = useQuery(api.tariffs.list.queryOptions())
   const [name, setName] = useState('')
+  const [priceKind, setPriceKind] = useState<'gross' | 'net'>('gross')
   const create = useMutation(
     api.tariffs.create.mutationOptions({
       onSuccess: (tariff) => navigate(`/tariffs/${tariff.id}`),
@@ -34,6 +35,7 @@ export function Tariffs() {
           empty={tariffs.isPending ? t('app.loading') : t('tariffs.empty')}
           columns={[
             { label: t('tariffs.name') },
+            { label: t('tariffs.priceKind') },
             { label: t('tariffs.status') },
             { label: t('tariffs.currentPrice'), align: 'right' },
             { label: t('tariffs.currentFlatFee'), align: 'right' },
@@ -45,6 +47,7 @@ export function Tariffs() {
               <Link key="name" to={`/tariffs/${tariff.id}`} className="font-medium underline">
                 {tariff.name}
               </Link>,
+              t(`tariffs.priceKinds.${tariff.priceKind}`),
               tariff.isDefault
                 ? t('tariffs.default')
                 : tariff.archived
@@ -63,7 +66,7 @@ export function Tariffs() {
           className="grid gap-4 sm:grid-cols-2"
           onSubmit={(event) => {
             event.preventDefault()
-            create.mutate({ name })
+            create.mutate({ name, priceKind })
           }}
         >
           <Field label={t('tariffs.name')} hint={t('tariffs.nameHint')}>
@@ -75,6 +78,18 @@ export function Tariffs() {
                 value={name}
                 onChange={(event) => setName(event.target.value)}
               />
+            )}
+          </Field>
+          <Field label={t('tariffs.priceKind')} hint={t('tariffs.priceKindHint')}>
+            {(id) => (
+              <Select
+                id={id}
+                value={priceKind}
+                onChange={(event) => setPriceKind(event.target.value === 'net' ? 'net' : 'gross')}
+              >
+                <option value="gross">{t('tariffs.priceKinds.gross')}</option>
+                <option value="net">{t('tariffs.priceKinds.net')}</option>
+              </Select>
             )}
           </Field>
           <div className="sm:col-span-2">

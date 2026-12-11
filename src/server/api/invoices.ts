@@ -19,11 +19,19 @@ export const invoicesRouter = router({
 
   get: service.input(id).query(({ ctx, input }) => ctx.invoicing.get(input.id)),
 
+  /**
+   * Creates the Drafts of a Customer for a period: one as a rule, one per Tax
+   * Regime and Price Kind where its Transactions fall under several. `id` is
+   * the first of them.
+   */
   createDraft: service
     .input(z.object({ customerId: z.uuid(), period }))
     .mutation(async ({ ctx, input }) => {
       try {
-        return await ctx.invoicing.createDraft(input.customerId, input.period)
+        const drafts = await ctx.invoicing.createDrafts(input.customerId, input.period)
+        const [first] = drafts
+        if (!first) return refuse('noTransactionsForDraft')
+        return { id: first.id, drafts }
       } catch (error) {
         // Another Draft took a Transaction in the same moment: the database refused the line.
         if (postgresErrorCode(error) === '23505') return refuse('noTransactionsForDraft')

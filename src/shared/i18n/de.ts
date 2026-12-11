@@ -121,8 +121,6 @@ export const de = {
       'Der andere Nummernkreis hat bereits dieses Format. Wählen Sie ein anderes Präfix.',
     numberFormatNotAllowed:
       'Dieses Format ist nach dem Recht, das für diese Instanz gilt, für diesen Nummernkreis nicht zulässig.',
-    draftSpansTaxRegimes:
-      'Die Ladevorgänge dieses Zeitraums fallen unter zwei Besteuerungsarten, weil die Besteuerungsart wechselt. Eine Rechnung liegt immer innerhalb einer Besteuerungsart. Wählen Sie einen Abrechnungszeitraum, der vor dem Wechsel endet oder mit ihm beginnt.',
     overrideExists:
       'Für diesen Referenzwert gibt es ab diesem Tag bereits eine Überschreibung. Entfernen Sie sie zuerst.',
     overrideNotForAYear:
@@ -277,6 +275,10 @@ export const de = {
       'Ohne Auswahl gilt der Standardtarif. Eine Änderung wirkt nur auf Ladevorgänge, die auf keiner ausgestellten Rechnung stehen.',
     defaultTariff: 'Standardtarif ({{name}})',
     archivedTariff: '{{name}} (archiviert)',
+    netTariffForPrivateCustomer:
+      'Dieser Kunde ist eine Privatperson, aber ein Tarif mit Nettopreisen gilt für die Zuordnung von {{labels}}. Das ist zulässig; die Rechnung weist dann Nettopreise aus und schlägt die Umsatzsteuer auf.',
+    bothPriceKinds:
+      'Die aktuellen Zuordnungen dieses Kunden führen zu Tarifen mit Brutto- und mit Nettopreisen. Der Kunde erhält je Abrechnungszeitraum zwei Rechnungen: eine mit Bruttopreisen und eine mit Nettopreisen.',
     add: 'Autorisierung zuordnen',
     choose: 'Autorisierung wählen …',
     firstTransactionHint: 'Vorbelegt mit dem Tag des ersten Ladevorgangs dieser Autorisierung.',
@@ -343,11 +345,18 @@ export const de = {
   },
   tariffs: {
     intro:
-      'Ein Tarif ist eine Preisliste. Der Standardtarif gilt für jede Zuordnung, die keinen anderen Tarif nennt. Alle Preise sind Bruttopreise, enthalten also die Umsatzsteuer.',
+      'Ein Tarif ist eine Preisliste. Der Standardtarif gilt für jede Zuordnung, die keinen anderen Tarif nennt. Jeder Tarif hat eine Preisart: Seine Preise sind Bruttopreise, enthalten also die Umsatzsteuer, oder Nettopreise, zu denen die Umsatzsteuer hinzukommt.',
+    priceKind: 'Preisart',
+    priceKinds: { gross: 'Bruttopreise', net: 'Nettopreise' },
+    priceKindWords: { gross: 'brutto', net: 'netto' },
+    priceKindHint:
+      'Bruttopreise enthalten die Umsatzsteuer, zu Nettopreisen kommt sie hinzu. Die Preisart lässt sich nach dem Anlegen nicht mehr ändern. Unter einer Besteuerungsart ohne Umsatzsteuer hat sie keine Wirkung.',
+    defaultMakesBothPriceKinds:
+      'Durch diese Änderung führen die aktuellen Zuordnungen dieser Kunden zu Tarifen mit Brutto- und mit Nettopreisen. Jeder von ihnen erhält je Abrechnungszeitraum zwei Rechnungen: {{customers}}',
     name: 'Name',
     nameHint: 'Der Name dient nur Ihrer Übersicht. Er wird nirgends gedruckt.',
-    currentPrice: 'Preis je kWh heute (brutto)',
-    currentFlatFee: 'Pauschale heute (brutto)',
+    currentPrice: 'Preis je kWh heute',
+    currentFlatFee: 'Pauschale heute',
     noPrice: 'kein Preis',
     status: 'Status',
     default: 'Standardtarif',
@@ -372,9 +381,9 @@ export const de = {
     manage: 'Standardtarif, Archiv und Löschen',
     priceVersions: 'Preise',
     validFrom: 'Gültig ab',
-    energyPrice: 'Preis je kWh (brutto, in EUR)',
+    energyPrice: 'Preis je kWh ({{kind}}, in EUR)',
     energyPriceHint: 'Bis zu 4 Nachkommastellen, zum Beispiel 0,45 oder 0,4567. 0 ist erlaubt.',
-    flatFee: 'Pauschale je Ladevorgang (brutto, in EUR)',
+    flatFee: 'Pauschale je Ladevorgang ({{kind}}, in EUR)',
     flatFeeHint: 'Optional, in ganzen Cent, zum Beispiel 1,50. Leer bedeutet: keine Pauschale.',
     noFlatFee: 'keine',
     add: 'Preis hinzufügen',
@@ -513,6 +522,15 @@ export const de = {
     unitPriceWithoutVat: 'Preis je kWh',
     flatFeeWithoutVat: 'Pauschale',
     amountWithoutVat: 'Betrag',
+    unitPriceNet: 'Preis je kWh (netto)',
+    flatFeeNet: 'Pauschale (netto)',
+    amountNet: 'Betrag (netto)',
+    netSum: 'Summe (netto)',
+    addedVat: 'zuzüglich Umsatzsteuer ({{rate}})',
+    netSumAtRate: 'davon zu {{rate}} (netto)',
+    priceKinds: { gross: 'Bruttopreise', net: 'Nettopreise' },
+    severalDraftsCreated:
+      'Für diesen Kunden sind {{count}} Entwürfe entstanden, weil seine Ladevorgänge unter zwei Besteuerungsarten oder unter beide Preisarten fallen. Jeder Entwurf wird für sich geprüft und ausgestellt.',
     review: 'Prüfen',
     preview: 'Vorschau',
     openPreview: 'Vorschau öffnen',
@@ -535,7 +553,9 @@ export const de = {
       referenceValueMissing:
         'Ein Referenzwert, den dieser Entwurf braucht, hat für den Zeitraum weder einen ausgelieferten Wert noch eine Überschreibung. Legen Sie eine Überschreibung an:',
       twoTaxRegimes:
-        'Die Ladevorgänge fallen unter zwei Besteuerungsarten. Löschen Sie den Entwurf und erstellen Sie ihn für einen Zeitraum innerhalb einer Besteuerungsart neu.',
+        'Die Besteuerungsart wurde geändert, seit dieser Entwurf erstellt wurde: Seine Ladevorgänge fallen nun unter zwei Besteuerungsarten. Löschen Sie den Entwurf und erstellen Sie die Entwürfe für den Zeitraum neu; je Besteuerungsart entsteht dann einer.',
+      twoPriceKinds:
+        'Die Besteuerungsart wurde geändert, seit dieser Entwurf erstellt wurde: Er enthält nun Ladevorgänge zu Bruttopreisen und zu Nettopreisen. Löschen Sie den Entwurf und erstellen Sie die Entwürfe für den Zeitraum neu; je Preisart entsteht dann einer.',
     },
     missingReferenceValue: '{{name}} am {{day}}: es fehlt ein Wert.',
     blockedLine: 'gesperrte Zeile',

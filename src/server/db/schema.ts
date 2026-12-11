@@ -347,7 +347,8 @@ export const releases = pgTable(
   ],
 )
 
-export const priceKind = pgEnum('price_kind', ['gross'])
+/** Whether the prices of a Tariff are gross or net; set at creation, never changed (ADR 0003). */
+export const priceKind = pgEnum('price_kind', ['gross', 'net'])
 
 /**
  * A Tariff. Exactly one is the default at all times: a migration creates it,
@@ -581,6 +582,13 @@ export const invoices = pgTable(
     /** The Billing Period, first and last day. */
     periodFrom: day('period_from').notNull(),
     periodTo: day('period_to').notNull(),
+    /**
+     * The period the User asked for, where the Billing Period is that period
+     * cut at a Tax Regime switch (spec section 5.4): a Draft takes in the
+     * Transactions that start in it. Absent where it is the Billing Period.
+     */
+    requestedFrom: day('requested_from'),
+    requestedTo: day('requested_to'),
     createdAt: instant('created_at').notNull(),
     /**
      * On a Cancellation Invoice: the Invoice it cancels. An Invoice is
@@ -610,6 +618,12 @@ export const invoices = pgTable(
     /** ISO 4217. */
     currency: text('currency'),
     taxRegime: text('tax_regime'),
+    /**
+     * The one frozen value a Draft carries too: the Price Kind it lies
+     * within, where its Tax Regime has VAT (spec section 7.1). Absent on a
+     * Draft under a regime without VAT, which is not split; at Issue such an
+     * Invoice freezes gross, since the entered price is the price.
+     */
     priceKind: priceKind('price_kind'),
     seller: jsonb('seller').$type<FrozenSeller>(),
     /** The Operator's logo at Issue, where there was one. */
@@ -647,9 +661,13 @@ export const invoices = pgTable(
     index('invoices_customer_idx').on(t.customerId),
     check('invoices_period_check', sql`${t.periodTo} >= ${t.periodFrom}`),
     check(
+      'invoices_requested_period_check',
+      sql`(${t.requestedFrom} IS NULL) = (${t.requestedTo} IS NULL) AND ${t.requestedTo} >= ${t.requestedFrom}`,
+    ),
+    check(
       'invoices_state_check',
       sql`CASE ${t.state}
-        WHEN 'draft' THEN num_nonnulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.taxRegime}, ${t.priceKind}, ${t.seller}, ${t.logoId}, ${t.paymentTermDays}, ${t.dueOn}, ${t.stations}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.overridesUsed}, ${t.pdf}, ${t.pdfSha256}) = 0
+        WHEN 'draft' THEN num_nonnulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.taxRegime}, ${t.seller}, ${t.logoId}, ${t.paymentTermDays}, ${t.dueOn}, ${t.stations}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.overridesUsed}, ${t.pdf}, ${t.pdfSha256}) = 0
         ELSE num_nulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.taxRegime}, ${t.priceKind}, ${t.seller}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.pdf}, ${t.pdfSha256}) = 0
       END`,
     ),

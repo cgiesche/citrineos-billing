@@ -2,13 +2,16 @@ import { and, asc, desc, eq, exists, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { dayOf, formatUnitPrice, parseUnitPrice, priceVersionFor } from '../billing/rules.ts'
 import type { Db } from '../db/client.ts'
-import { assignments, invoiceLines, priceVersions, tariffs } from '../db/schema.ts'
+import { assignments, customers, invoiceLines, priceVersions, tariffs } from '../db/schema.ts'
+import { settleDrafts } from '../invoicing/drafts.ts'
+import { customersWithBothPriceKinds } from '../invoicing/price-kind-warnings.ts'
 import { day, id, name } from './inputs.ts'
 import { postgresErrorCode, procedure, refuse, router } from './trpc.ts'
 
 /**
- * Tariffs and their Price Versions (spec section 2.5). Every Tariff has gross
- * prices so far. Only Issue names the Price Version of a line, so a Price
+ * Tariffs and their Price Versions (spec section 2.5). A Tariff has gross or
+ * net prices: its Price Kind, chosen when it is created and never changed
+ * (ADR 0003), which is why nothing here sets it again. Only Issue names the Price Version of a line, so a Price
  * Version or a Tariff "was used by an issued document" exactly when a line
  * points to it.
  */
@@ -95,15 +98,20 @@ export const tariffsRouter = router({
     }
   }),
 
-  /** Creates a Tariff with gross prices and no Price Version yet. */
-  create: procedure.input(z.object({ name })).mutation(async ({ ctx, input }) => {
-    const [tariff] = await ctx.db
-      .insert(tariffs)
-      .values({ name: input.name, priceKind: 'gross' })
-      .returning({ id: tariffs.id })
-    if (!tariff) throw new Error('the Tariff was not written')
-    return tariff
-  }),
+  /**
+   * Creates a Tariff with no Price Version yet. Its Price Kind is chosen here,
+   * gross unless said, and stays for good.
+   */
+  create: procedure
+    .input(z.object({ name, priceKind: z.enum(['gross', 'net']).default('gross') }))
+    .mutation(async ({ ctx, input }) => {
+      const [tariff] = await ctx.db
+        .insert(tariffs)
+        .values({ name: input.name, priceKind: input.priceKind })
+        .returning({ id: tariffs.id })
+      if (!tariff) throw new Error('the Tariff was not written')
+      return tariff
+    }),
 
   /** Renaming is always possible: the name is printed nowhere. */
   rename: procedure.input(id.extend({ name })).mutation(async ({ ctx, input }) => {
@@ -115,17 +123,41 @@ export const tariffsRouter = router({
     if (renamed.length === 0) refuse('notFound')
   }),
 
-  /** Makes a Tariff the default; the one that was the default stops being it. */
+  /**
+   * Makes a Tariff the default; the one that was the default stops being it.
+   * Where the two differ in their Price Kind, the lines of the Assignments
+   * that name no Tariff move to the Draft of the other Price Kind. The answer
+   * names the Customers whose current Assignments resolve to both Price Kinds
+   * through this change: each gets two Invoices per period, which the UI
+   * warns of.
+   */
   setDefault: procedure.input(id).mutation(async ({ ctx, input }) => {
-    await ctx.db.transaction(async (tx) => {
+    return ctx.db.transaction(async (tx) => {
+      const unchanged = { customersWithBothPriceKinds: [] }
       // One change of the default at a time, in a fixed order of locks.
       await tx.select({ id: tariffs.id }).from(tariffs).orderBy(asc(tariffs.id)).for('update')
       const [tariff] = await tx.select().from(tariffs).where(eq(tariffs.id, input.id))
       if (!tariff) return refuse('notFound')
       if (tariff.archived) return refuse('tariffArchived')
-      if (tariff.isDefault) return
+      if (tariff.isDefault) return unchanged
+      const before = await customersWithBothPriceKinds(tx, ctx)
       await tx.update(tariffs).set({ isDefault: false }).where(eq(tariffs.isDefault, true))
       await tx.update(tariffs).set({ isDefault: true }).where(eq(tariffs.id, input.id))
+      await settleDrafts(tx, ctx.timeZone)
+      const after = await customersWithBothPriceKinds(tx, ctx)
+      const named = await tx
+        .select({
+          id: customers.id,
+          name: customers.name,
+          customerNumber: customers.customerNumber,
+        })
+        .from(customers)
+        .orderBy(asc(customers.customerNumber))
+      return {
+        customersWithBothPriceKinds: named.filter(
+          (customer) => after.has(customer.id) && !before.has(customer.id),
+        ),
+      }
     })
   }),
 

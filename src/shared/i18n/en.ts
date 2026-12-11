@@ -111,8 +111,6 @@ export const en: Partially<Messages> = {
       'The other number range already has this format. Choose another prefix.',
     numberFormatNotAllowed:
       'The law that governs this instance does not allow this format for this number range.',
-    draftSpansTaxRegimes:
-      'The Transactions of this period fall under two Tax Regimes, because the Tax Regime switches. An Invoice always lies within one Tax Regime. Choose a Billing Period that ends before the switch or starts with it.',
     overrideExists:
       'This Reference Value already has an Override from this day on. Remove it first.',
     overrideNotForAYear:
@@ -219,6 +217,10 @@ export const en: Partially<Messages> = {
       'Without a choice the default Tariff applies. A change affects only Transactions that are on no issued Invoice.',
     defaultTariff: 'Default Tariff ({{name}})',
     archivedTariff: '{{name}} (archived)',
+    netTariffForPrivateCustomer:
+      'This Customer is a private person, but a Tariff with net prices applies to the Assignment of {{labels}}. That is allowed; the Invoice then shows net prices and adds VAT.',
+    bothPriceKinds:
+      'The current Assignments of this Customer resolve to Tariffs with gross and with net prices. The Customer gets two Invoices per Billing Period: one with gross prices and one with net prices.',
   },
   periodConflict: {
     assignment:
@@ -377,11 +379,18 @@ export const en: Partially<Messages> = {
   },
   tariffs: {
     intro:
-      'A Tariff is a price list. The default Tariff applies to every Assignment that names no other Tariff. All prices are gross prices: they include VAT.',
+      'A Tariff is a price list. The default Tariff applies to every Assignment that names no other Tariff. Every Tariff has a Price Kind: its prices are gross prices, which include VAT, or net prices, to which VAT is added.',
+    priceKind: 'Price Kind',
+    priceKinds: { gross: 'Gross prices', net: 'Net prices' },
+    priceKindWords: { gross: 'gross', net: 'net' },
+    priceKindHint:
+      'Gross prices include VAT; VAT is added to net prices. The Price Kind cannot be changed once the Tariff is created. Under a Tax Regime without VAT it has no effect.',
+    defaultMakesBothPriceKinds:
+      'Through this change the current Assignments of these Customers resolve to Tariffs with gross and with net prices. Each of them gets two Invoices per Billing Period: {{customers}}',
     name: 'Name',
     nameHint: 'The name is for your own overview only. It is printed nowhere.',
-    currentPrice: 'Price per kWh today (gross)',
-    currentFlatFee: 'Flat fee today (gross)',
+    currentPrice: 'Price per kWh today',
+    currentFlatFee: 'Flat fee today',
     noPrice: 'no price',
     status: 'Status',
     default: 'Default Tariff',
@@ -406,9 +415,9 @@ export const en: Partially<Messages> = {
     manage: 'Default Tariff, archive and delete',
     priceVersions: 'Prices',
     validFrom: 'Valid from',
-    energyPrice: 'Price per kWh (gross, in EUR)',
+    energyPrice: 'Price per kWh ({{kind}}, in EUR)',
     energyPriceHint: 'Up to 4 decimals, for example 0.45 or 0.4567. 0 is allowed.',
-    flatFee: 'Flat fee per Transaction (gross, in EUR)',
+    flatFee: 'Flat fee per Transaction ({{kind}}, in EUR)',
     flatFeeHint: 'Optional, in whole cents, for example 1.50. Empty means no flat fee.',
     noFlatFee: 'none',
     add: 'Add price',
@@ -429,7 +438,9 @@ export const en: Partially<Messages> = {
       referenceValueMissing:
         'A Reference Value this Draft needs has neither a shipped value nor an Override for the period. Create an Override:',
       twoTaxRegimes:
-        'The Transactions fall under two Tax Regimes. Delete the Draft and create it again for a period within one Tax Regime.',
+        'The Tax Regime was changed since this Draft was created: its Transactions now fall under two Tax Regimes. Delete the Draft and create the Drafts for the period again; there will be one per Tax Regime.',
+      twoPriceKinds:
+        'The Tax Regime was changed since this Draft was created: it now holds Transactions at gross prices and at net prices. Delete the Draft and create the Drafts for the period again; there will be one per Price Kind.',
       lineWithoutAmount:
         'The Draft has a blocked line. Fix the cause or remove the line from the Draft.',
     },
@@ -449,6 +460,15 @@ export const en: Partially<Messages> = {
     unitPriceWithoutVat: 'Price per kWh',
     flatFeeWithoutVat: 'Flat fee',
     amountWithoutVat: 'Amount',
+    unitPriceNet: 'Price per kWh (net)',
+    flatFeeNet: 'Flat fee (net)',
+    amountNet: 'Amount (net)',
+    netSum: 'Net sum',
+    addedVat: 'plus VAT ({{rate}})',
+    netSumAtRate: 'of which at {{rate}} (net)',
+    priceKinds: { gross: 'gross prices', net: 'net prices' },
+    severalDraftsCreated:
+      '{{count}} Drafts were created for this Customer, because its Transactions fall under two Tax Regimes or under both Price Kinds. Each Draft is reviewed and issued on its own.',
     invoice: 'Invoice',
     cancellationInvoice: 'Cancellation Invoice',
     issuedByUser: 'Issued by',

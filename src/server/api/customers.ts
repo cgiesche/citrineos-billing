@@ -21,6 +21,8 @@ import {
   transactions,
 } from '../db/schema.ts'
 import { settleDrafts } from '../invoicing/drafts.ts'
+import { customersWithBothPriceKinds } from '../invoicing/price-kind-warnings.ts'
+import { tariffResolution } from '../invoicing/tariffs.ts'
 import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
 import { address, day, id, line, name } from './inputs.ts'
 import { procedure, refuse, router } from './trpc.ts'
@@ -146,14 +148,25 @@ export const customersRouter = router({
       .where(eq(assignments.customerId, input.id))
       .orderBy(asc(assignments.validFrom))
     const today = dayOf(ctx.now(), ctx.timeZone)
+    const { priceKindOf } = await tariffResolution(ctx.db)
     return {
       ...customer,
+      /**
+       * Its current Assignments resolve to both Price Kinds: it gets two
+       * Invoices per period, which the UI warns of (spec section 14.3).
+       */
+      bothPriceKinds: (await customersWithBothPriceKinds(ctx.db, ctx)).has(customer.id),
       assignments: await Promise.all(
         assigned.map(async ({ assignment, authorization, tariff }) => {
           const invoiced = await invoicedDays(ctx.db, assignment, ctx.timeZone)
           const issuedDays = invoiced.filter(({ state }) => state === 'issued').map((it) => it.day)
           return {
             id: assignment.id,
+            /** The Price Kind of the Tariff that prices its Transactions as of now. */
+            priceKind: priceKindOf(assignment),
+            /** A net Tariff for a private Customer: allowed, and the UI warns of it. */
+            netTariffForPrivateCustomer:
+              customer.kind === 'private' && priceKindOf(assignment) === 'net',
             validFrom: assignment.validFrom,
             validTo: assignment.validTo,
             billingMode: assignment.billingMode,
@@ -278,7 +291,8 @@ export const assignmentsRouter = router({
   /**
    * Names another Tariff on an Assignment, or none, so that the default
    * applies. Possible at any time: it changes the price of the Transactions
-   * that are on no issued Invoice, and of no other.
+   * that are on no issued Invoice, and of no other. Where the Price Kind
+   * changes with it, their lines move to the Draft of the other Price Kind.
    */
   setTariff: procedure
     .input(id.extend({ tariffId: z.uuid().nullable() }))
@@ -291,7 +305,10 @@ export const assignmentsRouter = router({
       // The Tariff it names already stays, archived or not.
       if (assignment.tariffId === input.tariffId) return
       const tariffId = await offeredTariff(ctx.db, input.tariffId)
-      await ctx.db.update(assignments).set({ tariffId }).where(eq(assignments.id, input.id))
+      await ctx.db.transaction(async (tx) => {
+        await tx.update(assignments).set({ tariffId }).where(eq(assignments.id, input.id))
+        await settleDrafts(tx, ctx.timeZone)
+      })
     }),
 
   /**

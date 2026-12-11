@@ -4,7 +4,7 @@ import type { Content, TableCell } from 'pdfmake'
 import pdfmake from 'pdfmake'
 import type { Day, Period } from '../billing/rules.ts'
 import type { FrozenBuyer, FrozenSeller, FrozenStation } from '../db/schema.ts'
-import type { InvoiceTotals } from '../invoicing/pricing.ts'
+import type { InvoiceTotals, PriceKind } from '../invoicing/pricing.ts'
 import type { Jurisdiction, TaxRegime } from '../jurisdiction/jurisdiction.ts'
 import { addressLines, DOCUMENT_LANGUAGE, invoiceTexts as texts } from './invoice-texts.ts'
 
@@ -30,6 +30,12 @@ export type InvoiceDocument = {
   cancels: { number: string; issuedOn: Day } | null
   /** The Billing Period, which serves as time of supply. */
   period: Period
+  /**
+   * Whether unit prices, flat fees and amounts are gross or net. It decides
+   * the column headers and the order of the totals, and nothing under a Tax
+   * Regime without VAT.
+   */
+  priceKind: PriceKind
   /** Decides every printed time. */
   timeZone: string
   /** The Operator's master data: sender block and footer text come from it. */
@@ -252,7 +258,8 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
   })
   const columns = texts.columns
   // Under a Tax Regime with VAT the headers of the money columns state the Price Kind.
-  const priced = (header: string) => (legal.chargesVat ? columns.gross(header) : header)
+  const priced = (header: string) =>
+    legal.chargesVat ? columns[document.priceKind](header) : header
   // The flat fee has a column where a line has one, and none otherwise. On a
   // Cancellation Invoice it is negative.
   const withFlatFee = document.lines.some((line) => line.flatFeeCents !== 0)
@@ -273,24 +280,40 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
   const rate = (basisPoints: number) => percent.format(basisPoints / 10_000)
   const amount = (cents: number) => right(money.format(cents / 100))
   const { vatBreakdown } = document.totals
-  // In the order of derivation: the lines add up to the first figure. With two
-  // VAT rates each has a block of its own: its share of the total, the VAT in
-  // it and the net amount.
+  const grossTotal = [
+    head(texts.totals.gross),
+    head(money.format(document.totals.grossCents / 100), 'right'),
+  ]
+  // In the order of derivation: the lines add up to the first figure. With
+  // gross prices that is the total, and with two VAT rates each has a block of
+  // its own: its share of the total, the VAT in it and the net amount. With
+  // net prices it is the net sum, to which the VAT of each rate is added.
   const totalRows: TableCell[][] = !legal.chargesVat
     ? [[head(texts.totals.total), head(money.format(document.totals.grossCents / 100), 'right')]]
-    : [
-        [head(texts.totals.gross), head(money.format(document.totals.grossCents / 100), 'right')],
-        ...(vatBreakdown.length === 1
-          ? vatBreakdown.flatMap((block) => [
-              [texts.totals.includedVat(rate(block.rateBasisPoints)), amount(block.vatCents)],
-              [texts.totals.net, amount(block.netCents)],
-            ])
-          : vatBreakdown.flatMap((block) => [
-              [texts.totals.grossAtRate(rate(block.rateBasisPoints)), amount(block.grossCents)],
-              [texts.totals.includedVat(rate(block.rateBasisPoints)), amount(block.vatCents)],
-              [texts.totals.netAtRate(rate(block.rateBasisPoints)), amount(block.netCents)],
-            ])),
-      ]
+    : document.priceKind === 'net'
+      ? [
+          [texts.totals.netSum, amount(document.totals.netCents)],
+          ...vatBreakdown.flatMap((block) => [
+            ...(vatBreakdown.length === 1
+              ? []
+              : [[texts.totals.netSumAtRate(rate(block.rateBasisPoints)), amount(block.netCents)]]),
+            [texts.totals.addedVat(rate(block.rateBasisPoints)), amount(block.vatCents)],
+          ]),
+          grossTotal,
+        ]
+      : [
+          grossTotal,
+          ...(vatBreakdown.length === 1
+            ? vatBreakdown.flatMap((block) => [
+                [texts.totals.includedVat(rate(block.rateBasisPoints)), amount(block.vatCents)],
+                [texts.totals.net, amount(block.netCents)],
+              ])
+            : vatBreakdown.flatMap((block) => [
+                [texts.totals.grossAtRate(rate(block.rateBasisPoints)), amount(block.grossCents)],
+                [texts.totals.includedVat(rate(block.rateBasisPoints)), amount(block.vatCents)],
+                [texts.totals.netAtRate(rate(block.rateBasisPoints)), amount(block.netCents)],
+              ])),
+        ]
 
   const sellerIdentifiers = document.seller.taxIdentifiers.map(
     ({ scheme, value }) => `${legal.taxIdentifierLabels[scheme] ?? scheme}: ${value}`,

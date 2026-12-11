@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
+import { InvoiceTotals, priceLabels } from '@/components/InvoiceTotals'
 import { PageTitle } from '@/components/PageTitle'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
@@ -60,12 +61,10 @@ export function DraftReview() {
   const blocked = data.issueBlockedBy.length > 0
   // As on the Invoice: the flat fee has a column where a line has one.
   const withFlatFee = data.lines.some((line) => (line.flatFeeCents ?? 0) > 0)
-  // Under a Tax Regime without VAT there is one total, and no rate or tax amount anywhere.
-  const { chargesVat } = data.taxRegime
   const operatorIdentifiers = (session.data?.jurisdiction.operatorTaxIdentifiers ?? [])
     .map(({ label }) => label[language])
     .join(' / ')
-  const blocks = data.totals.vatBreakdown
+  const labels = priceLabels(t, data.priceKind)
 
   return (
     <>
@@ -79,6 +78,7 @@ export function DraftReview() {
         )}
         {t('invoices.billingPeriod')} {format.day(data.period.from)} – {format.day(data.period.to)}{' '}
         · {t('invoices.taxRegime')} {data.taxRegime.name[language]}
+        {data.priceKind && <> · {t(`invoices.priceKinds.${data.priceKind}`)}</>}
       </p>
 
       {blocked && (
@@ -149,19 +149,19 @@ export function DraftReview() {
             { label: t('transactions.meterStop'), align: 'right' },
             { label: t('transactions.quantity'), align: 'right' },
             {
-              label: chargesVat ? t('invoices.unitPrice') : t('invoices.unitPriceWithoutVat'),
+              label: labels.unitPrice,
               align: 'right',
             },
             ...(withFlatFee
               ? [
                   {
-                    label: chargesVat ? t('invoices.flatFee') : t('invoices.flatFeeWithoutVat'),
+                    label: labels.flatFee,
                     align: 'right' as const,
                   },
                 ]
               : []),
             {
-              label: chargesVat ? t('invoices.amount') : t('invoices.amountWithoutVat'),
+              label: labels.amount,
               align: 'right',
             },
             { label: '' },
@@ -202,32 +202,7 @@ export function DraftReview() {
             ],
           }))}
         />
-        <dl className="ml-auto mt-4 grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm">
-          <dt className="font-semibold">
-            {chargesVat ? t('invoices.total') : t('invoices.totalWithoutVat')}
-          </dt>
-          <dd className="text-right font-semibold">{format.money(data.totals.grossCents)}</dd>
-          {chargesVat &&
-            blocks.map((block) => {
-              // As on the Invoice: with two VAT rates each has a block of its own.
-              const rate = format.rate(block.rateBasisPoints)
-              const several = blocks.length > 1
-              return (
-                <div key={block.rateBasisPoints} className="contents">
-                  {several && (
-                    <>
-                      <dt>{t('invoices.grossAtRate', { rate })}</dt>
-                      <dd className="text-right">{format.money(block.grossCents)}</dd>
-                    </>
-                  )}
-                  <dt>{t('invoices.includedVat', { rate })}</dt>
-                  <dd className="text-right">{format.money(block.vatCents)}</dd>
-                  <dt>{several ? t('invoices.netAtRate', { rate }) : t('invoices.net')}</dt>
-                  <dd className="text-right">{format.money(block.netCents)}</dd>
-                </div>
-              )
-            })}
-        </dl>
+        <InvoiceTotals totals={data.totals} priceKind={data.priceKind} />
       </Card>
 
       <Card title={t('invoices.preview')} intro={t('invoices.previewHint')}>

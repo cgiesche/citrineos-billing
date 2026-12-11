@@ -180,10 +180,58 @@ describe('the Tax Regime', () => {
     })
   })
 
-  it('refuses a Draft whose Transactions fall under two Tax Regimes, with a message', async () => {
-    // One Transaction ends on 11 December, the other on 1 January: the end day decides.
-    await expect(i.createDraft()).rejects.toThrow('draftSpansTaxRegimes')
-    expect(await i.api.query('invoices.list')).toEqual([])
+  describe('where the Transactions of a period fall under two Tax Regimes', () => {
+    type Created = { id: string; drafts: { id: string }[] }
+    const build = () =>
+      i.api.mutate<Created>('invoices.createDraft', { customerId: i.customerId, period: december })
+    const periodOf = async (id: string) =>
+      (await i.api.query<{ period: { from: string; to: string } }>('invoices.get', { id })).period
+    let old: string
+    let fresh: string
+
+    it('gives one Draft per regime, the later one for the switch day alone when the period ends before it', async () => {
+      // One Transaction ends on 11 December, the other, which starts on 31
+      // December, on 1 January: the end day decides.
+      const { drafts } = await build()
+      expect(drafts).toHaveLength(2)
+      ;[old, fresh] = drafts.map((draft) => draft.id) as [string, string]
+
+      expect(await i.invoice(old)).toMatchObject({
+        taxRegime: { code: 'regularVat', chargesVat: true },
+        totals: { grossCents: 331, vatCents: 53, netCents: 278 },
+        issueBlockedBy: [],
+      })
+      expect(await periodOf(old)).toEqual(december)
+      // It is not left to the January run.
+      expect(await i.invoice(fresh)).toMatchObject({
+        taxRegime: { code: 'kleinunternehmer', chargesVat: false },
+        lines: [{ amountCents: 913 }],
+        totals: { grossCents: 913, vatCents: 0, netCents: 913 },
+        issueBlockedBy: [],
+      })
+      expect(await periodOf(fresh)).toEqual({ from: '2027-01-01', to: '2027-01-01' })
+    })
+
+    it('keeps a refresh within the regime of the Draft', async () => {
+      const [line] = (
+        await i.api.query<{ lines: { transactionId: string }[] }>('invoices.get', { id: fresh })
+      ).lines
+      // The Draft goes with its last line; its Transaction is Uninvoiced again.
+      await i.api.mutate('invoices.removeLine', { id: fresh, transactionId: line?.transactionId })
+
+      expect(await i.invoice(old)).toMatchObject({ refreshable: 0, issueBlockedBy: [] })
+      expect(await i.api.mutate('invoices.refresh', { id: old })).toEqual({ added: 0 })
+    })
+
+    it('creates the missing Draft when Drafts are next built', async () => {
+      const { drafts } = await build()
+      expect(drafts).toHaveLength(1)
+      fresh = drafts[0]?.id ?? ''
+      expect(await periodOf(fresh)).toEqual({ from: '2027-01-01', to: '2027-01-01' })
+
+      await i.api.mutate('invoices.deleteDraft', { id: old })
+      await i.api.mutate('invoices.deleteDraft', { id: fresh })
+    })
   })
 
   it('takes a Draft within one Tax Regime at the switch', async () => {
@@ -771,18 +819,18 @@ describe('before the first document is issued', () => {
     const the10th = { from: '2026-12-10', to: '2026-12-10' }
     const the11th = { from: '2026-12-11', to: '2026-12-11' }
 
-    await expect(inBerlin.createDraft(i.customerId, the10th)).rejects.toThrow(
+    await expect(inBerlin.createDrafts(i.customerId, the10th)).rejects.toThrow(
       'noTransactionsForDraft',
     )
-    await expect(inPagoPago.createDraft(i.customerId, the11th)).rejects.toThrow(
+    await expect(inPagoPago.createDrafts(i.customerId, the11th)).rejects.toThrow(
       'noTransactionsForDraft',
     )
-    const { id } = await inPagoPago.createDraft(i.customerId, the10th)
+    const [{ id } = { id: '' }] = await inPagoPago.createDrafts(i.customerId, the10th)
     expect((await inPagoPago.get(id)).lines).toHaveLength(1)
     await inPagoPago.deleteDraft(id)
     // The Assignment and the Price Version are calendar dates and did not move.
     expect(
-      (await inBerlin.get((await inBerlin.createDraft(i.customerId, the11th)).id)).lines,
+      (await inBerlin.get((await inBerlin.createDrafts(i.customerId, the11th))[0]?.id ?? '')).lines,
     ).toHaveLength(1)
   })
 })

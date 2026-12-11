@@ -39,6 +39,43 @@ export function taxRegimeOn(
   return regime
 }
 
+/**
+ * The days one Tax Regime is in force without a break: from a switch day, or
+ * from the beginning, to the day before the next switch, or without an end.
+ */
+export type RegimeSpan = { regime: TaxRegime; from: Day | null; to: Day | null }
+
+const dayBefore = (day: Day): Day =>
+  new Date(new Date(`${day}T00:00:00Z`).getTime() - 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+
+/**
+ * The span of the Tax Regime in force on a day. A choice of the regime that
+ * is in force already is no switch.
+ */
+export function regimeSpanOn(
+  jurisdiction: Jurisdiction,
+  settings: readonly TaxRegimeSetting[],
+  day: Day,
+): RegimeSpan {
+  const span: RegimeSpan = {
+    regime: taxRegimeOn(jurisdiction, settings, day),
+    from: null,
+    to: null,
+  }
+  const choices = [...settings].sort((a, b) => a.validFrom.localeCompare(b.validFrom))
+  let inForce = jurisdiction.taxRegimes[0].code
+  for (const { validFrom, taxRegime } of choices) {
+    if (taxRegime === inForce) continue
+    inForce = taxRegime
+    if (validFrom <= day) span.from = validFrom
+    else {
+      span.to = dayBefore(validFrom)
+      break
+    }
+  }
+  return span
+}
+
 /** The tax of one line: decided by the day its Transaction ended. */
 export type LineTax = {
   taxRegime: string

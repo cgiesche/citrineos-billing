@@ -23,7 +23,11 @@ export function InvoicingRun() {
   const [period, setPeriod] = useState(previousMonth)
   const create = useMutation(
     api.invoices.createDraft.mutationOptions({
-      onSuccess: (draft) => navigate(`/invoicing-run/${draft.id}`),
+      // Several Drafts stand in the list below; a single one opens at once.
+      onSuccess: (created) => {
+        if (created.drafts.length === 1) navigate(`/invoicing-run/${created.id}`)
+        else invoices.refetch()
+      },
     }),
   )
 
@@ -86,6 +90,13 @@ export function InvoicingRun() {
           {create.isError && (
             <div className="sm:col-span-3">
               <Notice tone="error">{failureText(create.error)}</Notice>
+            </div>
+          )}
+          {create.data && create.data.drafts.length > 1 && (
+            <div className="sm:col-span-3">
+              <Notice tone="warning">
+                {t('invoices.severalDraftsCreated', { count: create.data.drafts.length })}
+              </Notice>
             </div>
           )}
         </form>

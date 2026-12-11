@@ -91,6 +91,7 @@ const document: InvoiceDocument = {
       { category: 'S', rateBasisPoints: 1900, grossCents: 1231, vatCents: 197, netCents: 1034 },
     ],
   },
+  priceKind: 'gross',
   legal: invoiceLegal(germany, germany.taxRegimes[0]),
 }
 
@@ -833,5 +834,87 @@ describe('the PDF of a Cancellation Invoice', () => {
 
   it('never says "Gutschrift"', async () => {
     expect(await textOf(await renderInvoicePdf(cancellation))).not.toMatch(/gutschrift/i)
+  })
+})
+
+describe('an Invoice with net prices', () => {
+  const net: InvoiceDocument = {
+    ...document,
+    priceKind: 'net',
+    lines: document.lines.map((line) => ({ ...line, flatFeeCents: 100 })),
+    // 19 % of 12.31 is 2.3389.
+    totals: {
+      grossCents: 1465,
+      vatCents: 234,
+      netCents: 1231,
+      vatBreakdown: [
+        { category: 'S', rateBasisPoints: 1900, grossCents: 1465, vatCents: 234, netCents: 1231 },
+      ],
+    },
+  }
+
+  it('states the Price Kind in the headers of unit price, flat fee and amount', async () => {
+    const text = await textOf(await renderInvoicePdf(net))
+
+    expect(text).toContain('Preis je kWh (exkl. USt.) Pauschale (exkl. USt.) Betrag (exkl. USt.)')
+    expect(text).not.toContain('inkl. USt.')
+  })
+
+  it('shows the totals in the order of derivation: net sum, plus VAT, total (gross)', async () => {
+    const text = await textOf(await renderInvoicePdf(net))
+
+    expect(text).toContain(
+      'Summe (netto) 12,31 € zuzüglich Umsatzsteuer (19 %) 2,34 € Gesamtbetrag (brutto) 14,65 €',
+    )
+    expect(text).not.toContain('darin enthaltene')
+  })
+
+  it('shows one VAT block per rate between the net sum and the total', async () => {
+    const twoRates: InvoiceDocument = {
+      ...net,
+      totals: {
+        grossCents: 1425,
+        vatCents: 194,
+        netCents: 1231,
+        vatBreakdown: [
+          { category: 'S', rateBasisPoints: 700, grossCents: 354, vatCents: 23, netCents: 331 },
+          { category: 'S', rateBasisPoints: 1900, grossCents: 1071, vatCents: 171, netCents: 900 },
+        ],
+      },
+    }
+    const text = await textOf(await renderInvoicePdf(twoRates))
+
+    expect(text).toContain(
+      'Summe (netto) 12,31 € ' +
+        'davon zu 7 % (netto) 3,31 € zuzüglich Umsatzsteuer (7 %) 0,23 € ' +
+        'davon zu 19 % (netto) 9,00 € zuzüglich Umsatzsteuer (19 %) 1,71 € ' +
+        'Gesamtbetrag (brutto) 14,25 €',
+    )
+  })
+
+  it('leaves an Invoice with gross prices as it is: total (gross), included VAT, net', async () => {
+    const text = await textOf(await renderInvoicePdf(document))
+
+    expect(text).toContain(
+      'Gesamtbetrag (brutto) 12,31 € darin enthaltene Umsatzsteuer (19 %) 1,97 € Nettobetrag 10,34 €',
+    )
+    expect(text).not.toContain('exkl. USt.')
+    expect(text).not.toContain('zuzüglich')
+  })
+
+  it('has no effect under a Tax Regime without VAT: one total, and headers without a Price Kind', async () => {
+    const kleinunternehmer = germany.taxRegimes.find(({ code }) => code === 'kleinunternehmer')
+    if (!kleinunternehmer) throw new Error('Germany has no Kleinunternehmer regime')
+    const text = await textOf(
+      await renderInvoicePdf({
+        ...net,
+        totals: { grossCents: 1231, vatCents: 0, netCents: 1231, vatBreakdown: [] },
+        legal: invoiceLegal(germany, kleinunternehmer),
+      }),
+    )
+
+    expect(text).toContain('Preis je kWh Pauschale Betrag')
+    expect(text).toContain('Gesamtbetrag 12,31 €')
+    expect(text).not.toMatch(/USt\.|brutto|netto/i)
   })
 })

@@ -1,4 +1,5 @@
 import {
+  addVat,
   billedQuantityWh,
   type Day,
   dayOf,
@@ -10,6 +11,9 @@ import {
 } from '../billing/rules.ts'
 import type { LineTax } from '../billing/tax.ts'
 import type { VatBreakdownEntry } from '../db/schema.ts'
+
+/** Whether the prices of a Tariff, and so the amounts of an Invoice, are gross or net. */
+export type PriceKind = 'gross' | 'net'
 
 /** What a line shows of its Transaction, before any price. */
 export type LineSource = MeterReadings & {
@@ -65,7 +69,7 @@ type PricingRules<S> = {
 }
 
 /**
- * Prices the lines of an Invoice with gross prices, in the order of their
+ * Prices the lines of an Invoice, in the order of their
  * start times. The start day of a Transaction decides its Price Version, which
  * prices the whole Transaction; the end day decides its Tax Regime and its VAT
  * rate (spec section 4.1).
@@ -98,13 +102,18 @@ function priceOf<S extends LineSource>(source: S, rules: PricingRules<S>): LineP
 }
 
 /**
- * The totals of an Invoice with gross prices: the lines are summed, and the
- * VAT is extracted once per rate from the sum (ADR 0003), which gives one VAT
- * block per rate. A line without a VAT rate, as every line under a Tax Regime
- * without VAT is, counts into the total and into no VAT block.
+ * The totals of an Invoice: the lines are summed, and the VAT is derived once
+ * per rate from the sum (ADR 0003), which gives one VAT block per rate. It is
+ * extracted from the sum where the prices are gross and added to it where
+ * they are net. A line without a VAT rate, as every line under a Tax Regime
+ * without VAT is, counts into the total and into no VAT block: there the
+ * Price Kind has no effect.
  */
-export function invoiceTotals(lines: readonly PricedLine[]): InvoiceTotals {
-  const grossByRate = new Map<string, { category: string; rate: number; grossCents: number }>()
+export function invoiceTotals(
+  lines: readonly PricedLine[],
+  priceKind: PriceKind = 'gross',
+): InvoiceTotals {
+  const sumByRate = new Map<string, { category: string; rate: number; cents: number }>()
   let withoutVatCents = 0
   for (const { priced } of lines) {
     if (!priced) continue
@@ -113,21 +122,22 @@ export function invoiceTotals(lines: readonly PricedLine[]): InvoiceTotals {
       continue
     }
     const key = `${priced.vatCategory} ${priced.vatRateBasisPoints}`
-    const block = grossByRate.get(key) ?? {
+    const block = sumByRate.get(key) ?? {
       category: priced.vatCategory,
       rate: priced.vatRateBasisPoints,
-      grossCents: 0,
+      cents: 0,
     }
-    block.grossCents += priced.amountCents
-    grossByRate.set(key, block)
+    block.cents += priced.amountCents
+    sumByRate.set(key, block)
   }
-  const vatBreakdown = [...grossByRate.values()]
+  const vatBreakdown = [...sumByRate.values()]
     .sort((a, b) => a.rate - b.rate)
-    .map(({ category, rate, grossCents }) => ({
+    .map(({ category, rate, cents }) => ({
       category,
       rateBasisPoints: rate,
-      grossCents,
-      ...extractVat(grossCents, rate),
+      ...(priceKind === 'net'
+        ? { netCents: cents, ...addVat(cents, rate) }
+        : { grossCents: cents, ...extractVat(cents, rate) }),
     }))
   const sum = (pick: (entry: VatBreakdownEntry) => number) =>
     vatBreakdown.reduce((total, entry) => total + pick(entry), 0)

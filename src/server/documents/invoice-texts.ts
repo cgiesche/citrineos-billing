@@ -62,8 +62,9 @@ export const invoiceTexts = {
     unitPrice: 'Preis je kWh',
     flatFee: 'Pauschale',
     amount: 'Betrag',
-    /** Under a Tax Regime with VAT the headers state the Price Kind: the prices are gross. */
+    /** Under a Tax Regime with VAT the headers state the Price Kind. */
     gross: (header: string) => `${header} (inkl. USt.)`,
+    net: (header: string) => `${header} (exkl. USt.)`,
   },
   totals: {
     /** The one total under a Tax Regime without VAT. */
@@ -74,6 +75,10 @@ export const invoiceTexts = {
     /** Where an Invoice has two VAT rates: what of the total falls under one of them. */
     grossAtRate: (rate: string) => `davon zu ${rate} (brutto)`,
     netAtRate: (rate: string) => `Nettobetrag zu ${rate}`,
+    /** On an Invoice with net prices: what the lines add up to, and the VAT added to it. */
+    netSum: 'Summe (netto)',
+    addedVat: (rate: string) => `zuzüglich Umsatzsteuer (${rate})`,
+    netSumAtRate: (rate: string) => `davon zu ${rate} (netto)`,
   },
   /** The payment block: by when and how to pay. */
   payment: {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  addVat,
   assignmentChangeRefusal,
   billedQuantityWh,
   conditionOf,
@@ -646,5 +647,30 @@ describe('changing an Assignment whose Transactions are on Invoices', () => {
         issued('2026-12-15'),
       ]),
     ).toBe('assignmentLeavesIssuedTransaction')
+  })
+})
+
+describe('VAT added to a net sum', () => {
+  it('adds 19.00 VAT to 100.00 at 19 %, which gives 119.00 gross', () => {
+    expect(addVat(10_000, 1900)).toEqual({ vatCents: 1900, grossCents: 11_900 })
+  })
+
+  it('rounds the VAT commercially', () => {
+    // 3.31 * 0.19 = 0.6289
+    expect(addVat(331, 1900)).toEqual({ vatCents: 63, grossCents: 394 })
+    // 0.50 * 0.19 = 0.095
+    expect(addVat(50, 1900)).toEqual({ vatCents: 10, grossCents: 60 })
+  })
+
+  it('is not what the same sum includes as a gross sum', () => {
+    // Added to 3.31 it is 0.63; extracted from 3.31 it is 0.53.
+    expect(addVat(331, 1900).vatCents).toBe(63)
+    expect(extractVat(331, 1900).vatCents).toBe(53)
+  })
+
+  it('is added once to the sum, not per line', () => {
+    // Two lines of 0.02 each would carry 0 VAT each; their sum carries 0.01.
+    expect(addVat(2, 1900).vatCents).toBe(0)
+    expect(addVat(4, 1900)).toEqual({ vatCents: 1, grossCents: 5 })
   })
 })
