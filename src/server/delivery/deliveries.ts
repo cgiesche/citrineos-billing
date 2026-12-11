@@ -15,6 +15,7 @@ import {
   users,
 } from '../db/schema.ts'
 import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
+import { purgedDocument } from '../retention/stubs.ts'
 import {
   type EmailedDocument,
   emailOf,
@@ -130,6 +131,13 @@ export function deliveriesOf(db: Database, { now, jurisdiction, mailer }: Option
         return refuse('notAnIssuedInvoice')
       }
       const period = { from: row.periodFrom, to: row.periodTo }
+      // A Purge may have taken the Invoice a Cancellation Invoice cancels: its stub names it.
+      const cancels =
+        row.originalNumber && row.originalIssuedOn
+          ? { number: row.originalNumber, issuedOn: row.originalIssuedOn }
+          : row.cancelsInvoiceId
+            ? await purgedDocument(db, row.cancelsInvoiceId)
+            : undefined
       return {
         ref,
         language: row.language,
@@ -147,7 +155,7 @@ export function deliveriesOf(db: Database, { now, jurisdiction, mailer }: Option
                 title: jurisdiction.cancellationInvoice.title,
                 number: row.number,
                 period,
-                cancels: { number: row.originalNumber ?? '', issuedOn: row.originalIssuedOn ?? '' },
+                cancels: cancels ?? refuse('notFound'),
               }
             : {
                 type: 'invoice',

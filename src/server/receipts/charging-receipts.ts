@@ -69,6 +69,7 @@ import { currentOperator } from '../invoicing/invoices.ts'
 import { assignNumber } from '../invoicing/number-ranges.ts'
 import { issueAllCovers } from '../invoicing/run.ts'
 import type { Jurisdiction, StatutoryCostBasis } from '../jurisdiction/jurisdiction.ts'
+import { purgedDocument } from '../retention/stubs.ts'
 import {
   householdPricesIn,
   type MonthlySubtotal,
@@ -174,10 +175,11 @@ export type ChargingReceiptView = {
   /** The Withdrawal of a withdrawn Charging Receipt: when, the name of the User, and why. */
   withdrawal: { at: string; by: string | null; reason: string } | null
   /**
-   * On a replacement: the withdrawn Charging Receipt it replaces. On a Draft
-   * it is the one an Issue now would name.
+   * On a replacement: the withdrawn Charging Receipt it replaces, without an
+   * id once a Purge took that. On a Draft it is the one an Issue now would
+   * name.
    */
-  replaces: NamedChargingReceipt | null
+  replaces: (Omit<NamedChargingReceipt, 'id'> & { id: string | null }) | null
   /** On a withdrawn Charging Receipt: the one issued in its place, where there is one. */
   replacedBy: NamedChargingReceipt | null
   /**
@@ -264,6 +266,12 @@ async function namedReceipt(
   return found?.number && found.issuedOn
     ? { id: found.id, number: found.number, issuedOn: found.issuedOn }
     : null
+}
+
+/** A purged Charging Receipt as its replacement still names it: by what its stub kept. */
+async function purgedReceipt(db: Db, id: string) {
+  const stub = await purgedDocument(db, id)
+  return stub ? { id: null, ...stub } : null
 }
 
 /** The Stations of the lines in the order of the lines, each once. */
@@ -900,7 +908,9 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
             }
           : null,
         replaces: receipt.replacesChargingReceiptId
-          ? await namedReceipt(db, eq(chargingReceipts.id, receipt.replacesChargingReceiptId))
+          ? ((await namedReceipt(db, eq(chargingReceipts.id, receipt.replacesChargingReceiptId))) ??
+            // A Purge may have taken it: its stub names it.
+            (await purgedReceipt(db, receipt.replacesChargingReceiptId)))
           : null,
         replacedBy: receipt.withdrawnAt
           ? await namedReceipt(db, eq(chargingReceipts.replacesChargingReceiptId, id))

@@ -17,6 +17,7 @@ import {
   transactions,
 } from '../db/schema.ts'
 import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
+import { purgedNumbers } from '../retention/stubs.ts'
 import { pdfFileNameOf, type ZipFile, zip } from './zip.ts'
 
 /**
@@ -177,8 +178,15 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
             asc(transactions.citrineosId),
           )
       : []
-    // A Cancellation Invoice goes to the Customer of the Invoice it cancels: both are among the rows.
-    const numberOf = new Map(rows.map((row) => [row.id, row.number]))
+    // A Cancellation Invoice goes to the Customer of the Invoice it cancels: both are
+    // among the rows, unless a Purge took the Invoice, whose stub kept its number.
+    const numberOf = new Map<string, string | null>([
+      ...(await purgedNumbers(
+        db,
+        rows.flatMap((row) => (row.cancelsInvoiceId ? [row.cancelsInvoiceId] : [])),
+      )),
+      ...rows.map((row) => [row.id, row.number] as const),
+    ])
     const cancelledBy = new Map(
       rows.flatMap((row) => (row.cancelsInvoiceId ? [[row.cancelsInvoiceId, row.number]] : [])),
     )
@@ -269,8 +277,17 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
             asc(transactions.citrineosId),
           )
       : []
-    // A replacement covers the Assignment of the Charging Receipt it replaces: both are among the rows.
-    const numberOf = new Map(rows.map((row) => [row.id, row.number]))
+    // A replacement covers the Assignment of the Charging Receipt it replaces: both are
+    // among the rows, unless a Purge took the replaced one, whose stub kept its number.
+    const numberOf = new Map<string, string | null>([
+      ...(await purgedNumbers(
+        db,
+        rows.flatMap((row) =>
+          row.replacesChargingReceiptId ? [row.replacesChargingReceiptId] : [],
+        ),
+      )),
+      ...rows.map((row) => [row.id, row.number] as const),
+    ])
     const replacedBy = new Map(
       rows.flatMap((row) =>
         row.replacesChargingReceiptId ? [[row.replacesChargingReceiptId, row.number]] : [],

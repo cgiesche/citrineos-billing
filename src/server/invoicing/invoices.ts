@@ -75,6 +75,7 @@ import {
   renderInvoicePdf,
 } from '../documents/invoice-pdf.ts'
 import type { InvoiceField, Jurisdiction, TaxRegime } from '../jurisdiction/jurisdiction.ts'
+import { purgedDocument } from '../retention/stubs.ts'
 import { negatedLine, negatedTotals } from './cancellation.ts'
 import { type DraftKey, draftPlans, sameDraft } from './draft-split.ts'
 import { assignNumber } from './number-ranges.ts'
@@ -152,8 +153,8 @@ export type InvoiceView = {
   kind: 'invoice' | 'cancellationInvoice'
   /** Absent on a Draft, on a cancelled Invoice and on a Cancellation Invoice. */
   payment: InvoicePaymentView | null
-  /** On a Cancellation Invoice: the Invoice it cancels. */
-  cancels: { id: string; number: string; issuedOn: Day } | null
+  /** On a Cancellation Invoice: the Invoice it cancels; without an id once a Purge took that. */
+  cancels: { id: string | null; number: string; issuedOn: Day } | null
   /** On a Cancellation Invoice: why the User cancelled. */
   cancellationReason: string | null
   /** On a cancelled Invoice: its Cancellation Invoice and the reason. */
@@ -844,6 +845,11 @@ export function invoicing(db: Database, clock: Clock) {
             .from(invoices)
             .where(eq(invoices.id, invoice.cancelsInvoiceId))
         : []
+      // A Purge may have taken the Invoice a Cancellation Invoice cancels: its stub names it.
+      const purged =
+        invoice.cancelsInvoiceId && !original
+          ? await purgedDocument(db, invoice.cancelsInvoiceId)
+          : undefined
       const status = paymentOf(invoice, cancellation !== undefined, clock)
       const base = {
         id: invoice.id,
@@ -853,7 +859,9 @@ export function invoicing(db: Database, clock: Clock) {
         cancels:
           original?.number && original.issuedOn
             ? { id: original.id, number: original.number, issuedOn: original.issuedOn }
-            : null,
+            : purged
+              ? { id: null, ...purged }
+              : null,
         cancellationReason: invoice.cancellationReason,
         cancelledBy:
           cancellation?.number && cancellation.issuedOn

@@ -215,9 +215,14 @@ export function ChargingReceiptDetail({
             <>
               <dt className="text-muted-foreground">{t('chargingReceipts.replaces')}</dt>
               <dd>
-                <Link to={`/charging-receipts/${data.replaces.id}`} className="underline">
-                  {data.replaces.number}
-                </Link>{' '}
+                {/* A purged Charging Receipt is named, with nothing to open. */}
+                {data.replaces.id ? (
+                  <Link to={`/charging-receipts/${data.replaces.id}`} className="underline">
+                    {data.replaces.number}
+                  </Link>
+                ) : (
+                  data.replaces.number
+                )}{' '}
                 ({format.day(data.replaces.issuedOn)})
               </dd>
             </>

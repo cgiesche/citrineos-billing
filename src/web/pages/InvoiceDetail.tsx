@@ -107,9 +107,14 @@ export function InvoiceDetail() {
             <>
               <dt className="text-muted-foreground">{t('invoices.cancels')}</dt>
               <dd>
-                <Link to={`/documents/${data.cancels.id}`} className="underline">
-                  {data.cancels.number}
-                </Link>{' '}
+                {/* A purged Invoice is named, with nothing to open. */}
+                {data.cancels.id ? (
+                  <Link to={`/documents/${data.cancels.id}`} className="underline">
+                    {data.cancels.number}
+                  </Link>
+                ) : (
+                  data.cancels.number
+                )}{' '}
                 ({format.day(data.cancels.issuedOn)})
               </dd>
               <dt className="text-muted-foreground">{t('invoices.cancellationReason')}</dt>
