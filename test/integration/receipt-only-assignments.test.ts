@@ -388,6 +388,16 @@ describe('receipt-only Assignments and their Cost Basis', () => {
 
       expect(await conditions()).toEqual(['unreceipted', 'unreceipted', 'notPriceable'])
     })
+
+    it('is not reported as a missing Price Version by the pre-check of the invoicing run', async () => {
+      const { items, drafts } = await api.query<{ items: { kind: string }[]; drafts: number }>(
+        'invoicingRun.preCheck',
+        { period: { from: '2026-12-01', to: '2027-01-31' } },
+      )
+
+      expect(items.map((item) => item.kind)).not.toContain('noPriceVersion')
+      expect(drafts).toBe(0)
+    })
   })
 
   describe('a change of the method', () => {

@@ -6,7 +6,11 @@ type Log = {
 }
 
 /** Says in the log how a sync ended; `trigger` is what started it. */
-export function logSyncOutcome(log: Log, trigger: 'poll' | 'syncNow', outcome: SyncOutcome) {
+export function logSyncOutcome(
+  log: Log,
+  trigger: 'poll' | 'syncNow' | 'invoicingRun',
+  outcome: SyncOutcome,
+) {
   switch (outcome.outcome) {
     case 'done': {
       const { outcome: _, ...copied } = outcome

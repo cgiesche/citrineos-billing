@@ -69,6 +69,8 @@ export type TransactionView = {
    * issued Invoice, otherwise the one whose Assignment covers its start day.
    */
   customer: { id: string; name: string } | null
+  /** A receipt-only Assignment covers its start day: its Cost Basis values it, no Tariff does. */
+  receiptOnly: boolean
   dismissal: DismissalView | null
   /** Absent while the readings are consistent. */
   hold: HoldView | null
@@ -209,6 +211,7 @@ export async function transactionViews(
       quantityWh: billedQuantityWh(transaction),
       condition,
       customer,
+      receiptOnly: assignment?.costBasisMethod != null,
       dismissal,
       hold: holdReason
         ? {
