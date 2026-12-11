@@ -58,6 +58,7 @@ type Assignment = {
   validFrom: string
   validTo: string | null
   authorization: { id: string; label: string; tokenValue: string }
+  tariff: { id: string; name: string; archived: boolean } | null
 }
 
 function Assignments({
@@ -71,6 +72,16 @@ function Assignments({
   const format = useFormat()
   const failureText = useFailureText()
   const authorizations = useQuery(api.authorizations.list.queryOptions())
+  const tariffs = useQuery(api.tariffs.list.queryOptions())
+  const defaultTariff = tariffs.data?.find((tariff) => tariff.isDefault)
+  /** What "no Tariff" means right now: the default, by its name. */
+  const defaultLabel = t('assignments.defaultTariff', { name: defaultTariff?.name ?? '…' })
+  /** An archived Tariff is offered only to the Assignment that names it already. */
+  const offered = (current?: Assignment['tariff']) =>
+    (tariffs.data ?? []).filter((tariff) => !tariff.archived || tariff.id === current?.id)
+  const tariffName = (tariff: { name: string; archived: boolean }) =>
+    tariff.archived ? t('assignments.archivedTariff', { name: tariff.name }) : tariff.name
+  const [tariffId, setTariffId] = useState('')
   const [authorizationId, setAuthorizationId] = useState('')
   const [validFrom, setValidFrom] = useState('')
   const [validTo, setValidTo] = useState('')
@@ -80,9 +91,11 @@ function Assignments({
         setAuthorizationId('')
         setValidFrom('')
         setValidTo('')
+        setTariffId('')
       },
     }),
   )
+  const setTariff = useMutation(api.assignments.setTariff.mutationOptions())
   const remove = useMutation(api.assignments.delete.mutationOptions())
 
   /** Choosing an Authorization proposes the day of its first Transaction. */
@@ -100,6 +113,7 @@ function Assignments({
           { label: t('assignments.authorization') },
           { label: t('assignments.token') },
           { label: t('assignments.period') },
+          { label: t('assignments.tariff') },
           { label: '' },
         ]}
         rows={assignments.map((assignment) => ({
@@ -110,6 +124,23 @@ function Assignments({
             `${format.day(assignment.validFrom)} – ${
               assignment.validTo ? format.day(assignment.validTo) : t('common.openEnded')
             }`,
+            <Select
+              key="tariff"
+              aria-label={t('assignments.tariff')}
+              className="h-8 w-auto max-w-56"
+              disabled={setTariff.isPending}
+              value={assignment.tariff?.id ?? ''}
+              onChange={(event) =>
+                setTariff.mutate({ id: assignment.id, tariffId: event.target.value || null })
+              }
+            >
+              <option value="">{defaultLabel}</option>
+              {offered(assignment.tariff).map((tariff) => (
+                <option key={tariff.id} value={tariff.id}>
+                  {tariffName(tariff)}
+                </option>
+              ))}
+            </Select>,
             <Button
               key="delete"
               variant="outline"
@@ -122,9 +153,12 @@ function Assignments({
           ],
         }))}
       />
-      {remove.isError && (
+      {assignments.length > 0 && (
+        <p className="mt-4 text-xs text-muted-foreground">{t('assignments.tariffHint')}</p>
+      )}
+      {(remove.isError || setTariff.isError) && (
         <div className="mt-3">
-          <Notice tone="error">{failureText(remove.error)}</Notice>
+          <Notice tone="error">{failureText(remove.error ?? setTariff.error)}</Notice>
         </div>
       )}
 
@@ -133,7 +167,7 @@ function Assignments({
         <p className="text-sm text-muted-foreground">{t('assignments.noAuthorizations')}</p>
       ) : (
         <form
-          className="grid gap-4 sm:grid-cols-3"
+          className="grid gap-4 sm:grid-cols-2"
           onSubmit={(event) => {
             event.preventDefault()
             create.mutate({
@@ -141,6 +175,7 @@ function Assignments({
               authorizationId,
               validFrom: validFrom || undefined,
               validTo: validTo || null,
+              tariffId: tariffId || null,
             })
           }}
         >
@@ -184,13 +219,29 @@ function Assignments({
               />
             )}
           </Field>
-          <div className="sm:col-span-3">
+          <Field label={t('assignments.tariff')}>
+            {(id) => (
+              <Select
+                id={id}
+                value={tariffId}
+                onChange={(event) => setTariffId(event.target.value)}
+              >
+                <option value="">{defaultLabel}</option>
+                {offered().map((tariff) => (
+                  <option key={tariff.id} value={tariff.id}>
+                    {tariff.name}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <div className="sm:col-span-2">
             <Button type="submit" disabled={create.isPending}>
               {t('assignments.add')}
             </Button>
           </div>
           {create.isError && (
-            <div className="sm:col-span-3">
+            <div className="sm:col-span-2">
               <Notice tone="error">{failureText(create.error)}</Notice>
             </div>
           )}

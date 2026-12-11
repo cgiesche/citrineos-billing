@@ -61,6 +61,20 @@ async function textOf(pdf: Buffer) {
   return text.replace(/\s+/g, ' ')
 }
 
+type DefaultTariff = {
+  id: string
+  priceKind: string
+  priceVersions: { id: string; validFrom: string; energyPrice: string }[]
+}
+
+/** The default Tariff with its Price Versions. */
+async function defaultTariff(api: Api): Promise<DefaultTariff> {
+  const tariffs = await api.query<{ id: string; isDefault: boolean }[]>('tariffs.list')
+  return api.query<DefaultTariff>('tariffs.get', {
+    id: tariffs.find((tariff) => tariff.isDefault)?.id,
+  })
+}
+
 type Customer = { id: string; customerNumber: number; name: string }
 type Authorization = { id: string; label: string; tokenValue: string; firstTransactionDay: string }
 type Invoice = {
@@ -206,15 +220,21 @@ describe('from copied Transactions to an issued Invoice', () => {
   })
 
   it('holds a Price Version with an energy price of up to 4 decimals on the default Tariff', async () => {
+    const tariffId = (await defaultTariff(api)).id
     await api.mutate('priceVersions.create', {
+      tariffId,
       validFrom: citrineos.startDay,
       energyPrice: '0.4567',
     })
     await expect(
-      api.mutate('priceVersions.create', { validFrom: citrineos.nextDay, energyPrice: '0.45678' }),
+      api.mutate('priceVersions.create', {
+        tariffId,
+        validFrom: citrineos.nextDay,
+        energyPrice: '0.45678',
+      }),
     ).rejects.toThrow()
 
-    expect(await api.query('tariffs.default')).toMatchObject({
+    expect(await defaultTariff(api)).toMatchObject({
       priceKind: 'gross',
       priceVersions: [{ validFrom: citrineos.startDay, energyPrice: '0.4567' }],
     })
@@ -295,13 +315,19 @@ describe('from copied Transactions to an issued Invoice', () => {
   })
 
   it('follows a price change while it is a Draft', async () => {
-    await api.mutate('priceVersions.create', { validFrom: citrineos.nextDay, energyPrice: '0.5' })
-    const versions = (
-      await api.query<{ priceVersions: { id: string; validFrom: string }[] }>('tariffs.default')
-    ).priceVersions
+    const { id: tariffId, priceVersions: versions } = await defaultTariff(api)
+    await api.mutate('priceVersions.create', {
+      tariffId,
+      validFrom: citrineos.nextDay,
+      energyPrice: '0.5',
+    })
     const first = versions.find((version) => version.validFrom === citrineos.startDay)
     await api.mutate('priceVersions.delete', { id: first?.id })
-    await api.mutate('priceVersions.create', { validFrom: citrineos.startDay, energyPrice: '0.45' })
+    await api.mutate('priceVersions.create', {
+      tariffId,
+      validFrom: citrineos.startDay,
+      energyPrice: '0.45',
+    })
 
     expect(await api.query<Invoice>('invoices.get', { id: draft.id })).toMatchObject({
       lines: [{ quantity: '7.250', unitPrice: '0.4500', amountCents: 326 }], // 3.2625
@@ -452,9 +478,7 @@ describe('from copied Transactions to an issued Invoice', () => {
   })
 
   it('refuses to delete a Price Version that priced an issued Invoice', async () => {
-    const { priceVersions } = await api.query<{
-      priceVersions: { id: string; validFrom: string }[]
-    }>('tariffs.default')
+    const { priceVersions } = await defaultTariff(api)
     const used = priceVersions.find((version) => version.validFrom === citrineos.startDay)
 
     await expect(api.mutate('priceVersions.delete', { id: used?.id })).rejects.toThrow(
@@ -726,7 +750,7 @@ describe('before the first Issue', () => {
     const browser = t.openBrowser()
     await browser.get('/auth/login')
 
-    expect(await apiOf(t.app, browser).query('tariffs.default')).toMatchObject({
+    expect(await defaultTariff(apiOf(t.app, browser))).toMatchObject({
       priceKind: 'gross',
       priceVersions: [],
     })

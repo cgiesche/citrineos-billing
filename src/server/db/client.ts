@@ -19,3 +19,6 @@ export async function openDatabase(url: string) {
 }
 
 export type Database = Awaited<ReturnType<typeof openDatabase>>['db']
+
+/** The database, or a transaction on it. */
+export type Db = Database | Parameters<Parameters<Database['transaction']>[0]>[0]

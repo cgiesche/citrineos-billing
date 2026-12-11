@@ -2,12 +2,14 @@ import { and, asc, eq, min } from 'drizzle-orm'
 import { z } from 'zod'
 import { claimPeriod } from '../billing/authorization-entries.ts'
 import { covers, dayOf, labelOf } from '../billing/rules.ts'
+import type { Db } from '../db/client.ts'
 import {
   assignments,
   authorizations,
   customers,
   invoiceLines,
   invoices,
+  tariffs,
   transactions,
 } from '../db/schema.ts'
 import { address, day, id, name } from './inputs.ts'
@@ -25,17 +27,20 @@ export const customersRouter = router({
     const [customer] = await ctx.db.select().from(customers).where(eq(customers.id, input.id))
     if (!customer) return refuse('notFound')
     const assigned = await ctx.db
-      .select({ assignment: assignments, authorization: authorizations })
+      .select({ assignment: assignments, authorization: authorizations, tariff: tariffs })
       .from(assignments)
       .innerJoin(authorizations, eq(authorizations.id, assignments.authorizationId))
+      .leftJoin(tariffs, eq(tariffs.id, assignments.tariffId))
       .where(eq(assignments.customerId, input.id))
       .orderBy(asc(assignments.validFrom))
     return {
       ...customer,
-      assignments: assigned.map(({ assignment, authorization }) => ({
+      assignments: assigned.map(({ assignment, authorization, tariff }) => ({
         id: assignment.id,
         validFrom: assignment.validFrom,
         validTo: assignment.validTo,
+        /** The Tariff it names; without one the default Tariff applies. */
+        tariff: tariff && { id: tariff.id, name: tariff.name, archived: tariff.archived },
         authorization: {
           id: authorization.id,
           label: labelOf(authorization),
@@ -67,12 +72,25 @@ export const customersRouter = router({
   }),
 })
 
+/**
+ * The Tariff an Assignment is about to name: it exists and is not archived,
+ * since an archived Tariff is hidden from new Assignments.
+ */
+async function offeredTariff(db: Db, tariffId: string | null): Promise<string | null> {
+  if (tariffId === null) return null
+  const [tariff] = await db.select().from(tariffs).where(eq(tariffs.id, tariffId))
+  if (!tariff) return refuse('notFound')
+  if (tariff.archived) return refuse('tariffArchived')
+  return tariff.id
+}
+
 export const assignmentsRouter = router({
   /**
    * Assigns an Authorization to a Customer as invoiced, from a day on:
    * by default the day of the Authorization's first Transaction, or today
-   * when it has none yet. Refused when the period overlaps another
-   * Assignment or an Exemption of the Authorization, which the refusal names.
+   * when it has none yet. It may name a Tariff; without one the default
+   * Tariff applies. Refused when the period overlaps another Assignment or
+   * an Exemption of the Authorization, which the refusal names.
    */
   create: procedure
     .input(
@@ -81,6 +99,7 @@ export const assignmentsRouter = router({
         authorizationId: z.uuid(),
         validFrom: day.optional(),
         validTo: day.nullish(),
+        tariffId: z.uuid().nullish(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -100,6 +119,7 @@ export const assignmentsRouter = router({
         input.validFrom ?? dayOf(authorization.firstStart ?? ctx.now(), ctx.timeZone)
       const validTo = input.validTo ?? null
       if (validTo !== null && validTo < validFrom) return refuse('assignmentEndsBeforeItStarts')
+      const tariffId = await offeredTariff(ctx.db, input.tariffId ?? null)
       return ctx.db.transaction(async (tx) => {
         await claimPeriod(tx, input.authorizationId, { validFrom, validTo })
         const [assignment] = await tx
@@ -108,6 +128,7 @@ export const assignmentsRouter = router({
             customerId: input.customerId,
             authorizationId: input.authorizationId,
             billingMode: 'invoiced',
+            tariffId,
             validFrom,
             validTo,
           })
@@ -115,6 +136,25 @@ export const assignmentsRouter = router({
         if (!assignment) throw new Error('the Assignment was not written')
         return assignment
       })
+    }),
+
+  /**
+   * Names another Tariff on an Assignment, or none, so that the default
+   * applies. Possible at any time: it changes the price of the Transactions
+   * that are on no issued Invoice, and of no other.
+   */
+  setTariff: procedure
+    .input(id.extend({ tariffId: z.uuid().nullable() }))
+    .mutation(async ({ ctx, input }) => {
+      const [assignment] = await ctx.db
+        .select({ tariffId: assignments.tariffId })
+        .from(assignments)
+        .where(eq(assignments.id, input.id))
+      if (!assignment) return refuse('notFound')
+      // The Tariff it names already stays, archived or not.
+      if (assignment.tariffId === input.tariffId) return
+      const tariffId = await offeredTariff(ctx.db, input.tariffId)
+      await ctx.db.update(assignments).set({ tariffId }).where(eq(assignments.id, input.id))
     }),
 
   /**
