@@ -20,6 +20,8 @@ export async function startTestApp(
     /** Stands in for CitrineOS; without one a sync fails. */
     citrineos?: CitrineosReader
     startAt?: Date
+    /** Runs the background poll, as production does. */
+    poll?: boolean
   } = {},
 ) {
   const provider = await startFakeOidcProvider({ logoutEndpoint: options.providerLogoutEndpoint })
@@ -31,9 +33,11 @@ export async function startTestApp(
     config: testConfig(provider),
     db: database.db,
     citrineos: options.citrineos ?? {
+      missingFromSchema: () => Promise.reject(new Error('this test has no CitrineOS')),
       read: () => Promise.reject(new Error('this test has no CitrineOS')),
     },
     now: () => now,
+    poll: options.poll,
   })
 
   return {
@@ -56,7 +60,7 @@ export type TestApp = Awaited<ReturnType<typeof startTestApp>>
 
 export const timeZone = 'Europe/Berlin'
 
-function testConfig(provider: FakeOidcProvider): Config {
+export function testConfig(provider: FakeOidcProvider): Config {
   return {
     port: 0,
     logLevel: 'silent',

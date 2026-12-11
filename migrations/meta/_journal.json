@@ -26,8 +26,29 @@
     {
       "idx": 3,
       "version": "7",
-      "when": 1796977384005,
-      "tag": "0003_assignments_and_dismissals",
+      "when": 1796977324914,
+      "tag": "0003_sync_status",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796977447103,
+      "tag": "0004_tariffs_in_full",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796977731869,
+      "tag": "0005_operator_master_data",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796978132961,
+      "tag": "0006_assignments_and_dismissals",
       "breakpoints": true
     }
   ]

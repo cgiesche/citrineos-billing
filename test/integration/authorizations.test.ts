@@ -4,6 +4,7 @@ import { citrineosAdapter } from '../../src/server/citrineos/adapter.ts'
 import { type Api, ApiRefusal, apiOf } from '../support/api.ts'
 import { accessClaim, startTestApp, type TestApp, timeZone } from '../support/app.ts'
 import { fakeHasura, recordedTables } from '../support/fake-hasura.ts'
+import { operatorMasterData } from '../support/operator.ts'
 
 const erika = {
   subject: 'user-erika',
@@ -120,14 +121,7 @@ describe('Authorizations: Label, Exemptions and the overlap rule', () => {
         country: 'DE',
       })
     ).id
-    await api.mutate('operator.save', {
-      companyName: 'Ladepark Musterhof GmbH',
-      street: 'Musterstraße 1',
-      postalCode: '12345',
-      city: 'Musterstadt',
-      country: 'DE',
-      taxIdentifier: { scheme: 'steuernummer', value: '12/345/67890' },
-    })
+    await api.mutate('operator.save', operatorMasterData())
     await api.mutate('priceVersions.create', { validFrom: citrineos.startDay, energyPrice: '0.45' })
   })
   afterAll(() => t.stop())

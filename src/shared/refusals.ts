@@ -5,11 +5,17 @@
 export const refusals = [
   'notFound',
   'syncFailed',
+  'syncRunning',
+  'syncSchemaMismatch',
   'noTransactionsForDraft',
   'issueBlocked',
   'notADraft',
   'priceVersionExists',
   'priceVersionOnIssuedInvoice',
+  'tariffIsDefault',
+  'tariffArchived',
+  'tariffOnIssuedInvoice',
+  'tariffOnAssignment',
   'assignmentOnIssuedInvoice',
   'assignmentOnDraft',
   'assignmentLeavesIssuedTransaction',
@@ -20,6 +26,12 @@ export const refusals = [
   'transactionOnDraft',
   'transactionAlreadyDismissed',
   'transactionNotDismissed',
+  'ibanInvalid',
+  'bicInvalid',
+  'logoTooLarge',
+  'logoUnreadable',
+  'numberCouldRepeat',
+  'numberFormatOfOtherRange',
 ] as const
 
 export type Refusal = (typeof refusals)[number]

@@ -5,7 +5,12 @@ import path from 'node:path'
 import { Kind, parse } from 'graphql'
 import { describe, expect, it } from 'vitest'
 import { loadCitrineosFixture } from '../../../test/support/citrineos-fixtures.ts'
-import { fakeHasura, recordedTables } from '../../../test/support/fake-hasura.ts'
+import {
+  fakeHasura,
+  recordedIntrospection,
+  recordedTables,
+  withoutField,
+} from '../../../test/support/fake-hasura.ts'
 import { startFakeOidcProvider } from '../../../test/support/fake-oidc-provider.ts'
 import { citrineosAdapter, citrineosQueries, hasuraTransport } from './adapter.ts'
 
@@ -194,6 +199,130 @@ describe(`CitrineOS adapter against the fixtures of CitrineOS ${version}`, () =>
     if (tables.Transactions[0]) tables.Transactions[0].startTime = null
 
     await expect(read(tables)).rejects.toThrow(/CitrineOS/)
+  })
+})
+
+describe(`what the sync compares, read from altered fixtures of CitrineOS ${version}`, () => {
+  const read = (tables = recordedTables(version)) =>
+    citrineosAdapter(fakeHasura(version, tables).transport).read()
+  const plain = (transactions: { transactionId: string }[]) =>
+    transactions.find((t) => t.transactionId === '1')
+
+  it('reads a renamed Station and a changed meter on its Transactions', async () => {
+    const tables = recordedTables(version)
+    const station = tables.ChargingStations.find((row) => row.id === 2)
+    if (station) Object.assign(station, { ocppConnectionName: 'HOF-1', meterSerialNumber: 'M-2' })
+
+    const { transactions } = await read(tables)
+
+    expect(plain(transactions)).toMatchObject({ stationName: 'HOF-1', meterSerialNumber: 'M-2' })
+  })
+
+  it('reads changed Location data on its Transactions', async () => {
+    const tables = recordedTables(version)
+    Object.assign(tables.Locations[0] ?? {}, {
+      name: 'Neuer Hof',
+      address: 'Neue Straße 2',
+      postalCode: '54321',
+      city: 'Neustadt',
+      country: 'AT',
+    })
+
+    const { transactions } = await read(tables)
+
+    expect(plain(transactions)).toMatchObject({
+      location: {
+        name: 'Neuer Hof',
+        street: 'Neue Straße 2',
+        postalCode: '54321',
+        city: 'Neustadt',
+        country: 'AT',
+      },
+    })
+  })
+
+  it('reads the changed times, readings, total, stop reason and Authorization of a Transaction', async () => {
+    const tables = recordedTables(version)
+    const row = tables.Transactions.find((t) => t.transactionId === '1')
+    Object.assign(row ?? {}, {
+      authorizationId: 2,
+      startTime: '2027-01-05T10:00:00+00:00',
+      endTime: '2027-01-05T12:00:00+00:00',
+      totalKwh: 8,
+      stoppedReason: 'Remote',
+      StartTransaction: { meterStart: 1_500_100 },
+      StopTransaction: { meterStop: 1_508_100, idTokenValue: null },
+    })
+
+    const { transactions } = await read(tables)
+
+    expect(plain(transactions)).toMatchObject({
+      citrineosAuthorizationId: 2,
+      startedAt: new Date('2027-01-05T10:00:00Z'),
+      endedAt: new Date('2027-01-05T12:00:00Z'),
+      meterStartWh: 1_500_100,
+      meterStopWh: 1_508_100,
+      totalKwh: 8,
+      stopReason: 'Remote',
+    })
+  })
+
+  it('no longer reads a Transaction that has gone from CitrineOS', async () => {
+    const tables = recordedTables(version)
+    tables.Transactions = tables.Transactions.filter((t) => t.transactionId !== '1')
+
+    const { transactions } = await read(tables)
+
+    expect(plain(transactions)).toBeUndefined()
+  })
+})
+
+describe(`the schema check against the introspection fixture of CitrineOS ${version}`, () => {
+  const missing = (introspection = recordedIntrospection(version)) =>
+    citrineosAdapter(
+      fakeHasura(version, recordedTables(version), introspection).transport,
+    ).missingFromSchema()
+
+  it('finds everything the adapter reads in the recorded schema', async () => {
+    expect(await missing()).toEqual([])
+  })
+
+  it.each([
+    ['Transactions', 'stoppedReason', 'Transactions.stoppedReason'],
+    ['Transactions', 'isActive', 'Transactions.isActive'],
+    ['StopTransactions', 'idTokenValue', 'Transactions.StopTransaction.idTokenValue'],
+    ['Transactions', 'StartTransaction', 'Transactions.StartTransaction'],
+    ['Locations', 'postalCode', 'Locations.postalCode'],
+    ['query_root', 'Authorizations', 'Authorizations'],
+  ])('names what is missing when %s has lost %s', async (type, field, expected) => {
+    expect(await missing(withoutField(recordedIntrospection(version), type, field))).toEqual([
+      expected,
+    ])
+  })
+
+  it('names everything that is missing, not only the first', async () => {
+    const schema = withoutField(
+      withoutField(recordedIntrospection(version), 'ChargingStations', 'protocol'),
+      'Authorizations',
+      'additionalInfo',
+    )
+
+    expect(await missing(schema)).toEqual([
+      'Authorizations.additionalInfo',
+      'ChargingStations.protocol',
+    ])
+  })
+
+  it('checks what the snapshot query selects: a schema without such a field refuses that query', async () => {
+    const hasura = fakeHasura(
+      version,
+      recordedTables(version),
+      withoutField(recordedIntrospection(version), 'Transactions', 'totalKwh'),
+    )
+    const adapter = citrineosAdapter(hasura.transport)
+
+    expect(await adapter.missingFromSchema()).toEqual(['Transactions.totalKwh'])
+    await expect(adapter.read()).rejects.toThrow(/totalKwh/)
   })
 })
 

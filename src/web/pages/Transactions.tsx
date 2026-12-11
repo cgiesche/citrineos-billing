@@ -8,6 +8,7 @@ import { DataTable } from '@/components/DataTable'
 import { Dialog } from '@/components/Dialog'
 import { Field } from '@/components/Field'
 import { PageTitle } from '@/components/PageTitle'
+import { useSyncNow } from '@/components/SyncStatus'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
@@ -39,7 +40,7 @@ export function Transactions() {
       placeholderData: keepPreviousData,
     }),
   )
-  const sync = useMutation(api.sync.run.mutationOptions())
+  const sync = useSyncNow()
   const restore = useMutation(api.transactions.restore.mutationOptions())
   const [dismissing, setDismissing] = useState<string>()
 
@@ -132,7 +133,13 @@ export function Transactions() {
               transaction.meterStopWh === null ? '–' : format.reading(transaction.meterStopWh),
               transaction.quantity === null ? '–' : format.kwh(transaction.quantity),
               <span key="condition">
-                {t(`transactions.conditions.${transaction.condition}`)}
+                {transaction.condition === 'notPriceable' ? (
+                  <span className="rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900">
+                    {t('transactions.conditions.notPriceable')}
+                  </span>
+                ) : (
+                  t(`transactions.conditions.${transaction.condition}`)
+                )}
                 {transaction.condition === 'dismissed' && transaction.dismissal && (
                   <span className="block text-xs">
                     {t('transactions.dismissedBy', {
@@ -168,6 +175,9 @@ export function Transactions() {
             ],
           }))}
         />
+        {transactions.data?.some((transaction) => transaction.condition === 'notPriceable') && (
+          <p className="mt-4 text-xs text-muted-foreground">{t('transactions.notPriceableHint')}</p>
+        )}
       </Card>
       {dismissing && (
         <DismissDialog transactionId={dismissing} onClose={() => setDismissing(undefined)} />

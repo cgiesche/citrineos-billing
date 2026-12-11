@@ -1,7 +1,7 @@
 import { desc, eq } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { TransactionCondition } from '../../shared/conditions.ts'
-import type { Database } from '../db/client.ts'
+import type { Db } from '../db/client.ts'
 import {
   assignments,
   authorizations,
@@ -13,8 +13,8 @@ import {
   transactions,
   users,
 } from '../db/schema.ts'
-import { defaultPriceVersions } from '../invoicing/invoices.ts'
-import { billedQuantityWh, conditionOf, covers, dayOf, labelOf } from './rules.ts'
+import { tariffResolution } from '../invoicing/tariffs.ts'
+import { assignmentCovering, billedQuantityWh, conditionOf, dayOf, labelOf } from './rules.ts'
 
 /** The latest dismissal of a Transaction; it is in force until it names who restored it. */
 export type DismissalView = {
@@ -50,10 +50,10 @@ export type TransactionView = {
 /**
  * Every copied Transaction with the condition it is in (spec section 2.9),
  * the latest first. Nothing is stored about a condition: it follows from the
- * copy, the Assignments and Exemptions, the Price Versions, the Invoices and
+ * copy, the Assignments and Exemptions, the Tariffs, the Invoices and
  * the dismissals whenever it is asked for.
  */
-export async function transactionViews(db: Database, timeZone: string): Promise<TransactionView[]> {
+export async function transactionViews(db: Db, timeZone: string): Promise<TransactionView[]> {
   const rows = await db
     .select({ transaction: transactions, authorization: authorizations })
     .from(transactions)
@@ -64,13 +64,14 @@ export async function transactionViews(db: Database, timeZone: string): Promise<
       authorizationId: assignments.authorizationId,
       validFrom: assignments.validFrom,
       validTo: assignments.validTo,
+      tariffId: assignments.tariffId,
       customerId: customers.id,
       customerName: customers.name,
     })
     .from(assignments)
     .innerJoin(customers, eq(customers.id, assignments.customerId))
   const exempt = await db.select().from(exemptions)
-  const priceVersions = await defaultPriceVersions(db)
+  const tariffs = await tariffResolution(db)
   const invoiced = new Map(
     (
       await db
@@ -118,13 +119,11 @@ export async function transactionViews(db: Database, timeZone: string): Promise<
       dismissed: dismissal !== null && dismissal.restoredAt === null,
       assignments: assigned,
       exemptions: exempt,
-      priceVersions,
+      priceVersionsOf: tariffs.priceVersionsOf,
       timeZone,
     })
     const startDay = dayOf(transaction.startedAt, timeZone)
-    const assignment = assigned.find(
-      (entry) => entry.authorizationId === transaction.authorizationId && covers(entry, startDay),
-    )
+    const assignment = assignmentCovering(assigned, transaction.authorizationId, startDay)
     const customer = line
       ? { id: line.customerId, name: line.buyer?.name ?? line.customerName }
       : assignment

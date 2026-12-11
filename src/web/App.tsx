@@ -14,6 +14,7 @@ import { Overview } from './pages/Overview.tsx'
 import { Placeholder } from './pages/Placeholder.tsx'
 import { Settings } from './pages/Settings.tsx'
 import { LoginFailed, NoAccess } from './pages/Standalone.tsx'
+import { TariffDetail } from './pages/TariffDetail.tsx'
 import { Tariffs } from './pages/Tariffs.tsx'
 import { Transactions } from './pages/Transactions.tsx'
 
@@ -46,6 +47,7 @@ export function App() {
           <Route path="/customers/:id" element={<CustomerDetail />} />
           <Route path="/authorizations/:id" element={<AuthorizationDetail />} />
           <Route path="/invoicing-run/:id" element={<DraftReview />} />
+          <Route path="/tariffs/:id" element={<TariffDetail />} />
           <Route path="/more" element={<More />} />
           <Route path="*" element={<NotFound />} />
         </Route>

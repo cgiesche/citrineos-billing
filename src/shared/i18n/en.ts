@@ -34,6 +34,22 @@ export const en: Partially<Messages> = {
   session: {
     logout: 'Log out',
   },
+  sync: {
+    run: 'Sync now',
+    running: 'Syncing …',
+    done_one:
+      '{{count}} new Transaction copied ({{authorizations}} Authorizations, {{stations}} Stations read).',
+    done_other:
+      '{{count}} new Transactions copied ({{authorizations}} Authorizations, {{stations}} Stations read).',
+    lastSuccess: 'Last sync',
+    never: 'never',
+    bySystem: 'System',
+    stale: 'The last successful sync is older than 24 hours. Newer Transactions may be missing.',
+    schemaMismatch:
+      'The sync is stopped: CitrineOS no longer provides everything that is read. Missing: {{missing}}. The application keeps working with the data already copied.',
+    failed:
+      'The sync of {{time}} failed. Nothing was copied; it is retried automatically. Error: {{message}}',
+  },
   placeholder: {
     body: 'This area is still empty. It arrives with a later version.',
   },
@@ -55,6 +71,7 @@ export const en: Partially<Messages> = {
   common: {
     search: 'Search',
     optional: 'optional',
+    edit: 'Edit',
   },
   refusals: {
     assignmentOnIssuedInvoice:
@@ -68,8 +85,29 @@ export const en: Partially<Messages> = {
     transactionOnDraft: 'This Transaction is on a Draft. Delete the Draft first.',
     transactionAlreadyDismissed: 'This Transaction is already dismissed.',
     transactionNotDismissed: 'This Transaction is not dismissed.',
+    priceVersionOnIssuedInvoice:
+      'An Invoice has been issued with this price. It can no longer be changed or deleted.',
+    tariffIsDefault:
+      'This is the default Tariff. It can be neither archived nor deleted. Make another Tariff the default first.',
+    tariffArchived:
+      'This Tariff is archived. It cannot be named on an Assignment anew and cannot be the default Tariff.',
+    tariffOnIssuedInvoice:
+      'An Invoice has been issued with this Tariff. It can no longer be deleted, only archived.',
+    tariffOnAssignment: 'An Assignment names this Tariff. Give it another Tariff first.',
+    syncFailed: 'CitrineOS could not be read. Nothing was copied. Try again later.',
+    syncRunning: 'A sync is already running. Wait until it has finished.',
+    syncSchemaMismatch:
+      'The sync is stopped: CitrineOS no longer provides everything that is read.',
     periodEndsBeforeItStarts: 'The period ends before it starts.',
     periodOverlap: 'The period overlaps another Assignment or Exemption of this Authorization.',
+    ibanInvalid: 'The IBAN is not valid. Please check what you entered.',
+    bicInvalid: 'The BIC is not valid. A BIC has 8 or 11 characters.',
+    logoTooLarge: 'The file is too large. A logo may have 512 KB at most.',
+    logoUnreadable: 'This file cannot be used as a logo. PNG and JPEG files are accepted.',
+    numberCouldRepeat:
+      'With this format and start value a number that was already assigned could come up again. Choose a higher start value or another prefix.',
+    numberFormatOfOtherRange:
+      'The other number range already has this format. Choose another prefix.',
   },
   transactions: {
     emptyFilter: 'No Transaction is in this condition.',
@@ -94,6 +132,8 @@ export const en: Partially<Messages> = {
     dismissReason: 'Reason',
     restore: 'Restore',
     dismissedBy: '{{reason}} ({{user}}, {{time}})',
+    notPriceableHint:
+      'Not priceable: the Tariff of the Assignment has no price for the start day. Such Transactions reach no Draft until a price is added under “Tariffs”.',
   },
   unassigned: {
     title: 'Unassigned Transactions',
@@ -135,6 +175,10 @@ export const en: Partially<Messages> = {
       'A change affects only Transactions that are on no issued Invoice. To end an Assignment, set its “valid until”.',
     earliestEnd:
       'Transactions of this Assignment are on an issued Invoice. It can no longer be deleted and can end no earlier than {{day}}.',
+    tariffHint:
+      'Without a choice the default Tariff applies. A change affects only Transactions that are on no issued Invoice.',
+    defaultTariff: 'Default Tariff ({{name}})',
+    archivedTariff: '{{name}} (archived)',
   },
   periodConflict: {
     assignment:
@@ -174,5 +218,112 @@ export const en: Partially<Messages> = {
       'Transactions that start within an Exemption are not billed, for example those of the Operator’s own card.',
     validFrom: 'Exempt from',
     validTo: 'Exempt until (optional)',
+  },
+  settings: {
+    operator: 'Company master data',
+    intro:
+      'These details are printed on every document and frozen at Issue: later changes affect future documents only. Company name, address and Steuernummer or USt-IdNr. are needed to issue an Invoice.',
+    companyName: 'Company name',
+    nameLine2: 'Second name line (optional)',
+    nameLine2Hint: 'For example the owner of a sole proprietorship.',
+    taxIdentifiers: { steuernummer: 'Steuernummer (tax number)', ustIdNr: 'USt-IdNr. (VAT ID)' },
+    taxIdentifierHint: 'At least one of the two is needed.',
+    email: 'Email (optional)',
+    phone: 'Phone (optional)',
+    website: 'Website (optional)',
+    contactHint: 'Email, phone and website are printed in the sender block when filled in.',
+    logo: 'Logo',
+    logoIntro:
+      'Optional. The logo is printed above the sender block. PNG and JPEG files of up to 512 KB are accepted.',
+    logoAlt: 'Logo of the Operator',
+    logoNone: 'No logo is stored.',
+    logoFile: 'File for the logo',
+    logoRemove: 'Remove logo',
+    bank: 'Bank details',
+    bankIntro:
+      'Optional: an Invoice can be issued without bank details, for example when it is paid in cash. Bank details are printed on Invoices only.',
+    accountHolder: 'Account holder',
+    accountHolderHint: 'Leave empty if the company name is the account holder.',
+    iban: 'IBAN',
+    bic: 'BIC (optional)',
+    bankName: 'Name of the bank (optional)',
+    payment: 'Payment term',
+    paymentTermDays: 'Payment term in days',
+    paymentTermHint:
+      'A whole number of days from the Invoice date, the same for every Customer. 0 means payable immediately. Without a payment term no Invoice can be issued.',
+    footer: 'Footer text',
+    footerIntro:
+      'The footer text is printed on Invoices, Cancellation Invoices and Charging Receipts. This is where the legal details of a registered company go: legal form, seat, register court and number, managing directors. You are responsible for its content.',
+    footerTexts: {
+      de: 'Footer text for German documents',
+      en: 'Footer text for English documents',
+    },
+    numberRanges: 'Number ranges',
+    numberRangesIntro:
+      'A number is made of prefix, year and counter, for example RE-2026-0001. The year comes from the document date; if the format contains the year, the counter restarts at 1 every year. A change applies to future numbers only. Numbers are assigned only at Issue.',
+    ranges: {
+      invoice: 'Invoices and Cancellation Invoices',
+      chargingReceipt: 'Charging Receipts',
+    },
+    prefix: 'Prefix',
+    withYear: 'Year in the number',
+    counterDigits: 'Digits of the counter',
+    nextCounter: 'Start value',
+    nextCounterHint: 'The counter of the next number.',
+    nextNumber: 'Next number: {{number}}',
+    nextNumberAfterSave: 'Next number after saving: {{number}}',
+  },
+  tariffs: {
+    intro:
+      'A Tariff is a price list. The default Tariff applies to every Assignment that names no other Tariff. All prices are gross prices: they include VAT.',
+    name: 'Name',
+    nameHint: 'The name is for your own overview only. It is printed nowhere.',
+    currentPrice: 'Price per kWh today (gross)',
+    currentFlatFee: 'Flat fee today (gross)',
+    noPrice: 'no price',
+    status: 'Status',
+    default: 'Default Tariff',
+    archived: 'Archived',
+    new: 'New Tariff',
+    create: 'Create Tariff',
+    empty: 'No Tariffs yet.',
+    rename: 'Rename',
+    makeDefault: 'Make default Tariff',
+    makeDefaultHint:
+      'The default Tariff applies to every Assignment without a Tariff of its own. A change affects only Transactions that are on no issued Invoice.',
+    isDefaultHint:
+      'This is the default Tariff. It can be neither archived nor deleted while it is.',
+    archive: 'Archive',
+    archiveHint:
+      'An archived Tariff is no longer offered for new Assignments. Assignments that name it keep it.',
+    restore: 'Restore',
+    delete: 'Delete Tariff',
+    deleteHint: 'A Tariff can be deleted while no Invoice has been issued with it.',
+    usedHint:
+      'An Invoice has been issued with this Tariff. It can no longer be deleted, only archived.',
+    manage: 'Default Tariff, archive and delete',
+    priceVersions: 'Prices',
+    validFrom: 'Valid from',
+    energyPrice: 'Price per kWh (gross, in EUR)',
+    energyPriceHint: 'Up to 4 decimals, for example 0.45 or 0.4567. 0 is allowed.',
+    flatFee: 'Flat fee per Transaction (gross, in EUR)',
+    flatFeeHint: 'Optional, in whole cents, for example 1.50. Empty means no flat fee.',
+    noFlatFee: 'none',
+    add: 'Add price',
+    editPriceVersion: 'Change price',
+    locked: 'locked',
+    lockedHint:
+      'Locked prices have priced a Transaction on an issued Invoice. They can no longer be changed or deleted. For a new price, add another one with a later start.',
+    noPriceVersions:
+      'No price yet. Without a price for their start day, Transactions are not priceable and reach no Draft.',
+    priceHint:
+      'A Transaction is priced as a whole with the price in force on its start day. It is never split across a price change.',
+  },
+  invoices: {
+    blockers: {
+      customerName: 'The name of the Customer is missing.',
+      paymentTerm: 'The payment term is missing.',
+    },
+    flatFee: 'Flat fee (gross)',
   },
 }

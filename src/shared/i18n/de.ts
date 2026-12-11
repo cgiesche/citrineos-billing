@@ -55,6 +55,7 @@ export const de = {
     saved: 'Gespeichert.',
     cancel: 'Abbrechen',
     delete: 'Löschen',
+    edit: 'Bearbeiten',
     add: 'Hinzufügen',
     back: 'Zurück',
     search: 'Suchen',
@@ -76,13 +77,24 @@ export const de = {
     notFound: 'Diesen Eintrag gibt es nicht mehr.',
     syncFailed:
       'CitrineOS konnte nicht gelesen werden. Es wurde nichts übernommen. Versuchen Sie es später noch einmal.',
+    syncRunning: 'Es läuft bereits eine Synchronisierung. Warten Sie, bis sie beendet ist.',
+    syncSchemaMismatch:
+      'Die Synchronisierung ist angehalten: CitrineOS stellt nicht mehr alles bereit, was gelesen wird.',
     noTransactionsForDraft:
       'Für diesen Kunden gibt es im Abrechnungszeitraum keine Ladevorgänge, die abgerechnet werden können.',
     issueBlocked: 'Der Entwurf kann noch nicht ausgestellt werden. Es fehlen Angaben.',
     notADraft: 'Diese Rechnung ist kein Entwurf mehr.',
     priceVersionExists: 'Für diesen Tag gibt es bereits einen Preis.',
     priceVersionOnIssuedInvoice:
-      'Mit diesem Preis wurde bereits eine Rechnung ausgestellt. Er kann nicht mehr gelöscht werden.',
+      'Mit diesem Preis wurde bereits eine Rechnung ausgestellt. Er kann nicht mehr geändert oder gelöscht werden.',
+    tariffIsDefault:
+      'Das ist der Standardtarif. Er kann weder archiviert noch gelöscht werden. Machen Sie zuerst einen anderen Tarif zum Standardtarif.',
+    tariffArchived:
+      'Dieser Tarif ist archiviert. Er kann keiner Zuordnung neu gegeben werden und nicht Standardtarif sein.',
+    tariffOnIssuedInvoice:
+      'Mit diesem Tarif wurde bereits eine Rechnung ausgestellt. Er kann nicht mehr gelöscht, nur noch archiviert werden.',
+    tariffOnAssignment:
+      'Eine Zuordnung nennt diesen Tarif. Geben Sie ihr zuerst einen anderen Tarif.',
     assignmentOnIssuedInvoice:
       'Ladevorgänge dieser Zuordnung stehen auf einer ausgestellten Rechnung. Sie kann nicht mehr gelöscht werden.',
     assignmentOnDraft:
@@ -99,6 +111,15 @@ export const de = {
       'Dieser Ladevorgang steht auf einem Entwurf. Löschen Sie zuerst den Entwurf.',
     transactionAlreadyDismissed: 'Dieser Ladevorgang ist bereits verworfen.',
     transactionNotDismissed: 'Dieser Ladevorgang ist nicht verworfen.',
+    ibanInvalid: 'Die IBAN ist nicht gültig. Bitte prüfen Sie die Eingabe.',
+    bicInvalid: 'Der BIC ist nicht gültig. Ein BIC hat 8 oder 11 Zeichen.',
+    logoTooLarge: 'Die Datei ist zu groß. Ein Logo darf höchstens 512 KB haben.',
+    logoUnreadable:
+      'Diese Datei kann nicht als Logo verwendet werden. Erlaubt sind PNG- und JPEG-Dateien.',
+    numberCouldRepeat:
+      'Mit diesem Format und Startwert könnte eine bereits vergebene Nummer noch einmal entstehen. Wählen Sie einen höheren Startwert oder ein anderes Präfix.',
+    numberFormatOfOtherRange:
+      'Der andere Nummernkreis hat bereits dieses Format. Wählen Sie ein anderes Präfix.',
   } satisfies Record<Refusal, string>,
   sync: {
     run: 'Jetzt synchronisieren',
@@ -107,6 +128,15 @@ export const de = {
       '{{count}} neuer Ladevorgang übernommen ({{authorizations}} Autorisierungen, {{stations}} Ladestationen gelesen).',
     done_other:
       '{{count}} neue Ladevorgänge übernommen ({{authorizations}} Autorisierungen, {{stations}} Ladestationen gelesen).',
+    lastSuccess: 'Letzte Synchronisierung',
+    never: 'noch nie',
+    bySystem: 'System',
+    stale:
+      'Die letzte erfolgreiche Synchronisierung ist älter als 24 Stunden. Neuere Ladevorgänge können fehlen.',
+    schemaMismatch:
+      'Die Synchronisierung ist angehalten: CitrineOS stellt nicht mehr alles bereit, was gelesen wird. Es fehlt: {{missing}}. Die Anwendung arbeitet mit den bereits übernommenen Daten weiter.',
+    failed:
+      'Die Synchronisierung vom {{time}} ist fehlgeschlagen. Es wurde nichts übernommen; sie wird automatisch wiederholt. Fehler: {{message}}',
   },
   transactions: {
     intro:
@@ -119,6 +149,8 @@ export const de = {
     meterStop: 'Zählerstand Ende (kWh)',
     quantity: 'Menge (kWh)',
     noAuthorization: 'ohne Autorisierung',
+    notPriceableHint:
+      'Nicht bepreisbar: Der Tarif der Zuordnung hat für den Tag des Beginns keinen Preis. Solche Ladevorgänge kommen auf keinen Entwurf, bis unter „Tarife“ ein Preis ergänzt ist.',
     empty: 'Noch keine Ladevorgänge. Starten Sie eine Synchronisierung.',
     emptyFilter: 'Kein Ladevorgang ist in diesem Zustand.',
     customer: 'Kunde',
@@ -130,7 +162,7 @@ export const de = {
       held: 'Zurückgehalten',
       unassigned: 'Nicht zugeordnet',
       exempt: 'Befreit',
-      notPriceable: 'Ohne Preis',
+      notPriceable: 'Nicht bepreisbar',
       uninvoiced: 'Nicht abgerechnet',
       onDraft: 'Auf einem Entwurf',
       onIssuedDocument: 'Auf einer ausgestellten Rechnung',
@@ -201,6 +233,10 @@ export const de = {
       'Eine Änderung wirkt nur auf Ladevorgänge, die auf keiner ausgestellten Rechnung stehen. Um eine Zuordnung zu beenden, setzen Sie ihr „Gültig bis“.',
     earliestEnd:
       'Ladevorgänge dieser Zuordnung stehen auf einer ausgestellten Rechnung. Sie kann nicht mehr gelöscht werden und frühestens am {{day}} enden.',
+    tariffHint:
+      'Ohne Auswahl gilt der Standardtarif. Eine Änderung wirkt nur auf Ladevorgänge, die auf keiner ausgestellten Rechnung stehen.',
+    defaultTariff: 'Standardtarif ({{name}})',
+    archivedTariff: '{{name}} (archiviert)',
     add: 'Autorisierung zuordnen',
     choose: 'Autorisierung wählen …',
     firstTransactionHint: 'Vorbelegt mit dem Tag des ersten Ladevorgangs dieser Autorisierung.',
@@ -249,26 +285,104 @@ export const de = {
     validTo: 'Befreit bis (optional)',
   },
   tariffs: {
-    defaultTariff: 'Standardtarif',
     intro:
-      'Der Standardtarif gilt für alle Zuordnungen. Seine Preise sind Bruttopreise, enthalten also die Umsatzsteuer.',
+      'Ein Tarif ist eine Preisliste. Der Standardtarif gilt für jede Zuordnung, die keinen anderen Tarif nennt. Alle Preise sind Bruttopreise, enthalten also die Umsatzsteuer.',
+    name: 'Name',
+    nameHint: 'Der Name dient nur Ihrer Übersicht. Er wird nirgends gedruckt.',
+    currentPrice: 'Preis je kWh heute (brutto)',
+    currentFlatFee: 'Pauschale heute (brutto)',
+    noPrice: 'kein Preis',
+    status: 'Status',
+    default: 'Standardtarif',
+    archived: 'Archiviert',
+    new: 'Neuer Tarif',
+    create: 'Tarif anlegen',
+    empty: 'Noch keine Tarife.',
+    rename: 'Umbenennen',
+    makeDefault: 'Zum Standardtarif machen',
+    makeDefaultHint:
+      'Der Standardtarif gilt für jede Zuordnung ohne eigenen Tarif. Ein Wechsel wirkt nur auf Ladevorgänge, die auf keiner ausgestellten Rechnung stehen.',
+    isDefaultHint:
+      'Dies ist der Standardtarif. Er kann weder archiviert noch gelöscht werden, solange er es ist.',
+    archive: 'Archivieren',
+    archiveHint:
+      'Ein archivierter Tarif wird bei neuen Zuordnungen nicht mehr angeboten. Zuordnungen, die ihn nennen, behalten ihn.',
+    restore: 'Wiederherstellen',
+    delete: 'Tarif löschen',
+    deleteHint: 'Löschen ist möglich, solange mit dem Tarif keine Rechnung ausgestellt wurde.',
+    usedHint:
+      'Mit diesem Tarif wurde bereits eine Rechnung ausgestellt. Er kann nicht mehr gelöscht, nur noch archiviert werden.',
+    manage: 'Standardtarif, Archiv und Löschen',
     priceVersions: 'Preise',
     validFrom: 'Gültig ab',
     energyPrice: 'Preis je kWh (brutto, in EUR)',
-    energyPriceHint: 'Bis zu 4 Nachkommastellen, zum Beispiel 0,45 oder 0,4567.',
+    energyPriceHint: 'Bis zu 4 Nachkommastellen, zum Beispiel 0,45 oder 0,4567. 0 ist erlaubt.',
+    flatFee: 'Pauschale je Ladevorgang (brutto, in EUR)',
+    flatFeeHint: 'Optional, in ganzen Cent, zum Beispiel 1,50. Leer bedeutet: keine Pauschale.',
+    noFlatFee: 'keine',
     add: 'Preis hinzufügen',
-    empty:
-      'Noch kein Preis. Ohne Preis für den Tag ihres Beginns kommen Ladevorgänge auf keinen Entwurf.',
-    priceHint: 'Ein Ladevorgang wird mit dem Preis abgerechnet, der am Tag seines Beginns gilt.',
+    editPriceVersion: 'Preis ändern',
+    locked: 'gesperrt',
+    lockedHint:
+      'Gesperrte Preise haben einen Ladevorgang auf einer ausgestellten Rechnung bepreist. Sie können nicht mehr geändert oder gelöscht werden. Für einen neuen Preis fügen Sie einen weiteren mit späterem Beginn hinzu.',
+    noPriceVersions:
+      'Noch kein Preis. Ohne Preis für den Tag ihres Beginns sind Ladevorgänge nicht bepreisbar und kommen auf keinen Entwurf.',
+    priceHint:
+      'Ein Ladevorgang wird vollständig mit dem Preis abgerechnet, der am Tag seines Beginns gilt. Er wird nie über einen Preiswechsel hinweg geteilt.',
   },
   settings: {
-    operator: 'Betreiber',
+    operator: 'Firmenstammdaten',
     intro:
-      'Diese Angaben stehen auf jeder Rechnung. Name, Anschrift und eine Steuerkennung sind nötig, um eine Rechnung auszustellen.',
+      'Diese Angaben stehen auf jedem Dokument und werden beim Ausstellen festgeschrieben: Spätere Änderungen wirken nur auf künftige Dokumente. Firmenname, Anschrift und Steuernummer oder USt-IdNr. sind nötig, um eine Rechnung auszustellen.',
     companyName: 'Firmenname',
-    taxIdentifier: 'Steuerkennung',
-    taxIdentifierScheme: 'Art der Steuerkennung',
-    schemes: { steuernummer: 'Steuernummer', ustIdNr: 'USt-IdNr.' },
+    nameLine2: 'Zweite Namenszeile (optional)',
+    nameLine2Hint: 'Zum Beispiel der Inhaber eines Einzelunternehmens.',
+    taxIdentifiers: { steuernummer: 'Steuernummer', ustIdNr: 'USt-IdNr.' },
+    taxIdentifierHint: 'Mindestens eine der beiden Angaben ist nötig.',
+    email: 'E-Mail (optional)',
+    phone: 'Telefon (optional)',
+    website: 'Website (optional)',
+    contactHint: 'E-Mail, Telefon und Website stehen im Absenderblock, wenn sie ausgefüllt sind.',
+    logo: 'Logo',
+    logoIntro:
+      'Optional. Das Logo steht über dem Absenderblock. Erlaubt sind PNG- und JPEG-Dateien bis 512 KB.',
+    logoAlt: 'Logo des Betreibers',
+    logoNone: 'Es ist kein Logo hinterlegt.',
+    logoFile: 'Datei für das Logo',
+    logoRemove: 'Logo entfernen',
+    bank: 'Bankverbindung',
+    bankIntro:
+      'Optional: Eine Rechnung lässt sich auch ohne Bankverbindung ausstellen, etwa bei Barzahlung. Die Bankverbindung steht nur auf Rechnungen.',
+    accountHolder: 'Kontoinhaber',
+    accountHolderHint: 'Leer lassen, wenn der Firmenname der Kontoinhaber ist.',
+    iban: 'IBAN',
+    bic: 'BIC (optional)',
+    bankName: 'Name der Bank (optional)',
+    payment: 'Zahlungsziel',
+    paymentTermDays: 'Zahlungsziel in Tagen',
+    paymentTermHint:
+      'Eine ganze Zahl von Tagen ab dem Rechnungsdatum, für alle Kunden gleich. 0 bedeutet: sofort fällig. Ohne Zahlungsziel kann keine Rechnung ausgestellt werden.',
+    footer: 'Fußtext',
+    footerIntro:
+      'Der Fußtext steht auf Rechnungen, Stornorechnungen und Ladebelegen. Hierher gehören die rechtlichen Angaben einer eingetragenen Gesellschaft: Rechtsform, Sitz, Registergericht und Registernummer, Geschäftsführung. Für den Inhalt sind Sie verantwortlich.',
+    footerTexts: {
+      de: 'Fußtext für deutsche Dokumente',
+      en: 'Fußtext für englische Dokumente',
+    },
+    numberRanges: 'Nummernkreise',
+    numberRangesIntro:
+      'Eine Nummer besteht aus Präfix, Jahr und Zähler, zum Beispiel RE-2026-0001. Das Jahr stammt aus dem Dokumentdatum; enthält das Format das Jahr, beginnt der Zähler in jedem Jahr neu bei 1. Eine Änderung gilt nur für künftige Nummern. Nummern werden erst beim Ausstellen vergeben.',
+    ranges: {
+      invoice: 'Rechnungen und Stornorechnungen',
+      chargingReceipt: 'Ladebelege',
+    },
+    prefix: 'Präfix',
+    withYear: 'Jahr in der Nummer',
+    counterDigits: 'Stellen des Zählers',
+    nextCounter: 'Startwert',
+    nextCounterHint: 'Der Zähler der nächsten Nummer.',
+    nextNumber: 'Nächste Nummer: {{number}}',
+    nextNumberAfterSave: 'Nächste Nummer nach dem Speichern: {{number}}',
   },
   invoices: {
     createDraft: 'Entwurf erstellen',
@@ -288,6 +402,7 @@ export const de = {
     net: 'Nettobetrag',
     lines: 'Ladevorgänge',
     unitPrice: 'Preis je kWh (brutto)',
+    flatFee: 'Pauschale (brutto)',
     amount: 'Betrag (brutto)',
     noAmount: 'kein Betrag',
     review: 'Prüfen',
@@ -304,7 +419,9 @@ export const de = {
       operatorName: 'Der Firmenname des Betreibers fehlt.',
       operatorAddress: 'Die Anschrift des Betreibers ist unvollständig.',
       operatorTaxIdentifier: 'Steuernummer oder USt-IdNr. des Betreibers fehlt (Einstellungen).',
+      customerName: 'Der Name des Kunden fehlt.',
       customerAddress: 'Die Anschrift des Kunden ist unvollständig.',
+      paymentTerm: 'Das Zahlungsziel fehlt.',
       lineWithoutAmount:
         'Ein Ladevorgang hat keinen Betrag mehr, weil sein Preis oder seine Zählerstände fehlen.',
     },

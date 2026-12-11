@@ -35,6 +35,10 @@ To run against a real provider and database, copy [`.env.example`](.env.example)
 - `test/support`: the fake OIDC provider, the fake Hasura that answers from the CitrineOS fixtures, and the test harness; `test/integration`: tests against a real Postgres.
 - `test/citrineos`: the test CitrineOS and the station simulator that record the adapter's fixtures into `test/fixtures/citrineos`, one folder per tested CitrineOS version. `pnpm capture:fixtures` re-records them; see [`test/citrineos/README.md`](test/citrineos/README.md).
 
-## Configuration
+## Installation and operation
 
-Environment variables, documented in [`.env.example`](.env.example). The service validates them at startup and reports one error per missing or malformed value.
+The [Operator guide](docs/operator-guide.md) covers installation from the example Compose file [`deploy/compose.example.yml`](deploy/compose.example.yml), every environment variable, the two OIDC clients, TLS, backup and upgrading, and what the system does not do. Compliance with calibration law is the Operator's responsibility, and the legal content of the system is not legal or tax advice.
+
+The environment variables are also documented in [`.env.example`](.env.example). The service validates them at startup and reports one error per missing or malformed value. `GET /health` serves the Compose healthcheck.
+
+`pnpm test:compose` builds the image, starts the example Compose file next to stand-ins for CitrineOS and waits for the healthcheck; CI runs it on every pull request.

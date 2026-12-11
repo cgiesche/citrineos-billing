@@ -4,6 +4,7 @@ import { citrineosAdapter } from '../../src/server/citrineos/adapter.ts'
 import { type Api, ApiRefusal, apiOf } from '../support/api.ts'
 import { accessClaim, startTestApp, type TestApp, timeZone } from '../support/app.ts'
 import { fakeHasura, recordedTables } from '../support/fake-hasura.ts'
+import { operatorMasterData } from '../support/operator.ts'
 
 const claims = { [accessClaim.name]: [accessClaim.value] }
 const erika = {
@@ -88,7 +89,7 @@ type Assignment = {
   validFrom: string
   validTo: string | null
   billingMode: string
-  tariffName: string
+  tariff: { id: string; name: string } | null
   ended: boolean
   deletable: boolean
   lastIssuedDay: string | null
@@ -153,14 +154,7 @@ describe('Unassigned list, Assignments, dismissals and the Transactions screen',
     api = apiOf(t.app, browser)
 
     await api.mutate('sync.run')
-    await api.mutate('operator.save', {
-      companyName: 'Ladepark Musterhof GmbH',
-      street: 'Musterstraße 1',
-      postalCode: '12345',
-      city: 'Musterstadt',
-      country: 'DE',
-      taxIdentifier: { scheme: 'steuernummer', value: '12/345/67890' },
-    })
+    await api.mutate('operator.save', operatorMasterData())
     await api.mutate('priceVersions.create', { validFrom: citrineos.day(), energyPrice: '0.45' })
   })
   afterAll(() => t.stop())
@@ -330,7 +324,7 @@ describe('Unassigned list, Assignments, dismissals and the Transactions screen',
           validFrom: citrineos.day(),
           validTo: null,
           billingMode: 'invoiced',
-          tariffName: 'Standardtarif',
+          tariff: null,
           ended: false,
           deletable: true,
           lastIssuedDay: null,

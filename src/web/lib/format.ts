@@ -67,3 +67,18 @@ export function previousMonth(today = new Date()) {
     to: iso(new Date(today.getFullYear(), today.getMonth(), 0)),
   }
 }
+
+/**
+ * An amount a User typed, with a decimal comma or point and at most 2
+ * decimals, in whole cents; nothing when it is not such an amount. Empty is 0.
+ */
+export function parseCents(text: string): number | undefined {
+  const match = /^(\d{0,6})(?:[.,](\d{1,2}))?$/.exec(text.trim())
+  if (!match) return undefined
+  return Number(match[1] || '0') * 100 + Number((match[2] ?? '').padEnd(2, '0'))
+}
+
+/** Whole cents as a User would type them, e.g. `1.50`; empty for 0. */
+export function centsAsInput(cents: number): string {
+  return cents === 0 ? '' : (cents / 100).toFixed(2)
+}

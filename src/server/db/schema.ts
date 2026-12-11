@@ -12,6 +12,7 @@ import {
   pgEnum,
   pgSequence,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -141,6 +142,23 @@ export const transactions = pgTable(
   (t) => [index('transactions_authorization_started_idx').on(t.authorizationId, t.startedAt)],
 )
 
+/** Why a sync changed nothing: it failed, or CitrineOS's schema lacks what the adapter reads. */
+export type SyncProblem =
+  | { kind: 'failed'; at: string; message: string }
+  | { kind: 'schemaMismatch'; at: string; missing: string[] }
+
+/** How the sync stands: one row, written by every sync that got the lock. */
+export const syncStatus = pgTable(
+  'sync_status',
+  {
+    id: boolean('id').primaryKey().default(true),
+    lastSuccessAt: instant('last_success_at'),
+    /** Of the latest sync; absent when that one succeeded. */
+    problem: jsonb('problem').$type<SyncProblem>(),
+  },
+  (t) => [check('sync_status_single_row_check', sql`${t.id}`)],
+)
+
 export const customerKind = pgEnum('customer_kind', ['private', 'business'])
 
 /** Customer Numbers run from 10001; a sequence never hands a number out again. */
@@ -207,6 +225,8 @@ export const assignments = pgTable(
       .notNull()
       .references(() => customers.id),
     billingMode: billingMode('billing_mode').notNull(),
+    /** The Tariff it names; without one the default Tariff applies. */
+    tariffId: uuid('tariff_id').references(() => tariffs.id),
     validFrom: day('valid_from').notNull(),
     /** The last day it covers; absent while it is open-ended. */
     validTo: day('valid_to'),
@@ -275,7 +295,11 @@ export const dismissals = pgTable(
 
 export const priceKind = pgEnum('price_kind', ['gross'])
 
-/** A Tariff. Exactly one is the default; a migration creates it. */
+/**
+ * A Tariff. Exactly one is the default at all times: a migration creates it,
+ * and a database trigger refuses a commit that leaves none or two. An archived
+ * Tariff is hidden from new Assignments and is never the default.
+ */
 export const tariffs = pgTable(
   'tariffs',
   {
@@ -283,11 +307,19 @@ export const tariffs = pgTable(
     name: text('name').notNull(),
     priceKind: priceKind('price_kind').notNull(),
     isDefault: boolean('is_default').notNull().default(false),
+    archived: boolean('archived').notNull().default(false),
   },
-  (t) => [uniqueIndex('tariffs_one_default_key').on(t.isDefault).where(sql`${t.isDefault}`)],
+  (t) => [
+    uniqueIndex('tariffs_one_default_key').on(t.isDefault).where(sql`${t.isDefault}`),
+    check('tariffs_default_not_archived_check', sql`NOT (${t.isDefault} AND ${t.archived})`),
+  ],
 )
 
-/** The prices of a Tariff from a given day on. */
+/**
+ * The prices of a Tariff from a given day on. A database trigger keeps a
+ * Price Version from changing once a line of an issued Invoice was priced
+ * with it; the foreign key of the line keeps it from being deleted.
+ */
 export const priceVersions = pgTable(
   'price_versions',
   {
@@ -298,26 +330,67 @@ export const priceVersions = pgTable(
     validFrom: day('valid_from').notNull(),
     /** Per kWh, in the currency unit, with up to 4 decimals. */
     energyPrice: numeric('energy_price', { precision: 10, scale: 4 }).notNull(),
+    /** Per Transaction, in whole cents; 0 where there is none. */
+    flatFeeCents: integer('flat_fee_cents').notNull().default(0),
   },
   (t) => [
     uniqueIndex('price_versions_tariff_valid_from_key').on(t.tariffId, t.validFrom),
     check('price_versions_price_check', sql`${t.energyPrice} >= 0`),
+    check('price_versions_flat_fee_check', sql`${t.flatFeeCents} >= 0`),
   ],
 )
 
-/** The Operator's company master data: one row, created by a migration. */
+/** One text per language the service offers. */
+export type TextPerLanguage = { de: string; en: string }
+
+/**
+ * A logo of the Operator. A row is never changed: a new logo is a new row,
+ * so that an issued document keeps pointing at the one it was issued with.
+ */
+export const logos = pgTable('logos', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  /** `image/png` or `image/jpeg`. */
+  mediaType: text('media_type').notNull(),
+  data: bytes('data').notNull(),
+})
+
+/**
+ * The Operator's company master data (spec section 6): one row, created by a
+ * migration. Every text may be empty; what an Invoice needs is checked at Issue.
+ */
 export const operator = pgTable(
   'operator',
   {
     id: boolean('id').primaryKey().default(true),
     companyName: text('company_name').notNull().default(''),
+    /** A second name line, e.g. the owner of a sole proprietorship. */
+    nameLine2: text('name_line_2').notNull().default(''),
     street: text('street').notNull().default(''),
     postalCode: text('postal_code').notNull().default(''),
     city: text('city').notNull().default(''),
     country: text('country').notNull().default(''),
     taxIdentifiers: jsonb('tax_identifiers').$type<PartyIdentifier[]>().notNull().default([]),
+    email: text('email').notNull().default(''),
+    phone: text('phone').notNull().default(''),
+    website: text('website').notNull().default(''),
+    logoId: uuid('logo_id').references(() => logos.id),
+    /** Empty: the company name is the account holder. */
+    accountHolder: text('account_holder').notNull().default(''),
+    /** Without spaces, in capitals; empty when the Operator states no account. */
+    iban: text('iban').notNull().default(''),
+    bic: text('bic').notNull().default(''),
+    bankName: text('bank_name').notNull().default(''),
+    /** Whole days from the Invoice date to the due date; absent blocks Issue. */
+    paymentTermDays: integer('payment_term_days').default(14),
+    footerTexts: jsonb('footer_texts')
+      .$type<TextPerLanguage>()
+      .notNull()
+      .default({ de: '', en: '' }),
   },
-  (t) => [check('operator_single_row_check', sql`${t.id}`)],
+  (t) => [
+    check('operator_single_row_check', sql`${t.id}`),
+    check('operator_payment_term_check', sql`${t.paymentTermDays} >= 0`),
+  ],
 )
 
 export const invoiceState = pgEnum('invoice_state', ['draft', 'issued'])
@@ -330,8 +403,23 @@ export type FrozenParty = {
   city: string
   country: string
 }
-/** The seller of the EN 16931 model: the Operator at Issue. */
-export type FrozenSeller = FrozenParty & { taxIdentifiers: PartyIdentifier[] }
+/** The account the Operator is paid into. */
+export type BankDetails = { accountHolder: string; iban: string; bic: string; bankName: string }
+/**
+ * The seller of the EN 16931 model: the Operator's master data at Issue. An
+ * optional text that was not filled in is empty.
+ */
+export type FrozenSeller = FrozenParty & {
+  nameLine2: string
+  taxIdentifiers: PartyIdentifier[]
+  email: string
+  phone: string
+  website: string
+  /** Absent when the Operator states no IBAN. */
+  bank: BankDetails | null
+  /** The footer text in the language of the document. */
+  footerText: string
+}
 /** The buyer of the EN 16931 model: the Customer at Issue. */
 export type FrozenBuyer = FrozenParty & { customerNumber: number; kind: 'private' | 'business' }
 /** One entry of the VAT breakdown of the EN 16931 model: a category and a rate. */
@@ -376,6 +464,13 @@ export const invoices = pgTable(
     taxRegime: text('tax_regime'),
     priceKind: priceKind('price_kind'),
     seller: jsonb('seller').$type<FrozenSeller>(),
+    /** The Operator's logo at Issue, where there was one. */
+    logoId: uuid('logo_id').references(() => logos.id),
+    /**
+     * The payment term at Issue, in whole days from the Invoice date. Absent
+     * on an Invoice issued before the payment term existed.
+     */
+    paymentTermDays: integer('payment_term_days'),
     buyer: jsonb('buyer').$type<FrozenBuyer>(),
     totalGrossCents: integer('total_gross_cents'),
     totalVatCents: integer('total_vat_cents'),
@@ -391,7 +486,7 @@ export const invoices = pgTable(
     check(
       'invoices_state_check',
       sql`CASE ${t.state}
-        WHEN 'draft' THEN num_nonnulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.taxRegime}, ${t.priceKind}, ${t.seller}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.pdf}, ${t.pdfSha256}) = 0
+        WHEN 'draft' THEN num_nonnulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.taxRegime}, ${t.priceKind}, ${t.seller}, ${t.logoId}, ${t.paymentTermDays}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.pdf}, ${t.pdfSha256}) = 0
         ELSE num_nulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.taxRegime}, ${t.priceKind}, ${t.seller}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.pdf}, ${t.pdfSha256}) = 0
       END`,
     ),
@@ -427,6 +522,8 @@ export const invoiceLines = pgTable(
     /** UN/ECE Recommendation 20, e.g. `KWH`. */
     unitCode: text('unit_code'),
     unitPrice: numeric('unit_price', { precision: 10, scale: 4 }),
+    /** The flat fee of the Transaction; 0 where its Price Version has none. */
+    flatFeeCents: integer('flat_fee_cents'),
     priceVersionId: uuid('price_version_id').references(() => priceVersions.id),
     vatCategory: text('vat_category'),
     vatRateBasisPoints: integer('vat_rate_basis_points'),
@@ -435,8 +532,38 @@ export const invoiceLines = pgTable(
   (t) => [index('invoice_lines_invoice_idx').on(t.invoiceId)],
 )
 
-/** The last counter handed out per year of the Invoice number range. */
-export const invoiceNumberCounters = pgTable('invoice_number_counters', {
-  year: integer('year').primaryKey(),
-  lastCounter: integer('last_counter').notNull(),
-})
+/**
+ * The format of a number range (spec section 5.3): one row per range, created
+ * by a migration. `range` is `invoice` (Invoices with Cancellation Invoices)
+ * or `chargingReceipt`.
+ */
+export const numberRanges = pgTable(
+  'number_ranges',
+  {
+    range: text('range').primaryKey(),
+    prefix: text('prefix').notNull(),
+    /** Whether the number carries the year of the document date. */
+    withYear: boolean('with_year').notNull(),
+    counterDigits: integer('counter_digits').notNull(),
+  },
+  (t) => [check('number_ranges_digits_check', sql`${t.counterDigits} BETWEEN 1 AND 10`)],
+)
+
+/**
+ * The last counter a range handed out per series: the year of the document
+ * date where the format carries the year, otherwise 0.
+ */
+export const numberCounters = pgTable(
+  'number_counters',
+  {
+    range: text('range')
+      .notNull()
+      .references(() => numberRanges.range),
+    series: integer('series').notNull(),
+    lastCounter: integer('last_counter').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.range, t.series] }),
+    check('number_counters_counter_check', sql`${t.lastCounter} >= 0`),
+  ],
+)

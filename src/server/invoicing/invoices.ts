@@ -15,6 +15,7 @@ import {
 import { refuse } from '../api/trpc.ts'
 import type { SessionUser } from '../auth/sessions.ts'
 import {
+  assignmentCovering,
   type Day,
   dayOf,
   formatKwh,
@@ -23,7 +24,7 @@ import {
   type Period,
   transactionsForDraft,
 } from '../billing/rules.ts'
-import type { Database } from '../db/client.ts'
+import type { Database, Db } from '../db/client.ts'
 import {
   assignments,
   authorizations,
@@ -33,17 +34,18 @@ import {
   type FrozenBuyer,
   type FrozenSeller,
   invoiceLines,
-  invoiceNumberCounters,
   invoices,
+  logos,
   operator,
   priceVersions,
-  tariffs,
   transactions,
   users,
 } from '../db/schema.ts'
-import { type InvoiceDocument, renderInvoicePdf } from '../documents/invoice-pdf.ts'
+import { type InvoiceDocument, type Logo, renderInvoicePdf } from '../documents/invoice-pdf.ts'
 import { germany, type MissingForIssue } from '../jurisdiction/germany.ts'
+import { assignNumber } from './number-ranges.ts'
 import { type InvoiceTotals, invoiceTotals, type PricedLine, priceLines } from './pricing.ts'
+import { tariffResolution } from './tariffs.ts'
 
 /**
  * Invoices from Draft to Issue (spec sections 5.1 to 5.3). A Draft names its
@@ -54,11 +56,11 @@ import { type InvoiceTotals, invoiceTotals, type PricedLine, priceLines } from '
 
 type Clock = { timeZone: string; now: () => Date }
 
-/** The database, or a transaction on it. */
-type Db = Database | Parameters<Parameters<Database['transaction']>[0]>[0]
-
-/** Why a Draft cannot be issued: mandatory content is missing, or a line has no amount. */
-export type IssueBlocker = MissingForIssue | 'lineWithoutAmount'
+/**
+ * Why a Draft cannot be issued: content the Jurisdiction demands is missing,
+ * there is no payment term, or a line has no amount (spec sections 5.2, 5.4).
+ */
+export type IssueBlocker = MissingForIssue | 'paymentTerm' | 'lineWithoutAmount'
 
 export type InvoiceLineView = {
   transactionId: string
@@ -72,6 +74,8 @@ export type InvoiceLineView = {
   quantity: string | null
   /** Per kWh, with 4 decimals. */
   unitPrice: string | null
+  /** The flat fee of the Transaction; 0 where its Price Version has none. */
+  flatFeeCents: number | null
   amountCents: number | null
 }
 
@@ -86,6 +90,11 @@ export type InvoiceView = {
   issuedBy: string | null
   pdfSha256: string | null
   customerId: string
+  /**
+   * The payment term in whole days: as of now on a Draft, as frozen on an
+   * issued Invoice. Absent where the Operator has set none.
+   */
+  paymentTermDays: number | null
   /** The Customer: as of now on a Draft, as frozen on an issued Invoice. */
   customer: FrozenBuyer
   /** The Operator: as of now on a Draft, as frozen on an issued Invoice. */
@@ -98,20 +107,44 @@ export type InvoiceView = {
 /** The unit of every quantity: kWh, by UN/ECE Recommendation 20. */
 const UNIT_CODE = 'KWH'
 
-/** The fixed number format of the Invoice range: `<prefix>-<year>-<counter>`. */
-const invoiceNumber = (year: number, counter: number) =>
-  `${germany.invoice.numberPrefix}-${year}-${String(counter).padStart(4, '0')}`
+/** The language of every document so far. */
+const DOCUMENT_LANGUAGE = 'de'
 
-async function currentSeller(db: Db): Promise<FrozenSeller> {
-  const [row] = await db.select().from(operator)
-  return {
-    name: row?.companyName ?? '',
+/**
+ * The Operator's master data as a document issued now would freeze it: the
+ * seller, the logo and the payment term.
+ */
+async function currentOperator(db: Db) {
+  const [found] = await db
+    .select({ row: operator, logo: logos })
+    .from(operator)
+    .leftJoin(logos, eq(logos.id, operator.logoId))
+  const row = found?.row
+  const name = row?.companyName ?? ''
+  const seller: FrozenSeller = {
+    name,
+    nameLine2: row?.nameLine2 ?? '',
     street: row?.street ?? '',
     postalCode: row?.postalCode ?? '',
     city: row?.city ?? '',
     country: row?.country ?? '',
     taxIdentifiers: row?.taxIdentifiers ?? [],
+    email: row?.email ?? '',
+    phone: row?.phone ?? '',
+    website: row?.website ?? '',
+    bank: row?.iban
+      ? {
+          // The account holder is the company unless the Operator names another.
+          accountHolder: row.accountHolder || name,
+          iban: row.iban,
+          bic: row.bic,
+          bankName: row.bankName,
+        }
+      : null,
+    footerText: row?.footerTexts[DOCUMENT_LANGUAGE] ?? '',
   }
+  const logo: (Logo & { id: string }) | null = found?.logo ?? null
+  return { seller, logo, paymentTermDays: row ? row.paymentTermDays : null }
 }
 
 const buyerOf = (customer: typeof customers.$inferSelect): FrozenBuyer => ({
@@ -124,19 +157,6 @@ const buyerOf = (customer: typeof customers.$inferSelect): FrozenBuyer => ({
   country: customer.country,
 })
 
-/** The Price Versions of the default Tariff, the only Tariff there is so far. */
-export function defaultPriceVersions(db: Db) {
-  return db
-    .select({
-      id: priceVersions.id,
-      validFrom: priceVersions.validFrom,
-      energyPrice: priceVersions.energyPrice,
-    })
-    .from(priceVersions)
-    .innerJoin(tariffs, eq(tariffs.id, priceVersions.tariffId))
-    .where(eq(tariffs.isDefault, true))
-}
-
 type InvoiceRow = Omit<typeof invoices.$inferSelect, 'pdf'>
 
 /** A Draft as it stands now: priced lines, totals, parties and what blocks Issue. */
@@ -147,6 +167,7 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
     .select({
       lineId: invoiceLines.id,
       transactionId: transactions.id,
+      authorizationId: transactions.authorizationId,
       startedAt: transactions.startedAt,
       endedAt: transactions.endedAt,
       stationName: transactions.stationName,
@@ -162,6 +183,11 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
     .innerJoin(transactions, eq(transactions.id, invoiceLines.transactionId))
     .leftJoin(authorizations, eq(authorizations.id, transactions.authorizationId))
     .where(eq(invoiceLines.invoiceId, invoice.id))
+  const ofCustomer = await db
+    .select()
+    .from(assignments)
+    .where(eq(assignments.customerId, invoice.customerId))
+  const tariffs = await tariffResolution(db)
 
   const lines = priceLines(
     sources.map(
@@ -174,15 +200,36 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
             : labelOf({ operatorLabel, citrineosName, tokenValue }),
       }),
     ),
-    { priceVersions: await defaultPriceVersions(db), timeZone: clock.timeZone, vat: germany.vat },
+    {
+      // The Tariff of the Assignment that covers the start day, as it is now.
+      priceVersionsOf: (source) =>
+        tariffs.priceVersionsOf(
+          assignmentCovering(
+            ofCustomer,
+            source.authorizationId,
+            dayOf(source.startedAt, clock.timeZone),
+          ),
+        ),
+      timeZone: clock.timeZone,
+      vat: germany.vat,
+    },
   )
-  const seller = await currentSeller(db)
+  const { seller, logo, paymentTermDays } = await currentOperator(db)
   const buyer = buyerOf(customer)
   const issueBlockedBy: IssueBlocker[] = [
     ...germany.missingForIssue(seller, buyer),
+    ...(paymentTermDays === null ? (['paymentTerm'] as const) : []),
     ...(lines.some((line) => !line.priced) ? (['lineWithoutAmount'] as const) : []),
   ]
-  return { lines, totals: invoiceTotals(lines), seller, buyer, issueBlockedBy }
+  return {
+    lines,
+    totals: invoiceTotals(lines),
+    seller,
+    logo,
+    paymentTermDays,
+    buyer,
+    issueBlockedBy,
+  }
 }
 
 type DraftContent = Awaited<ReturnType<typeof draftContent>>
@@ -197,6 +244,7 @@ const lineView = (line: PricedLine): InvoiceLineView => ({
   meterStopWh: line.meterStopWh,
   quantity: line.priced ? formatKwh(line.priced.quantityWh) : null,
   unitPrice: line.priced ? formatUnitPrice(line.priced.unitPriceE4) : null,
+  flatFeeCents: line.priced?.flatFeeCents ?? null,
   amountCents: line.priced?.amountCents ?? null,
 })
 
@@ -213,6 +261,7 @@ function documentOf(
     period: { from: invoice.periodFrom, to: invoice.periodTo },
     timeZone,
     seller: content.seller,
+    logo: content.logo,
     buyer: content.buyer,
     lines: content.lines.flatMap((line) =>
       line.priced && line.endedAt && line.meterStartWh !== null && line.meterStopWh !== null
@@ -226,6 +275,7 @@ function documentOf(
               meterStopWh: line.meterStopWh,
               quantityWh: line.priced.quantityWh,
               unitPriceE4: line.priced.unitPriceE4,
+              flatFeeCents: line.priced.flatFeeCents,
               amountCents: line.priced.amountCents,
             },
           ]
@@ -309,7 +359,7 @@ export function invoicing(db: Database, clock: Clock) {
                 ofCustomer.map((assignment) => assignment.authorizationId),
               ),
             ),
-          priceVersions: await defaultPriceVersions(tx),
+          priceVersionsOf: (await tariffResolution(tx)).priceVersionsOf,
           period,
           timeZone: clock.timeZone,
         })
@@ -352,6 +402,7 @@ export function invoicing(db: Database, clock: Clock) {
         return {
           ...base,
           issuedBy: null,
+          paymentTermDays: content.paymentTermDays,
           customer: content.buyer,
           operator: content.seller,
           lines: content.lines.map(lineView),
@@ -375,6 +426,7 @@ export function invoicing(db: Database, clock: Clock) {
       return {
         ...base,
         issuedBy: issuer?.displayName ?? null,
+        paymentTermDays: invoice.paymentTermDays,
         customer: invoice.buyer,
         operator: invoice.seller,
         lines: frozen.map((line) => ({
@@ -387,6 +439,7 @@ export function invoicing(db: Database, clock: Clock) {
           meterStopWh: line.meterStopWh,
           quantity: line.quantity,
           unitPrice: line.unitPrice,
+          flatFeeCents: line.flatFeeCents,
           amountCents: line.amountCents,
         })),
         totals: {
@@ -454,30 +507,24 @@ export function invoicing(db: Database, clock: Clock) {
     },
 
     /**
-     * Issue: the irreversible act of a User. It assigns the next number, sets
-     * the document date to today, freezes lines, Customer and Operator, renders
-     * the PDF and stores it with its SHA-256 hash, all or nothing.
+     * Issue: the irreversible act of a User. It assigns the next number of the
+     * Invoice range, sets the document date to today, freezes lines, Customer
+     * and the Operator's master data, renders the PDF and stores it with its
+     * SHA-256 hash, all or nothing: a refused Issue uses up no number.
      */
     async issue(id: string, user: SessionUser): Promise<void> {
       await db.transaction(async (tx) => {
         const invoice = await invoiceRow(tx, id, true)
         if (invoice.state !== 'draft') refuse('notADraft')
+        // No Price Version changes from here on: what is frozen is what it says
+        // when the Issue is done, and an edit that waited finds the line it priced.
+        await tx.select({ id: priceVersions.id }).from(priceVersions).for('share')
         const content = await draftContent(tx, invoice, clock)
         if (content.issueBlockedBy.length > 0) refuse('issueBlocked')
 
         const issuedAt = clock.now()
         const issuedOn = dayOf(issuedAt, clock.timeZone)
-        const year = Number(issuedOn.slice(0, 4))
-        const [next] = await tx
-          .insert(invoiceNumberCounters)
-          .values({ year, lastCounter: 1 })
-          .onConflictDoUpdate({
-            target: invoiceNumberCounters.year,
-            set: { lastCounter: sql`${invoiceNumberCounters.lastCounter} + 1` },
-          })
-          .returning({ counter: invoiceNumberCounters.lastCounter })
-        if (!next) throw new Error('no Invoice number was assigned')
-        const number = invoiceNumber(year, next.counter)
+        const number = await assignNumber(tx, 'invoice', issuedOn)
 
         for (const [index, line] of content.lines.entries()) {
           if (!line.priced) throw new Error('a line without an amount reached Issue')
@@ -494,6 +541,7 @@ export function invoicing(db: Database, clock: Clock) {
               quantity: formatKwh(line.priced.quantityWh),
               unitCode: UNIT_CODE,
               unitPrice: formatUnitPrice(line.priced.unitPriceE4),
+              flatFeeCents: line.priced.flatFeeCents,
               priceVersionId: line.priced.priceVersionId,
               vatCategory: line.priced.vatCategory,
               vatRateBasisPoints: line.priced.vatRateBasisPoints,
@@ -519,6 +567,8 @@ export function invoicing(db: Database, clock: Clock) {
             taxRegime: germany.taxRegime,
             priceKind: 'gross',
             seller: content.seller,
+            logoId: content.logo?.id ?? null,
+            paymentTermDays: content.paymentTermDays,
             buyer: content.buyer,
             totalGrossCents: content.totals.grossCents,
             totalVatCents: content.totals.vatCents,

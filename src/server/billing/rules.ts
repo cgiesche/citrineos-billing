@@ -98,11 +98,14 @@ export function formatUnitPrice(unitPriceE4: number): string {
   return formatScaled(unitPriceE4, UNIT_PRICE_DECIMALS)
 }
 
-/** Quantity times unit price, rounded commercially to the cent. */
-export function lineAmountCents(quantityWh: number, unitPriceE4: number): number {
+/**
+ * Quantity times unit price plus the flat fee of the Transaction, rounded
+ * commercially to the cent. The flat fee is in whole cents.
+ */
+export function lineAmountCents(quantityWh: number, unitPriceE4: number, flatFeeCents = 0): number {
   // Wh are thousandths of a kWh and the price is in ten-thousandths: the
   // product is in units of 10^-7 of the currency, which is 10^-5 cents.
-  return roundedQuotient(BigInt(quantityWh) * BigInt(unitPriceE4), 100_000n)
+  return roundedQuotient(BigInt(quantityWh) * BigInt(unitPriceE4), 100_000n) + flatFeeCents
 }
 
 /**
@@ -176,6 +179,15 @@ export function conflictingEntry<E extends DayRange>(
   return found
 }
 
+/** The Assignment that covers an Authorization on a day, out of the given ones. */
+export function assignmentCovering<A extends AssignmentPeriod>(
+  assignments: readonly A[],
+  authorizationId: string | null,
+  day: Day,
+): A | undefined {
+  return assignments.find((a) => a.authorizationId === authorizationId && covers(a, day))
+}
+
 /**
  * The one condition a Transaction is in (spec section 2.9). An issued Invoice
  * freezes it: no other condition applies while it is on one. Otherwise a
@@ -183,7 +195,7 @@ export function conflictingEntry<E extends DayRange>(
  * itself shows; and a Transaction reaches a price only with a quantity above
  * zero and an Assignment that covers its start day.
  */
-export function conditionOf(
+export function conditionOf<A extends AssignmentPeriod>(
   transaction: MeterReadings & {
     authorizationId: string | null
     startedAt: Date
@@ -194,9 +206,10 @@ export function conditionOf(
     document: 'draft' | 'issued' | null
     dismissed: boolean
     /** Assignments and Exemptions, at least those of the Transaction's Authorization. */
-    assignments: readonly AssignmentPeriod[]
+    assignments: readonly A[]
     exemptions: readonly AssignmentPeriod[]
-    priceVersions: readonly { validFrom: Day }[]
+    /** The Price Versions of the Tariff that applies to an Assignment. */
+    priceVersionsOf: (assignment: A) => readonly { validFrom: Day }[]
     timeZone: string
   },
 ): TransactionCondition {
@@ -207,13 +220,12 @@ export function conditionOf(
   if (quantityWh === undefined) return 'held'
   if (quantityWh === 0) return 'zeroQuantity'
   const startDay = dayOf(transaction.startedAt, facts.timeZone)
-  const covered = (entry: AssignmentPeriod) =>
-    entry.authorizationId === transaction.authorizationId && covers(entry, startDay)
-  if (facts.exemptions.some(covered)) return 'exempt'
-  if (!facts.assignments.some(covered)) return 'unassigned'
+  if (assignmentCovering(facts.exemptions, transaction.authorizationId, startDay)) return 'exempt'
+  const assignment = assignmentCovering(facts.assignments, transaction.authorizationId, startDay)
+  if (!assignment) return 'unassigned'
   // The end day decides the VAT rate: without an end there is no price.
-  if (transaction.endedAt === null || !priceVersionFor(startDay, facts.priceVersions))
-    return 'notPriceable'
+  if (transaction.endedAt === null) return 'notPriceable'
+  if (!priceVersionFor(startDay, facts.priceVersionsOf(assignment))) return 'notPriceable'
   return 'uninvoiced'
 }
 
@@ -247,9 +259,9 @@ export function assignmentChangeRefusal(
  * The Transactions a new Draft holds, out of those on no Draft and no issued
  * Invoice: the ones an Assignment of the Customer covers on their start day,
  * whose start day lies in the Billing Period, that have a Price Version for
- * that day, a quantity above zero and consistent readings. An exempt
- * Transaction, one an Exemption covers on its start day, is never among
- * them. The others are left out without comment.
+ * that day in the Tariff of that Assignment, a quantity above zero and
+ * consistent readings. An exempt Transaction, one an Exemption covers on its
+ * start day, is never among them. The others are left out without comment.
  */
 export function transactionsForDraft<
   T extends MeterReadings & {
@@ -257,26 +269,28 @@ export function transactionsForDraft<
     startedAt: Date
     endedAt: Date | null
   },
+  A extends AssignmentPeriod,
 >(input: {
   transactions: readonly T[]
   /** The Customer's Assignments. */
-  assignments: readonly AssignmentPeriod[]
+  assignments: readonly A[]
   /** The Exemptions of the Authorizations concerned. */
   exemptions: readonly AssignmentPeriod[]
-  priceVersions: readonly { validFrom: Day }[]
+  /** The Price Versions of the Tariff that applies to an Assignment. */
+  priceVersionsOf: (assignment: A) => readonly { validFrom: Day }[]
   period: Period
   timeZone: string
 }): T[] {
-  const { assignments, exemptions, priceVersions, period, timeZone } = input
+  const { assignments, exemptions, priceVersionsOf, period, timeZone } = input
   return input.transactions
     .filter((transaction) => {
       const startDay = dayOf(transaction.startedAt, timeZone)
       if (startDay < period.from || startDay > period.to) return false
-      const covered = (entry: AssignmentPeriod) =>
-        entry.authorizationId === transaction.authorizationId && covers(entry, startDay)
-      if (!assignments.some(covered)) return false
-      if (exemptions.some(covered)) return false
-      if (!priceVersionFor(startDay, priceVersions)) return false
+      const assignment = assignmentCovering(assignments, transaction.authorizationId, startDay)
+      if (!assignment) return false
+      if (assignmentCovering(exemptions, transaction.authorizationId, startDay)) return false
+      // Not priceable: nothing is priced at 0 by omission.
+      if (!priceVersionFor(startDay, priceVersionsOf(assignment))) return false
       // The end day decides the VAT rate: without an end there is no line.
       if (transaction.endedAt === null) return false
       return (billedQuantityWh(transaction) ?? 0) > 0

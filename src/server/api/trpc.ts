@@ -2,13 +2,13 @@ import { initTRPC, TRPCError } from '@trpc/server'
 import type { FastifyBaseLogger } from 'fastify'
 import type { PeriodConflict, Refusal } from '../../shared/refusals.ts'
 import type { SessionUser } from '../auth/sessions.ts'
-import type { CitrineosReader } from '../citrineos/adapter.ts'
 import type { Database } from '../db/client.ts'
+import type { SyncOperation } from '../sync/sync.ts'
 
 /** What the procedures work with, the same for every request. */
 export type Services = {
   db: Database
-  citrineos: CitrineosReader
+  sync: SyncOperation
   /** The time zone of the instance: it decides every day boundary. */
   timeZone: string
   now: () => Date

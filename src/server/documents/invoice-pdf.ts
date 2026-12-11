@@ -22,11 +22,20 @@ export type InvoiceDocument = {
   period: Period
   /** Decides every printed time. */
   timeZone: string
+  /** The Operator's master data: sender block and footer text come from it. */
   seller: FrozenSeller
+  /** The Operator's logo, where there is one. */
+  logo: Logo | null
   buyer: FrozenBuyer
   lines: InvoiceDocumentLine[]
   totals: InvoiceTotals
 }
+
+/** Left, top, right, bottom. */
+type Margin = [number, number, number, number]
+
+/** A logo as the layout takes it: a PNG or JPEG file. */
+export type Logo = { mediaType: string; data: Buffer }
 
 export type InvoiceDocumentLine = {
   startedAt: Date
@@ -37,6 +46,8 @@ export type InvoiceDocumentLine = {
   meterStopWh: number
   quantityWh: number
   unitPriceE4: number
+  /** The flat fee of the Transaction; 0 for none. */
+  flatFeeCents: number
   amountCents: number
 }
 
@@ -75,6 +86,48 @@ const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractio
 const dayFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
 const day = (value: Day) => dayFormat.format(new Date(`${value}T00:00:00Z`))
 
+/** The type of an image file the layout can print, told by its first bytes. */
+export function imageTypeOf(file: Buffer): 'image/png' | 'image/jpeg' | undefined {
+  if (file.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])))
+    return 'image/png'
+  if (file.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff]))) return 'image/jpeg'
+  return undefined
+}
+
+/** The logo as pdfmake takes it, fitted into the corner above the sender block. */
+const logoImage = (logo: Logo) => ({
+  image: `data:${logo.mediaType};base64,${logo.data.toString('base64')}`,
+  fit: [200, 60] as [number, number],
+})
+
+/** Whether the layout can print a logo: a file it cannot read would fail every rendering. */
+export async function printsLogo(logo: Logo): Promise<boolean> {
+  try {
+    await pdfmake
+      .createPdf({ defaultStyle: { font: 'Roboto' }, content: [logoImage(logo)] })
+      .getBuffer()
+    return true
+  } catch {
+    return false
+  }
+}
+
+const FOOTER_FONT_SIZE = 7
+/** The height of a footer line, and how many characters fit on one. */
+const FOOTER_LINE_HEIGHT = 9.5
+const FOOTER_LINE_CHARACTERS = 130
+
+/** How many lines the footer text takes: its own, and those a long one wraps into. */
+const footerLines = (text: string) =>
+  text === ''
+    ? 0
+    : text
+        .split('\n')
+        .reduce(
+          (sum, line) => sum + Math.max(1, Math.ceil(line.length / FOOTER_LINE_CHARACTERS)),
+          0,
+        )
+
 /** The table of the lines: a rule under the header and a thin one under each line. */
 const lineTable = {
   hLineWidth: (row: number) => (row === 0 ? 0 : row === 1 ? 1 : 0.5),
@@ -110,6 +163,9 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     bold: true,
   })
   const columns = texts.columns
+  // The flat fee has a column where a line has one, and none otherwise.
+  const withFlatFee = document.lines.some((line) => line.flatFeeCents > 0)
+  const flatFeeCell = (cell: TableCell): TableCell[] => (withFlatFee ? [cell] : [])
   const lineRows: TableCell[][] = document.lines.map((line) => [
     time.format(line.startedAt),
     time.format(line.endedAt),
@@ -119,6 +175,7 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     right(kwh.format(line.meterStopWh / 1000)),
     right(kwh.format(line.quantityWh / 1000)),
     right(unitPrice.format(line.unitPriceE4 / 10_000)),
+    ...flatFeeCell(right(line.flatFeeCents > 0 ? money.format(line.flatFeeCents / 100) : '')),
     right(money.format(line.amountCents / 100)),
   ])
 
@@ -137,6 +194,14 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     ({ scheme, value }) => `${texts.taxIdentifier[scheme] ?? scheme}: ${value}`,
   )
 
+  const { seller } = document
+  const contact = [
+    ...(seller.phone === '' ? [] : [`${texts.contact.phone}: ${seller.phone}`]),
+    ...(seller.email === '' ? [] : [`${texts.contact.email}: ${seller.email}`]),
+    ...(seller.website === '' ? [] : [seller.website]),
+  ]
+  const footerHeight = footerLines(seller.footerText) * FOOTER_LINE_HEIGHT
+
   const content: Content = [
     {
       columns: [
@@ -148,8 +213,14 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
         {
           width: 200,
           stack: [
-            { text: germany.addressLines(document.seller).join('\n') },
-            { text: sellerIdentifiers.join('\n'), margin: [0, 4, 0, 0] },
+            ...(document.logo
+              ? [{ ...logoImage(document.logo), margin: [0, 0, 0, 8] as Margin }]
+              : []),
+            { text: germany.addressLines(seller).join('\n') },
+            ...(contact.length > 0
+              ? [{ text: contact.join('\n'), margin: [0, 4, 0, 0] as Margin }]
+              : []),
+            { text: sellerIdentifiers.join('\n'), margin: [0, 4, 0, 0] as Margin },
           ],
         },
       ],
@@ -162,10 +233,14 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     { text: texts.supply, margin: [0, 12, 0, 8] },
     {
       layout: lineTable,
+      // The tenth column fits a portrait page only in a smaller type.
+      ...(withFlatFee ? { fontSize: 7 } : {}),
       table: {
         headerRows: 1,
-        // Nine columns on a portrait page: the two texts share what the numbers leave.
-        widths: [58, 58, '*', '*', 46, 46, 30, 46, 40],
+        // Nine or ten columns on a portrait page: the two texts share what the numbers leave.
+        widths: withFlatFee
+          ? [40, 40, '*', '*', 40, 40, 28, 40, 36, 36]
+          : [58, 58, '*', '*', 46, 46, 30, 46, 40],
         body: [
           [
             head(columns.start),
@@ -176,6 +251,7 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
             head(columns.meterStop, 'right'),
             head(columns.quantity, 'right'),
             head(columns.unitPrice, 'right'),
+            ...flatFeeCell(head(columns.flatFee, 'right')),
             head(columns.amount, 'right'),
           ],
           ...lineRows,
@@ -194,16 +270,20 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
   return pdfmake
     .createPdf({
       pageSize: 'A4',
-      pageMargins: [45, 50, 45, 50],
+      // The bottom margin holds the footer text of the Operator and the page number.
+      pageMargins: [45, 50, 45, 50 + footerHeight],
       defaultStyle: { font: 'Roboto', fontSize: 8, lineHeight: 1.15 },
       styles: { title: { fontSize: 16, bold: true } },
       info: { title: [texts.title, document.number].filter(Boolean).join(' ') },
       ...(isDraft ? { watermark: { text: texts.draftWatermark, opacity: 0.12, bold: true } } : {}),
       footer: (page, pages) => ({
-        text: texts.page(page, pages),
+        margin: [45, 14, 45, 0],
+        fontSize: FOOTER_FONT_SIZE,
         alignment: 'center',
-        fontSize: 7,
-        margin: [0, 20, 0, 0],
+        stack: [
+          ...(seller.footerText === '' ? [] : [{ text: seller.footerText, color: '#444444' }]),
+          { text: texts.page(page, pages), margin: [0, 4, 0, 0] as Margin },
+        ],
       }),
       content,
     })
