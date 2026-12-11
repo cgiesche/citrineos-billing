@@ -9,6 +9,7 @@ import { loadConfig } from '../../src/server/config.ts'
 import { openDatabase } from '../../src/server/db/client.ts'
 import { fakeHasura } from '../support/fake-hasura.ts'
 import { type FakeOidcProvider, startFakeOidcProvider } from '../support/fake-oidc-provider.ts'
+import { type FakeSmtpServer, startFakeSmtpServer } from '../support/fake-smtp.ts'
 import { createEmptyDatabase } from '../support/postgres.ts'
 
 const builtWebUi = fileURLToPath(new URL('../../dist/web', import.meta.url))
@@ -27,13 +28,15 @@ async function freePort(): Promise<number> {
 /**
  * The built application as it runs in production, listening on a local port:
  * a real Postgres with an empty migrated database, the fake OIDC provider,
- * and the adapter reading the recorded fixtures of CitrineOS 2.1.0.
+ * a fake mail server on a local port, and the adapter reading the recorded
+ * fixtures of CitrineOS 2.1.0.
  */
 async function startStack(postgresUrl: string) {
   if (!existsSync(builtWebUi)) {
     throw new Error('the web UI is not built: run `pnpm build`, or the suite with `pnpm test:e2e`')
   }
   const provider = await startFakeOidcProvider()
+  const smtp = await startFakeSmtpServer()
   const port = await freePort()
   const url = `http://127.0.0.1:${port}`
   const result = loadConfig({
@@ -51,6 +54,9 @@ async function startStack(postgresUrl: string) {
     CITRINEOS_CLIENT_SECRET: 'unused',
     TIME_ZONE: 'Europe/Berlin',
     JURISDICTION: 'DE',
+    SMTP_HOST: smtp.host,
+    SMTP_PORT: String(smtp.port),
+    SMTP_FROM: 'billing@example.test',
   })
   if (!result.ok) throw new Error(result.errors.join('\n'))
 
@@ -67,15 +73,17 @@ async function startStack(postgresUrl: string) {
   return {
     url,
     provider,
+    smtp,
     async stop() {
       await app.close()
       await database.close()
       await provider.stop()
+      await smtp.stop()
     },
   }
 }
 
-export type Stack = { url: string; provider: FakeOidcProvider }
+export type Stack = { url: string; provider: FakeOidcProvider; smtp: FakeSmtpServer }
 
 /**
  * `test` with an application of its own per test, so that no test sees what

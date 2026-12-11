@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Card, Notice } from '@/components/Card'
 import { useCostBasisMethods } from '@/components/CostBasis'
 import { DataTable } from '@/components/DataTable'
+import { Deliveries } from '@/components/Deliveries'
 import { Discrepancies } from '@/components/Discrepancies'
 import { Field } from '@/components/Field'
 import { PageTitle } from '@/components/PageTitle'
@@ -12,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
+import { rememberIssued } from '@/lib/just-issued'
 import { useFailureText } from '@/lib/refusal'
 import { NotFound } from './NotFound.tsx'
 
@@ -42,7 +44,14 @@ export function ChargingReceiptDetail({
   // Where the Draft is left for once it is gone.
   const after = pane?.list ?? customerPage
   const issue = useMutation(
-    api.chargingReceipts.issue.mutationOptions({ onSuccess: () => pane && navigate(pane.list) }),
+    api.chargingReceipts.issue.mutationOptions({
+      onSuccess: () => {
+        if (!pane) return
+        // "Send all" of the Invoicing run covers it.
+        rememberIssued([{ kind: 'chargingReceipt', id }])
+        navigate(pane.list)
+      },
+    }),
   )
   const remove = useMutation(
     api.chargingReceipts.deleteDraft.mutationOptions({ onSuccess: () => navigate(after) }),
@@ -310,6 +319,13 @@ export function ChargingReceiptDetail({
         </Card>
       )}
 
+      {!isDraft && (
+        <Deliveries
+          document={{ kind: 'chargingReceipt', id: data.id }}
+          number={data.number ?? ''}
+          pdfPath={`/files/charging-receipts/${data.id}/charging-receipt.pdf`}
+        />
+      )}
       <Discrepancies discrepancies={data.discrepancies} />
 
       {data.state === 'issued' && <Withdraw id={data.id} />}

@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import {
   type AnyPgColumn,
+  bigint,
   boolean,
   check,
   customType,
@@ -517,6 +518,16 @@ export const operator = pgTable(
       .$type<TextPerLanguage>()
       .notNull()
       .default({ de: '', en: '' }),
+    // The email settings (spec sections 6 and 8).
+    /** Empty: replies go to the From address of the instance. */
+    emailReplyTo: text('email_reply_to').notNull().default(''),
+    /** An address of the Operator that receives every outgoing email; empty for none. */
+    emailBcc: text('email_bcc').notNull().default(''),
+    /** One signature per language; an empty one is generated at send time. */
+    emailSignatures: jsonb('email_signatures')
+      .$type<TextPerLanguage>()
+      .notNull()
+      .default({ de: '', en: '' }),
   },
   (t) => [
     check('operator_single_row_check', sql`${t.id}`),
@@ -1029,6 +1040,59 @@ export const chargingReceiptLines = pgTable(
     check(
       'charging_receipt_lines_amount_check',
       sql`(${t.unitPrice} IS NULL) = (${t.amountCents} IS NULL)`,
+    ),
+  ],
+)
+
+export const deliveryChannel = pgEnum('delivery_channel', ['email', 'download'])
+/** What the mail server said at send time: it accepted the message, or the attempt failed. */
+export const deliveryOutcome = pgEnum('delivery_outcome', ['accepted', 'failed'])
+
+/**
+ * A Delivery: one recorded attempt to hand an issued document to its
+ * Customer, by email or by download (spec section 8). A document can have
+ * many. Each names the User and the time; an emailed one also holds the
+ * recipients actually used, the outcome, the server's response and the
+ * message ID. A database trigger keeps a row from ever being changed or
+ * deleted, and from naming a Draft.
+ */
+export const deliveries = pgTable(
+  'deliveries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** The order the attempts were recorded in: several can fall into one instant. */
+    sequence: bigint('sequence', { mode: 'number' }).notNull().generatedAlwaysAsIdentity(),
+    // The document: an Invoice or Cancellation Invoice, or a Charging Receipt.
+    invoiceId: uuid('invoice_id').references(() => invoices.id),
+    chargingReceiptId: uuid('charging_receipt_id').references(() => chargingReceipts.id),
+    channel: deliveryChannel('channel').notNull(),
+    attemptedAt: instant('attempted_at').notNull(),
+    attemptedBy: uuid('attempted_by')
+      .notNull()
+      .references(() => users.id),
+    /** Of an email: the addresses it was sent to. */
+    recipients: jsonb('recipients').$type<string[]>(),
+    /** Of an email: the Operator's BCC address, where one was set. */
+    bcc: text('bcc'),
+    outcome: deliveryOutcome('outcome'),
+    /** Of an email: what the mail server answered, or why it could not be reached. */
+    serverResponse: text('server_response'),
+    messageId: text('message_id'),
+  },
+  (t) => [
+    index('deliveries_invoice_idx').on(t.invoiceId),
+    index('deliveries_charging_receipt_idx').on(t.chargingReceiptId),
+    check(
+      'deliveries_document_check',
+      sql`num_nonnulls(${t.invoiceId}, ${t.chargingReceiptId}) = 1`,
+    ),
+    check(
+      'deliveries_channel_check',
+      sql`CASE ${t.channel}
+        WHEN 'download' THEN num_nonnulls(${t.recipients}, ${t.bcc}, ${t.outcome}, ${t.serverResponse}, ${t.messageId}) = 0
+        ELSE num_nulls(${t.recipients}, ${t.outcome}, ${t.serverResponse}, ${t.messageId}) = 0
+          AND jsonb_typeof(${t.recipients}) = 'array' AND jsonb_array_length(${t.recipients}) > 0
+      END`,
     ),
   ],
 )
