@@ -47,9 +47,6 @@ export const en: Messages = {
     failed:
       'The sync of {{time}} failed. Nothing was copied; it is retried automatically. Error: {{message}}',
   },
-  placeholder: {
-    body: 'This area is still empty. It arrives with a later version.',
-  },
   notFound: {
     title: 'Page not found',
     body: 'There is nothing at this address.',
@@ -71,10 +68,8 @@ export const en: Messages = {
     cancel: 'Cancel',
     delete: 'Delete',
     edit: 'Edit',
-    add: 'Add',
     back: 'Back',
     search: 'Search',
-    optional: 'optional',
     none: 'No entries.',
     failed: 'That did not work. Please try again.',
     invalidInput: 'Please check what you entered.',
@@ -834,7 +829,6 @@ export const en: Messages = {
     acknowledged: 'Acknowledged by {{name}}, {{time}}.',
   },
   chargingReceipts: {
-    title: 'Charging Receipts',
     chargingReceipt: 'Charging Receipt',
     ofCustomer: 'Charging Receipts of this Customer',
     intro:
@@ -908,7 +902,6 @@ export const en: Messages = {
     customer: 'Customer',
     chooseCustomer: 'Choose a Customer …',
     billingPeriod: 'Billing Period',
-    drafts: 'Drafts',
     noDrafts: 'No Drafts.',
     draft: 'Draft',
     draftOf: 'Draft for {{name}}',
@@ -1066,7 +1059,6 @@ export const en: Messages = {
       now: 'Send now',
       sending: 'Sending …',
       done: '{{accepted}} handed to the mail server, {{failed}} failed, {{skipped}} skipped.',
-      skipped: 'skipped: download-only',
       forget: 'Clear list',
     },
     settings: {

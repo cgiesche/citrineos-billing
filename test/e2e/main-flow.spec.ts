@@ -193,7 +193,7 @@ test('a User runs the invoicing for a receipt-only Assignment, reviews the Charg
   await entry.click()
   await expect(page).toHaveURL(/\/invoicing-run\/charging-receipts\//)
   await expect(
-    page.getByRole('heading', { level: 2, name: m.chargingReceipts.title.slice(0, -1) }),
+    page.getByRole('heading', { level: 2, name: m.chargingReceipts.chargingReceipt }),
   ).toContainText(customerName)
   await expect(
     page.getByRole('row').filter({ hasText: card }).getByText('7,250', { exact: true }),

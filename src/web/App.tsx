@@ -12,7 +12,6 @@ import { InvoicingRun } from './pages/InvoicingRun.tsx'
 import { More } from './pages/More.tsx'
 import { NotFound } from './pages/NotFound.tsx'
 import { Overview } from './pages/Overview.tsx'
-import { Placeholder } from './pages/Placeholder.tsx'
 import { Settings } from './pages/Settings.tsx'
 import { LoginFailed, NoAccess } from './pages/Standalone.tsx'
 import { Stations } from './pages/Stations.tsx'
@@ -20,7 +19,7 @@ import { TariffDetail } from './pages/TariffDetail.tsx'
 import { Tariffs } from './pages/Tariffs.tsx'
 import { Transactions } from './pages/Transactions.tsx'
 
-/** The pages that exist; every other navigation entry still shows a placeholder. */
+/** The page of every navigation entry. */
 const pages: Record<string, React.ReactNode> = {
   '/': <Overview />,
   '/customers': <Customers />,
@@ -41,11 +40,7 @@ export function App() {
         <Route path="/login-failed" element={<LoginFailed />} />
         <Route element={<Shell />}>
           {allEntries.map((entry) => (
-            <Route
-              key={entry.path}
-              path={entry.path}
-              element={pages[entry.path] ?? <Placeholder entry={entry} />}
-            />
+            <Route key={entry.path} path={entry.path} element={pages[entry.path]} />
           ))}
           <Route path="/customers/:id" element={<CustomerDetail />} />
           <Route path="/authorizations/:id" element={<AuthorizationDetail />} />

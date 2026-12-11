@@ -32,9 +32,6 @@ export const de = {
   session: {
     logout: 'Abmelden',
   },
-  placeholder: {
-    body: 'Dieser Bereich ist noch leer. Er folgt mit einer späteren Version.',
-  },
   notFound: {
     title: 'Seite nicht gefunden',
     body: 'Unter dieser Adresse gibt es nichts.',
@@ -56,10 +53,8 @@ export const de = {
     cancel: 'Abbrechen',
     delete: 'Löschen',
     edit: 'Bearbeiten',
-    add: 'Hinzufügen',
     back: 'Zurück',
     search: 'Suchen',
-    optional: 'optional',
     none: 'Keine Einträge.',
     failed: 'Das hat nicht geklappt. Versuchen Sie es bitte noch einmal.',
     invalidInput: 'Bitte prüfen Sie Ihre Eingaben.',
@@ -854,7 +849,6 @@ export const de = {
     acknowledged: 'Bestätigt von {{name}}, {{time}}.',
   },
   chargingReceipts: {
-    title: 'Ladebelege',
     chargingReceipt: 'Ladebeleg',
     ofCustomer: 'Ladebelege dieses Kunden',
     intro:
@@ -928,7 +922,6 @@ export const de = {
     customer: 'Kunde',
     chooseCustomer: 'Kunde wählen …',
     billingPeriod: 'Abrechnungszeitraum',
-    drafts: 'Entwürfe',
     noDrafts: 'Keine Entwürfe.',
     draft: 'Entwurf',
     draftOf: 'Entwurf für {{name}}',
@@ -1088,7 +1081,6 @@ export const de = {
       now: 'Jetzt senden',
       sending: 'Wird gesendet …',
       done: '{{accepted}} an den Mailserver übergeben, {{failed}} fehlgeschlagen, {{skipped}} übersprungen.',
-      skipped: 'übersprungen: nur Download',
       forget: 'Liste leeren',
     },
     settings: {
