@@ -45,11 +45,11 @@ export function TariffDetail() {
   return (
     <>
       <PageTitle>{data.name}</PageTitle>
-      {(data.isDefault || data.archived) && (
-        <p className="-mt-3 mb-5 text-sm text-muted-foreground">
-          {data.isDefault ? t('tariffs.default') : t('tariffs.archived')}
-        </p>
-      )}
+      <p className="-mt-3 mb-5 text-sm text-muted-foreground">
+        {t('tariffs.priceKind')}: {t(`tariffs.priceKinds.${data.priceKind}`)}
+        {(data.isDefault || data.archived) &&
+          ` · ${data.isDefault ? t('tariffs.default') : t('tariffs.archived')}`}
+      </p>
 
       <Card title={t('tariffs.rename')}>
         <NameForm
@@ -62,7 +62,7 @@ export function TariffDetail() {
         />
       </Card>
 
-      <PriceVersions tariffId={id} versions={data.priceVersions} />
+      <PriceVersions tariffId={id} priceKind={data.priceKind} versions={data.priceVersions} />
 
       <Card title={t('tariffs.manage')}>
         <div className="space-y-3 text-sm text-muted-foreground">
@@ -104,6 +104,17 @@ export function TariffDetail() {
         {failure && (
           <div className="mt-3">
             <Notice tone="error">{failureText(failure)}</Notice>
+          </div>
+        )}
+        {setDefault.data && setDefault.data.customersWithBothPriceKinds.length > 0 && (
+          <div className="mt-3">
+            <Notice tone="warning">
+              {t('tariffs.defaultMakesBothPriceKinds', {
+                customers: setDefault.data.customersWithBothPriceKinds
+                  .map((customer) => `${customer.name} (${customer.customerNumber})`)
+                  .join(', '),
+              })}
+            </Notice>
           </div>
         )}
       </Card>
@@ -162,8 +173,18 @@ function NameForm({
 }
 
 /** The Price Versions of a Tariff, and the form that adds one or changes an unlocked one. */
-function PriceVersions({ tariffId, versions }: { tariffId: string; versions: PriceVersion[] }) {
+function PriceVersions({
+  tariffId,
+  priceKind,
+  versions,
+}: {
+  tariffId: string
+  priceKind: 'gross' | 'net'
+  versions: PriceVersion[]
+}) {
   const { t } = useTranslation()
+  /** The labels of the prices state the Price Kind of the Tariff. */
+  const kind = t(`tariffs.priceKindWords.${priceKind}`)
   const format = useFormat()
   const failureText = useFailureText()
   /** The Price Version being changed; none while the form adds one. */
@@ -195,8 +216,8 @@ function PriceVersions({ tariffId, versions }: { tariffId: string; versions: Pri
         empty={t('tariffs.noPriceVersions')}
         columns={[
           { label: t('tariffs.validFrom') },
-          { label: t('tariffs.energyPrice'), align: 'right' },
-          { label: t('tariffs.flatFee'), align: 'right' },
+          { label: t('tariffs.energyPrice', { kind }), align: 'right' },
+          { label: t('tariffs.flatFee', { kind }), align: 'right' },
           { label: '' },
         ]}
         rows={versions.map((version) => ({
@@ -268,7 +289,7 @@ function PriceVersions({ tariffId, versions }: { tariffId: string; versions: Pri
             />
           )}
         </Field>
-        <Field label={t('tariffs.energyPrice')} hint={t('tariffs.energyPriceHint')}>
+        <Field label={t('tariffs.energyPrice', { kind })} hint={t('tariffs.energyPriceHint')}>
           {(id) => (
             <Input
               id={id}
@@ -280,7 +301,7 @@ function PriceVersions({ tariffId, versions }: { tariffId: string; versions: Pri
             />
           )}
         </Field>
-        <Field label={t('tariffs.flatFee')} hint={t('tariffs.flatFeeHint')}>
+        <Field label={t('tariffs.flatFee', { kind })} hint={t('tariffs.flatFeeHint')}>
           {(id) => (
             <Input
               id={id}

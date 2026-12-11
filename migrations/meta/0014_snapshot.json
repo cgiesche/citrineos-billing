@@ -1,5 +1,5 @@
 {
-  "id": "158f8073-fdc6-4200-aade-6656b6456454",
+  "id": "eb4f9ee0-c46f-4911-8e3a-2648040c1342",
   "prevId": "0df616db-3ece-4952-ac3c-877b69fb08e1",
   "version": "7",
   "dialect": "postgresql",
@@ -241,424 +241,6 @@
         "authorizations_operator_label_check": {
           "name": "authorizations_operator_label_check",
           "value": "\"authorizations\".\"operator_label\" IS NULL OR (\"authorizations\".\"operator_label\" <> '' AND \"authorizations\".\"operator_label\" = btrim(\"authorizations\".\"operator_label\"))"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.charging_receipt_lines": {
-      "name": "charging_receipt_lines",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "charging_receipt_id": {
-          "name": "charging_receipt_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "transaction_id": {
-          "name": "transaction_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "released": {
-          "name": "released",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "station_name": {
-          "name": "station_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "label": {
-          "name": "label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "meter_start_wh": {
-          "name": "meter_start_wh",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "meter_stop_wh": {
-          "name": "meter_stop_wh",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "quantity": {
-          "name": "quantity",
-          "type": "numeric(12, 3)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "unit_code": {
-          "name": "unit_code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "unit_price": {
-          "name": "unit_price",
-          "type": "numeric(10, 4)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "amount_cents": {
-          "name": "amount_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "charging_receipt_lines_receipt_idx": {
-          "name": "charging_receipt_lines_receipt_idx",
-          "columns": [
-            {
-              "expression": "charging_receipt_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "charging_receipt_lines_holds_transaction_key": {
-          "name": "charging_receipt_lines_holds_transaction_key",
-          "columns": [
-            {
-              "expression": "transaction_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "NOT \"charging_receipt_lines\".\"released\"",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "charging_receipt_lines_charging_receipt_id_charging_receipts_id_fk": {
-          "name": "charging_receipt_lines_charging_receipt_id_charging_receipts_id_fk",
-          "tableFrom": "charging_receipt_lines",
-          "tableTo": "charging_receipts",
-          "columnsFrom": [
-            "charging_receipt_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "charging_receipt_lines_transaction_id_transactions_id_fk": {
-          "name": "charging_receipt_lines_transaction_id_transactions_id_fk",
-          "tableFrom": "charging_receipt_lines",
-          "tableTo": "transactions",
-          "columnsFrom": [
-            "transaction_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "charging_receipt_lines_amount_check": {
-          "name": "charging_receipt_lines_amount_check",
-          "value": "(\"charging_receipt_lines\".\"unit_price\" IS NULL) = (\"charging_receipt_lines\".\"amount_cents\" IS NULL)"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.charging_receipts": {
-      "name": "charging_receipts",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "assignment_id": {
-          "name": "assignment_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "state": {
-          "name": "state",
-          "type": "charging_receipt_state",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'draft'"
-        },
-        "period_from": {
-          "name": "period_from",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period_to": {
-          "name": "period_to",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "number": {
-          "name": "number",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "issued_on": {
-          "name": "issued_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "issued_at": {
-          "name": "issued_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "issued_by": {
-          "name": "issued_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "jurisdiction": {
-          "name": "jurisdiction",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "time_zone": {
-          "name": "time_zone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "currency": {
-          "name": "currency",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "language": {
-          "name": "language",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "issuer": {
-          "name": "issuer",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "logo_id": {
-          "name": "logo_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "recipient": {
-          "name": "recipient",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "vehicle_reference": {
-          "name": "vehicle_reference",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "employer_name": {
-          "name": "employer_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "employer_address": {
-          "name": "employer_address",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cost_basis": {
-          "name": "cost_basis",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "stations": {
-          "name": "stations",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "total_cents": {
-          "name": "total_cents",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "overrides_used": {
-          "name": "overrides_used",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pdf": {
-          "name": "pdf",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "pdf_sha256": {
-          "name": "pdf_sha256",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "charging_receipts_assignment_idx": {
-          "name": "charging_receipts_assignment_idx",
-          "columns": [
-            {
-              "expression": "assignment_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "charging_receipts_assignment_id_assignments_id_fk": {
-          "name": "charging_receipts_assignment_id_assignments_id_fk",
-          "tableFrom": "charging_receipts",
-          "tableTo": "assignments",
-          "columnsFrom": [
-            "assignment_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "charging_receipts_issued_by_users_id_fk": {
-          "name": "charging_receipts_issued_by_users_id_fk",
-          "tableFrom": "charging_receipts",
-          "tableTo": "users",
-          "columnsFrom": [
-            "issued_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "charging_receipts_logo_id_logos_id_fk": {
-          "name": "charging_receipts_logo_id_logos_id_fk",
-          "tableFrom": "charging_receipts",
-          "tableTo": "logos",
-          "columnsFrom": [
-            "logo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "charging_receipts_number_unique": {
-          "name": "charging_receipts_number_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "number"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "charging_receipts_period_check": {
-          "name": "charging_receipts_period_check",
-          "value": "\"charging_receipts\".\"period_to\" >= \"charging_receipts\".\"period_from\""
-        },
-        "charging_receipts_language_check": {
-          "name": "charging_receipts_language_check",
-          "value": "\"charging_receipts\".\"language\" IN ('de', 'en')"
-        },
-        "charging_receipts_state_check": {
-          "name": "charging_receipts_state_check",
-          "value": "CASE \"charging_receipts\".\"state\"\n        WHEN 'draft' THEN num_nonnulls(\"charging_receipts\".\"number\", \"charging_receipts\".\"issued_on\", \"charging_receipts\".\"issued_at\", \"charging_receipts\".\"issued_by\", \"charging_receipts\".\"jurisdiction\", \"charging_receipts\".\"time_zone\", \"charging_receipts\".\"currency\", \"charging_receipts\".\"language\", \"charging_receipts\".\"issuer\", \"charging_receipts\".\"logo_id\", \"charging_receipts\".\"recipient\", \"charging_receipts\".\"vehicle_reference\", \"charging_receipts\".\"employer_name\", \"charging_receipts\".\"employer_address\", \"charging_receipts\".\"cost_basis\", \"charging_receipts\".\"stations\", \"charging_receipts\".\"total_cents\", \"charging_receipts\".\"overrides_used\", \"charging_receipts\".\"pdf\", \"charging_receipts\".\"pdf_sha256\") = 0\n        ELSE num_nulls(\"charging_receipts\".\"number\", \"charging_receipts\".\"issued_on\", \"charging_receipts\".\"issued_at\", \"charging_receipts\".\"issued_by\", \"charging_receipts\".\"jurisdiction\", \"charging_receipts\".\"time_zone\", \"charging_receipts\".\"currency\", \"charging_receipts\".\"language\", \"charging_receipts\".\"issuer\", \"charging_receipts\".\"recipient\", \"charging_receipts\".\"vehicle_reference\", \"charging_receipts\".\"employer_name\", \"charging_receipts\".\"employer_address\", \"charging_receipts\".\"cost_basis\", \"charging_receipts\".\"stations\", \"charging_receipts\".\"overrides_used\", \"charging_receipts\".\"pdf\", \"charging_receipts\".\"pdf_sha256\") = 0\n      END"
         }
       },
       "isRLSEnabled": false
@@ -1375,6 +957,18 @@
           "primaryKey": false,
           "notNull": true
         },
+        "requested_from": {
+          "name": "requested_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "requested_to": {
+          "name": "requested_to",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1644,9 +1238,13 @@
           "name": "invoices_language_check",
           "value": "\"invoices\".\"language\" IN ('de', 'en')"
         },
+        "invoices_requested_period_check": {
+          "name": "invoices_requested_period_check",
+          "value": "(\"invoices\".\"requested_from\" IS NULL) = (\"invoices\".\"requested_to\" IS NULL) AND \"invoices\".\"requested_to\" >= \"invoices\".\"requested_from\""
+        },
         "invoices_state_check": {
           "name": "invoices_state_check",
-          "value": "CASE \"invoices\".\"state\"\n        WHEN 'draft' THEN num_nonnulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"language\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"logo_id\", \"invoices\".\"payment_term_days\", \"invoices\".\"due_on\", \"invoices\".\"stations\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"overrides_used\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n        ELSE num_nulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"language\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n      END"
+          "value": "CASE \"invoices\".\"state\"\n        WHEN 'draft' THEN num_nonnulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"language\", \"invoices\".\"tax_regime\", \"invoices\".\"seller\", \"invoices\".\"logo_id\", \"invoices\".\"payment_term_days\", \"invoices\".\"due_on\", \"invoices\".\"stations\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"overrides_used\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n        ELSE num_nulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"language\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n      END"
         },
         "invoices_cancellation_check": {
           "name": "invoices_cancellation_check",
@@ -2875,14 +2473,6 @@
         "receiptOnly"
       ]
     },
-    "public.charging_receipt_state": {
-      "name": "charging_receipt_state",
-      "schema": "public",
-      "values": [
-        "draft",
-        "issued"
-      ]
-    },
     "public.customer_kind": {
       "name": "customer_kind",
       "schema": "public",
@@ -2912,7 +2502,8 @@
       "name": "price_kind",
       "schema": "public",
       "values": [
-        "gross"
+        "gross",
+        "net"
       ]
     }
   },

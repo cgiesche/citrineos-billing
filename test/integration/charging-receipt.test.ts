@@ -488,6 +488,21 @@ describe('a Charging Receipt', () => {
       expect((await pdf(`/files/charging-receipts/${id}/charging-receipt.pdf`)).status).toBe(404)
     })
 
+    it('is listed in one request with everything else a page of the web UI asks for', async () => {
+      // The path names each procedure, and a page with the Charging Receipts names many.
+      const procedures =
+        'session.me,sync.status,invoices.list,chargingReceipts.list,authorizations.list,tariffs.list,customers.list'
+      const response = await t.app.inject({
+        method: 'GET',
+        url: `/trpc/${procedures}?batch=1&input=${encodeURIComponent('{}')}`,
+        cookies: browser.cookies(),
+      })
+
+      expect(procedures.length).toBeGreaterThan(100)
+      expect(response.statusCode).toBe(200)
+      expect(response.json()).toHaveLength(7)
+    })
+
     it('serves no preview without a session', async () => {
       const response = await t.app.inject({
         method: 'GET',

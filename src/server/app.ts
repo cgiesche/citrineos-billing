@@ -45,7 +45,12 @@ export type AppOptions = {
 export async function buildApp(options: AppOptions) {
   const { config, db, citrineos, now = () => new Date(), webRoot = builtWebUi } = options
   const jurisdiction = options.jurisdiction ?? jurisdictions[config.jurisdiction]
-  const app = fastify(options.logger ? { loggerInstance: options.logger } : {})
+  const app = fastify({
+    ...(options.logger ? { loggerInstance: options.logger } : {}),
+    // The web UI asks for everything a page shows in one request, whose path
+    // names each procedure: longer than the 100 characters a parameter may have by default.
+    routerOptions: { maxParamLength: 5000 },
+  })
   const sessions = sessionStore(db, now)
   const sync = syncOperation(db, citrineos, now, config.timeZone)
 

@@ -60,6 +60,7 @@ export function CustomerDetail() {
       <Assignments
         customerId={id}
         defaultBillingMode={data.defaultBillingMode}
+        bothPriceKinds={data.bothPriceKinds}
         assignments={data.assignments}
       />
       <Card title={t('invoices.ofCustomer')}>
@@ -81,6 +82,8 @@ type Assignment = {
   validTo: string | null
   billingMode: BillingMode
   tariff: { id: string; name: string; archived: boolean } | null
+  /** A net Tariff prices it, and the Customer is a private person. */
+  netTariffForPrivateCustomer: boolean
   vehicleReference: string
   employerName: string
   employerAddress: string
@@ -101,10 +104,13 @@ type Assignment = {
 function Assignments({
   customerId,
   defaultBillingMode,
+  bothPriceKinds,
   assignments,
 }: {
   customerId: string
   defaultBillingMode: BillingMode
+  /** Its current Assignments resolve to both Price Kinds. */
+  bothPriceKinds: boolean
   assignments: Assignment[]
 }) {
   const { t } = useTranslation()
@@ -155,6 +161,11 @@ function Assignments({
     remove.reset()
     setTariff.reset()
   }
+
+  /** The Assignments in force or to come that a net Tariff prices for a private Customer. */
+  const netForPrivate = assignments
+    .filter((assignment) => assignment.netTariffForPrivateCustomer && !assignment.ended)
+    .map((assignment) => assignment.authorization.label)
 
   /** Choosing an Authorization proposes the day of its first Transaction. */
   const choose = (next: string) => {
@@ -265,6 +276,18 @@ function Assignments({
       />
       {assignments.length > 0 && (
         <p className="mt-4 text-xs text-muted-foreground">{t('assignments.tariffHint')}</p>
+      )}
+      {netForPrivate.length > 0 && (
+        <div className="mt-3">
+          <Notice tone="warning">
+            {t('assignments.netTariffForPrivateCustomer', { labels: netForPrivate.join(', ') })}
+          </Notice>
+        </div>
+      )}
+      {bothPriceKinds && (
+        <div className="mt-3">
+          <Notice tone="warning">{t('assignments.bothPriceKinds')}</Notice>
+        </div>
       )}
 
       <h3 className="mb-1 mt-6 text-sm font-semibold">

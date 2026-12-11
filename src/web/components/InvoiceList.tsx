@@ -17,6 +17,8 @@ export type InvoiceSummary = {
   customerName: string
   customerNumber: number
   totalGrossCents: number
+  /** Gross or net prices; none under a Tax Regime without VAT. */
+  priceKind: 'gross' | 'net' | null
   /** A Draft that cannot be issued yet: data is missing, or it has a blocked line. */
   issueBlocked: boolean
   /** A Draft with a blocked line. */
@@ -63,6 +65,11 @@ export function InvoiceList({ invoices, empty }: { invoices: InvoiceSummary[]; e
           invoice.state === 'draft' ? (
             <span key="draft">
               {t('invoices.draft')}
+              {invoice.priceKind && (
+                <span className="ml-2 rounded-md border px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
+                  {t(`invoices.priceKinds.${invoice.priceKind}`)}
+                </span>
+              )}
               {invoice.blockedLine && (
                 <span className="ml-2 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900">
                   {t('invoices.blockedLine')}

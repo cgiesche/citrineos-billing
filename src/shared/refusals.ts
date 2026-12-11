@@ -8,7 +8,6 @@ export const refusals = [
   'syncRunning',
   'syncSchemaMismatch',
   'noTransactionsForDraft',
-  'draftSpansTaxRegimes',
   'issueBlocked',
   'notADraft',
   'notAnIssuedInvoice',

@@ -50,8 +50,10 @@ export async function preCheck(
   const [master] = await db.select({ iban: operator.iban }).from(operator)
 
   const { switchDays, drafts: due } = await invoicing.draftsDue(period)
+  // Two Drafts with different periods come of a Tax Regime switch; two of one
+  // period come of the Price Kind, of which the pre-check says nothing.
   const twice = [...Map.groupBy(due, (draft) => draft.customerId)]
-    .filter(([, drafts]) => drafts.length > 1)
+    .filter(([, drafts]) => new Set(drafts.map((draft) => draft.period.from)).size > 1)
     .map(([customerId]) => customerId)
   const split =
     twice.length === 0

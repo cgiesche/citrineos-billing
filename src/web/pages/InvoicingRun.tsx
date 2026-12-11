@@ -232,9 +232,6 @@ function CreateDrafts() {
           {create.isSuccess && (
             <Notice tone="success">{t('run.created', { count: create.data.created })}</Notice>
           )}
-          {create.isSuccess && create.data.refused > 0 && (
-            <Notice tone="warning">{t('run.refused', { count: create.data.refused })}</Notice>
-          )}
           {create.isError && <Notice tone="error">{failureText(create.error)}</Notice>}
         </div>
       )}
@@ -253,7 +250,8 @@ function CreateSingleDraft() {
   const [period, setPeriod] = useState(previousMonth)
   const create = useMutation(
     api.invoices.createDraft.mutationOptions({
-      onSuccess: (draft) => navigate(`/invoicing-run/${draft.id}${search}`),
+      // The first of them opens; the others stand in the list of Drafts.
+      onSuccess: (created) => navigate(`/invoicing-run/${created.id}${search}`),
     }),
   )
   return (
@@ -291,6 +289,13 @@ function CreateSingleDraft() {
         {create.isError && (
           <div className="sm:col-span-3">
             <Notice tone="error">{failureText(create.error)}</Notice>
+          </div>
+        )}
+        {create.data && create.data.drafts.length > 1 && (
+          <div className="sm:col-span-3">
+            <Notice tone="warning">
+              {t('invoices.severalDraftsCreated', { count: create.data.drafts.length })}
+            </Notice>
           </div>
         )}
       </form>
@@ -355,6 +360,11 @@ function ReviewDrafts({ selected }: { selected: string | undefined }) {
                     </span>
                     <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                       {format.day(draft.period.from)} – {format.day(draft.period.to)}
+                      {draft.priceKind && (
+                        <span className="rounded-md border px-1.5 py-0.5 font-medium">
+                          {t(`invoices.priceKinds.${draft.priceKind}`)}
+                        </span>
+                      )}
                       {draft.blockedLine ? (
                         <span className={badge}>{t('invoices.blockedLine')}</span>
                       ) : (
