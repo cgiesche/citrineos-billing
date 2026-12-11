@@ -60,4 +60,12 @@ export const chargingReceiptsRouter = router({
   issue: service
     .input(id)
     .mutation(({ ctx, input }) => ctx.chargingReceipts.issue(input.id, ctx.user)),
+
+  /**
+   * Withdraws an issued Charging Receipt with a mandatory reason, which
+   * releases its Transactions; it names the User who did it.
+   */
+  withdraw: service
+    .input(z.object({ id: z.uuid(), reason: z.string().trim().min(1).max(1000) }))
+    .mutation(({ ctx, input }) => ctx.chargingReceipts.withdraw(input.id, input.reason, ctx.user)),
 })

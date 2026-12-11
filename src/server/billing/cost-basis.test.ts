@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { fictional } from '../../../test/support/fictional-jurisdiction.ts'
 import { germany } from '../jurisdiction/germany.ts'
-import { type CostBasis, methodOn, startsMethodValidity, valuationOn } from './cost-basis.ts'
+import {
+  type CostBasis,
+  methodChangeBlockedBy,
+  methodOn,
+  startsMethodValidity,
+  valuationOn,
+} from './cost-basis.ts'
 
 const inGermany = { statutoryCostBases: germany.statutoryCostBases, overrides: [] }
 
@@ -139,5 +145,80 @@ describe("the start of a method's validity", () => {
 
     expect(startsMethodValidity('2026-07-01', '2026-05-17', monthly)).toBe(true)
     expect(startsMethodValidity('2026-07-02', '2026-05-17', monthly)).toBe(false)
+  })
+})
+
+describe('a change of the Cost Basis method', () => {
+  const pauschale = basis({ method: 'strompreispauschale' })
+  const december = { period: { from: '2026-12-01', to: '2026-12-31' }, withdrawn: false }
+  const november = { period: { from: '2026-11-01', to: '2026-11-30' }, withdrawn: false }
+
+  it('is free while no Charging Receipt is issued', () => {
+    expect(methodChangeBlockedBy(pauschale, basis({ method: 'quantityOnly' }), [])).toBeUndefined()
+  })
+
+  it('is blocked within a year for which a Charging Receipt is issued, which it names', () => {
+    expect(
+      methodChangeBlockedBy(pauschale, basis({ method: 'quantityOnly' }), [november, december]),
+    ).toEqual(november.period)
+  })
+
+  it('is free from the first day of a later year on', () => {
+    const fromNewYear = basis({
+      method: 'strompreispauschale',
+      changes: [{ validFrom: '2027-01-01', method: 'quantityOnly' }],
+    })
+
+    expect(methodChangeBlockedBy(pauschale, fromNewYear, [december])).toBeUndefined()
+  })
+
+  it('is blocked where it starts on the first day of a year a Charging Receipt is issued for', () => {
+    const fromNewYear = basis({
+      method: 'strompreispauschale',
+      changes: [{ validFrom: '2027-01-01', method: 'quantityOnly' }],
+    })
+    const march = { period: { from: '2027-03-01', to: '2027-03-31' }, withdrawn: false }
+
+    expect(methodChangeBlockedBy(pauschale, fromNewYear, [march])).toEqual(march.period)
+    // Taking the change back is a change of the method of that year too.
+    expect(methodChangeBlockedBy(fromNewYear, pauschale, [march])).toEqual(march.period)
+  })
+
+  it('is free for the years before a change that stays, though a later year has a Charging Receipt', () => {
+    const before = basis({
+      method: 'strompreispauschale',
+      changes: [{ validFrom: '2027-01-01', method: 'quantityOnly' }],
+    })
+    const after = basis({
+      method: 'householdSupplierPrice',
+      changes: [{ validFrom: '2027-01-01', method: 'quantityOnly' }],
+    })
+    const march = { period: { from: '2027-03-01', to: '2027-03-31' }, withdrawn: false }
+
+    expect(methodChangeBlockedBy(before, after, [march])).toBeUndefined()
+  })
+
+  it('is not blocked by what leaves the method of the year as it is', () => {
+    const repriced = basis({
+      method: 'strompreispauschale',
+      householdPrices: [{ validFrom: '2026-01-01', priceE4: 3000 }],
+    })
+
+    expect(methodChangeBlockedBy(pauschale, repriced, [december])).toBeUndefined()
+  })
+
+  it('is free again once every Charging Receipt of the year is withdrawn', () => {
+    const quantityOnly = basis({ method: 'quantityOnly' })
+
+    expect(
+      methodChangeBlockedBy(pauschale, quantityOnly, [
+        { ...november, withdrawn: true },
+        { ...december, withdrawn: true },
+      ]),
+    ).toBeUndefined()
+    // One that is not withdrawn keeps the block.
+    expect(
+      methodChangeBlockedBy(pauschale, quantityOnly, [{ ...november, withdrawn: true }, december]),
+    ).toEqual(december.period)
   })
 })

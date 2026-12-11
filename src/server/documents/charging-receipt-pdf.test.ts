@@ -15,6 +15,7 @@ const document: ChargingReceiptDocument = {
   issuedOn: '2027-01-20',
   period: { from: '2026-12-01', to: '2026-12-31' },
   timeZone: 'Europe/Berlin',
+  replaces: null,
   issuer: {
     name: 'Ladepark Musterhof GmbH',
     nameLine2: '',
@@ -477,6 +478,60 @@ describe('an English Charging Receipt', () => {
 
     expect(text).toContain('DRAFT')
     expect(text).toContain('Subtotal December 2026 27.250 €9.27')
+  })
+})
+
+describe('a Charging Receipt that replaces a withdrawn one', () => {
+  const replacement: ChargingReceiptDocument = {
+    ...document,
+    number: 'LB-2027-0002',
+    issuedOn: '2027-02-03',
+    replaces: { number: 'LB-2027-0001', issuedOn: '2027-01-20' },
+  }
+
+  it('prints the replacement note with the number and date of the withdrawn one, and the Customer Number', async () => {
+    const text = await textOf(await renderChargingReceiptPdf(replacement))
+
+    expect(text).toContain('Ersetzt Ladebeleg Nr. LB-2027-0001 vom 20.01.2027.')
+    expect(text).toContain('Belegnummer LB-2027-0002')
+    expect(text).toContain('Kundennummer 10001')
+  })
+
+  it('prints the note in English on an English Charging Receipt', async () => {
+    const text = await textOf(await renderChargingReceiptPdf(english(replacement)))
+
+    expect(text).toContain('Replaces Charging Receipt no. LB-2027-0001 of 20 Jan 2027.')
+    expect(text).not.toContain('Ersetzt')
+  })
+
+  it('prints the note on the preview of the Draft already', async () => {
+    const text = await textOf(
+      await renderChargingReceiptPdf({ ...replacement, number: null, issuedOn: null }),
+    )
+
+    expect(text).toContain('ENTWURF')
+    expect(text).toContain('Ersetzt Ladebeleg Nr. LB-2027-0001 vom 20.01.2027.')
+  })
+
+  it('takes the note from the Jurisdiction', async () => {
+    const text = await textOf(
+      await renderChargingReceiptPdf({
+        ...replacement,
+        costBasis: { method: 'quantityOnly', statutory: null, householdPrices: [] },
+        legal: chargingReceiptLegal(fictional, 'de'),
+      }),
+    )
+
+    expect(text).toContain(
+      fictional.chargingReceipt.replacementNote.de({ number: 'LB-2027-0001', date: '20.01.2027' }),
+    )
+    expect(text).not.toContain('Ersetzt Ladebeleg Nr.')
+  })
+
+  it('is printed on no Charging Receipt that replaces none', async () => {
+    const text = await textOf(await renderChargingReceiptPdf(document))
+
+    expect(text).not.toContain('Ersetzt')
   })
 })
 

@@ -4,7 +4,13 @@ import { z } from 'zod'
 import { coreCostBasisMethods } from '../../shared/cost-basis.ts'
 import { languages } from '../../shared/i18n/index.ts'
 import { claimPeriod } from '../billing/authorization-entries.ts'
-import { isOfferedMethod, methodOn, startsMethodValidity } from '../billing/cost-basis.ts'
+import {
+  type CostBasis,
+  isOfferedMethod,
+  methodChangeBlockedBy,
+  methodOn,
+  startsMethodValidity,
+} from '../billing/cost-basis.ts'
 import { costBasisResolution } from '../billing/cost-basis-resolution.ts'
 import {
   assignmentChangeRefusal,
@@ -330,6 +336,41 @@ async function receiptOnlyAssignment(db: Db, assignmentId: string) {
   return assignment
 }
 
+/**
+ * Refuses a change of the Cost Basis methods of a receipt-only Assignment
+ * that gives another method to a year for which a Charging Receipt is issued
+ * and not withdrawn (spec section 2.6). The Assignment is held: no Charging
+ * Receipt of it is issued or withdrawn meanwhile.
+ */
+async function refuseBlockedMethodChange(
+  db: Db,
+  jurisdiction: Jurisdiction,
+  assignment: { id: string; costBasisMethod: string | null },
+  change: (before: CostBasis) => CostBasis,
+) {
+  const before = (await costBasisResolution(db, jurisdiction)).costBasisOf(assignment)
+  if (!before) return
+  const issued = await db
+    .select({
+      periodFrom: chargingReceipts.periodFrom,
+      periodTo: chargingReceipts.periodTo,
+      withdrawnAt: chargingReceipts.withdrawnAt,
+    })
+    .from(chargingReceipts)
+    .where(
+      and(eq(chargingReceipts.assignmentId, assignment.id), eq(chargingReceipts.state, 'issued')),
+    )
+  const blockedBy = methodChangeBlockedBy(
+    before,
+    change(before),
+    issued.map(({ periodFrom, periodTo, withdrawnAt }) => ({
+      period: { from: periodFrom, to: periodTo },
+      withdrawn: withdrawnAt !== null,
+    })),
+  )
+  if (blockedBy) refuse('costBasisMethodBlocked')
+}
+
 export const assignmentsRouter = router({
   /**
    * The Cost Basis methods the instance offers: the two of the core, which
@@ -463,8 +504,9 @@ export const assignmentsRouter = router({
    * Sets the Cost Basis method of a receipt-only Assignment from a day on:
    * from its start (no day, or its first day), or from the first day after a
    * boundary the Jurisdiction sets (Germany: a 1 January). A method already
-   * set for that day is replaced. Nothing blocks a change within a year yet;
-   * the UI warns about it.
+   * set for that day is replaced. A change within a year is warned about by
+   * the UI, and refused once a Charging Receipt for that year is issued,
+   * until every Charging Receipt of the year is withdrawn.
    */
   setCostBasisMethod: procedure
     .input(id.extend({ validFrom: day.nullable(), method: costBasisMethod }))
@@ -482,6 +524,17 @@ export const assignmentsRouter = router({
           )
         )
           return refuse('costBasisMethodStart')
+        await refuseBlockedMethodChange(tx, ctx.jurisdiction, assignment, (before) =>
+          validFrom === assignment.validFrom
+            ? { ...before, method: input.method }
+            : {
+                ...before,
+                changes: [
+                  ...before.changes.filter((each) => each.validFrom !== validFrom),
+                  { validFrom, method: input.method },
+                ],
+              },
+        )
         if (validFrom === assignment.validFrom) {
           await tx
             .update(assignments)
@@ -499,20 +552,31 @@ export const assignmentsRouter = router({
       })
     }),
 
-  /** Takes back a change of the Cost Basis method: the method before it holds on. */
+  /**
+   * Takes back a change of the Cost Basis method: the method before it holds
+   * on. Refused like any change of the method of a year for which a Charging
+   * Receipt is issued.
+   */
   removeCostBasisChange: procedure
     .input(id.extend({ validFrom: day }))
     .mutation(async ({ ctx, input }) => {
-      const removed = await ctx.db
-        .delete(costBasisChanges)
-        .where(
-          and(
-            eq(costBasisChanges.assignmentId, input.id),
-            eq(costBasisChanges.validFrom, input.validFrom),
-          ),
-        )
-        .returning({ id: costBasisChanges.id })
-      if (removed.length === 0) return refuse('notFound')
+      await ctx.db.transaction(async (tx) => {
+        const assignment = await receiptOnlyAssignment(tx, input.id)
+        await refuseBlockedMethodChange(tx, ctx.jurisdiction, assignment, (before) => ({
+          ...before,
+          changes: before.changes.filter((each) => each.validFrom !== input.validFrom),
+        }))
+        const removed = await tx
+          .delete(costBasisChanges)
+          .where(
+            and(
+              eq(costBasisChanges.assignmentId, input.id),
+              eq(costBasisChanges.validFrom, input.validFrom),
+            ),
+          )
+          .returning({ id: costBasisChanges.id })
+        if (removed.length === 0) return refuse('notFound')
+      })
     }),
 
   /**
@@ -591,8 +655,9 @@ export const assignmentsRouter = router({
 
   /**
    * Deletes an Assignment, unless one of its Transactions is on an issued
-   * Invoice: then it can only be ended. Its Transactions that are on a Draft
-   * leave the Draft at once.
+   * Invoice or it has an issued Charging Receipt, a withdrawn one included,
+   * which stays stored with its Assignment: then it can only be ended. Its
+   * Transactions that are on a Draft leave the Draft at once.
    */
   delete: procedure.input(id).mutation(async ({ ctx, input }) => {
     await ctx.db.transaction(async (tx) => {
@@ -607,6 +672,14 @@ export const assignmentsRouter = router({
         await invoicedDays(tx, assignment, ctx.timeZone),
       )
       if (refusal) return refuse(refusal)
+      const [kept] = await tx
+        .select({ id: chargingReceipts.id })
+        .from(chargingReceipts)
+        .where(
+          and(eq(chargingReceipts.assignmentId, input.id), eq(chargingReceipts.state, 'issued')),
+        )
+        .limit(1)
+      if (kept) return refuse('assignmentOnIssuedInvoice')
       // Its Charging Receipt Drafts lose every line with it, and so are deleted.
       await tx
         .delete(chargingReceipts)

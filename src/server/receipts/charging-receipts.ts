@@ -6,12 +6,14 @@ import {
   eq,
   getTableColumns,
   gte,
+  isNotNull,
   isNull,
   lt,
   not,
   notExists,
   sql,
 } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import type { LineBlock } from '../../shared/conditions.ts'
 import type { Language } from '../../shared/i18n/index.ts'
 import { refuse } from '../api/trpc.ts'
@@ -66,6 +68,7 @@ import {
   type ValuedLine,
   valueLines,
 } from './receipt-lines.ts'
+import { replacedReceipt } from './replacement.ts'
 
 /**
  * Charging Receipts from Draft to Issue (spec sections 5.1 to 5.3 and 5.6,
@@ -73,7 +76,10 @@ import {
  * total are valued by the Cost Basis of its Assignment whenever it is shown.
  * Issue freezes them, with the Customer, the Operator and the Assignment's
  * vehicle and employer, and stores the PDF. A Charging Receipt has no Tax
- * Regime and no payment status.
+ * Regime and no payment status. An issued Charging Receipt is corrected only
+ * by its Withdrawal, which releases its Transactions and creates no document;
+ * the Charging Receipt issued for its Assignment and period afterwards is its
+ * replacement and says so.
  */
 
 /** The instance: its clock, its time zone and its Jurisdiction. */
@@ -117,9 +123,13 @@ export type ChargingReceiptLineView = {
   blockedBy: LineBlock | null
 }
 
+/** What one Charging Receipt shows of another it replaces or is replaced by. */
+export type NamedChargingReceipt = { id: string; number: string; issuedOn: Day }
+
 export type ChargingReceiptView = {
   id: string
-  state: 'draft' | 'issued'
+  /** An issued Charging Receipt is withdrawn once a User has withdrawn it. */
+  state: 'draft' | 'issued' | 'withdrawn'
   number: string | null
   /** The Receipt Period. */
   period: Period
@@ -151,6 +161,15 @@ export type ChargingReceiptView = {
   missingReferenceValues: MissingStatutoryValue[]
   /** On a Draft: how many Unreceipted Transactions of its Assignment and period a refresh would pull in. */
   refreshable: number
+  /** The Withdrawal of a withdrawn Charging Receipt: when, the name of the User, and why. */
+  withdrawal: { at: string; by: string | null; reason: string } | null
+  /**
+   * On a replacement: the withdrawn Charging Receipt it replaces. On a Draft
+   * it is the one an Issue now would name.
+   */
+  replaces: NamedChargingReceipt | null
+  /** On a withdrawn Charging Receipt: the one issued in its place, where there is one. */
+  replacedBy: NamedChargingReceipt | null
 }
 
 /** The unit of every quantity: kWh, by UN/ECE Recommendation 20. */
@@ -166,6 +185,70 @@ async function receiptRow(db: Db, id: string, lock = false): Promise<ReceiptRow>
   const query = db.select(withoutPdf).from(chargingReceipts).where(eq(chargingReceipts.id, id))
   const [receipt] = await (lock ? query.for('update') : query)
   return receipt ?? refuse('notFound')
+}
+
+/**
+ * The withdrawn Charging Receipt a Draft replaces when it is issued now: one
+ * for the same Assignment and Receipt Period that no issued Charging Receipt
+ * has replaced yet.
+ */
+async function replacedBy(db: Db, draft: ReceiptRow): Promise<NamedChargingReceipt | undefined> {
+  const replacement = alias(chargingReceipts, 'replacement')
+  const withdrawn = await db
+    .select({
+      id: chargingReceipts.id,
+      assignmentId: chargingReceipts.assignmentId,
+      periodFrom: chargingReceipts.periodFrom,
+      periodTo: chargingReceipts.periodTo,
+      number: chargingReceipts.number,
+      issuedOn: chargingReceipts.issuedOn,
+      withdrawnAt: chargingReceipts.withdrawnAt,
+      replacedBy: replacement.id,
+    })
+    .from(chargingReceipts)
+    .leftJoin(replacement, eq(replacement.replacesChargingReceiptId, chargingReceipts.id))
+    .where(
+      and(
+        eq(chargingReceipts.assignmentId, draft.assignmentId),
+        isNotNull(chargingReceipts.withdrawnAt),
+      ),
+    )
+  const replaced = replacedReceipt(
+    { assignmentId: draft.assignmentId, period: { from: draft.periodFrom, to: draft.periodTo } },
+    withdrawn.flatMap(({ periodFrom, periodTo, withdrawnAt, replacedBy: by, ...each }) =>
+      withdrawnAt
+        ? [
+            {
+              ...each,
+              period: { from: periodFrom, to: periodTo },
+              withdrawnAt,
+              replaced: by !== null,
+            },
+          ]
+        : [],
+    ),
+  )
+  return replaced?.number && replaced.issuedOn
+    ? { id: replaced.id, number: replaced.number, issuedOn: replaced.issuedOn }
+    : undefined
+}
+
+/** A Charging Receipt as another one names it. */
+async function namedReceipt(
+  db: Db,
+  where: ReturnType<typeof eq>,
+): Promise<NamedChargingReceipt | null> {
+  const [found] = await db
+    .select({
+      id: chargingReceipts.id,
+      number: chargingReceipts.number,
+      issuedOn: chargingReceipts.issuedOn,
+    })
+    .from(chargingReceipts)
+    .where(where)
+  return found?.number && found.issuedOn
+    ? { id: found.id, number: found.number, issuedOn: found.issuedOn }
+    : null
 }
 
 /** The Stations of the lines in the order of the lines, each once. */
@@ -369,6 +452,7 @@ async function draftContent(db: Db, receipt: ReceiptRow, clock: Clock) {
     missingReferenceValues,
     overridesUsed,
     issueBlockedBy,
+    replaces: (await replacedBy(db, receipt)) ?? null,
   }
 }
 
@@ -411,6 +495,7 @@ function documentOf(
     issuedOn: issue?.issuedOn ?? null,
     period: { from: receipt.periodFrom, to: receipt.periodTo },
     timeZone,
+    replaces: content.replaces,
     issuer: content.issuer,
     logo: content.logo,
     recipient: content.recipient,
@@ -587,6 +672,9 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
           issueBlockedBy: content.issueBlockedBy,
           missingReferenceValues: content.missingReferenceValues,
           refreshable: (await unreceiptedOf(db, content.assignment, base.period, clock)).length,
+          withdrawal: null,
+          replaces: content.replaces,
+          replacedBy: null,
         }
       }
 
@@ -599,18 +687,22 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
         .select({ customerId: assignments.customerId })
         .from(assignments)
         .where(eq(assignments.id, receipt.assignmentId))
-      const [issuer] = receipt.issuedBy
-        ? await db
-            .select({ displayName: users.displayName })
-            .from(users)
-            .where(eq(users.id, receipt.issuedBy))
-        : []
+      const nameOf = async (userId: string | null) =>
+        userId
+          ? (
+              await db
+                .select({ displayName: users.displayName })
+                .from(users)
+                .where(eq(users.id, userId))
+            )[0]?.displayName
+          : undefined
       const { recipient, issuer: operator, language, costBasis, timeZone } = receipt
       if (!assignment || !recipient || !operator || !language || !costBasis || !timeZone)
         throw new Error(`issued Charging Receipt ${id} is incomplete`)
       return {
         ...base,
-        issuedBy: issuer?.displayName ?? null,
+        state: receipt.withdrawnAt ? 'withdrawn' : 'issued',
+        issuedBy: (await nameOf(receipt.issuedBy)) ?? null,
         customerId: assignment.customerId,
         language,
         customer: recipient,
@@ -652,6 +744,19 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
         issueBlockedBy: [],
         missingReferenceValues: [],
         refreshable: 0,
+        withdrawal: receipt.withdrawnAt
+          ? {
+              at: receipt.withdrawnAt.toISOString(),
+              by: (await nameOf(receipt.withdrawnBy)) ?? null,
+              reason: receipt.withdrawalReason ?? '',
+            }
+          : null,
+        replaces: receipt.replacesChargingReceiptId
+          ? await namedReceipt(db, eq(chargingReceipts.id, receipt.replacesChargingReceiptId))
+          : null,
+        replacedBy: receipt.withdrawnAt
+          ? await namedReceipt(db, eq(chargingReceipts.replacesChargingReceiptId, id))
+          : null,
       }
     },
 
@@ -674,7 +779,7 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
             receipt.state === 'draft' ? await draftContent(db, receipt, clock) : undefined
           return {
             id: receipt.id,
-            state: receipt.state,
+            state: receipt.withdrawnAt ? ('withdrawn' as const) : receipt.state,
             number: receipt.number,
             period: { from: receipt.periodFrom, to: receipt.periodTo },
             issuedOn: receipt.issuedOn,
@@ -778,7 +883,7 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
       }
     },
 
-    /** The stored original of an issued Charging Receipt. */
+    /** The stored original of an issued Charging Receipt, withdrawn or not. */
     async storedPdf(
       id: string,
     ): Promise<{ number: string; language: Language; pdf: Buffer } | undefined> {
@@ -801,7 +906,8 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
      * Customer, the Operator's master data, the Assignment's vehicle and
      * employer, the Cost Basis block and the language, renders the PDF and
      * stores it with its SHA-256 hash, all or nothing: a refused Issue uses up
-     * no number.
+     * no number. Issued for the Assignment and period of a withdrawn Charging
+     * Receipt it is the replacement of that one, names it and prints so.
      */
     async issue(id: string, user: SessionUser): Promise<void> {
       await db.transaction(async (tx) => {
@@ -870,10 +976,42 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
             stations: content.stations,
             totalCents: content.totalCents,
             overridesUsed: content.overridesUsed,
+            replacesChargingReceiptId: content.replaces?.id ?? null,
             pdf,
             pdfSha256: createHash('sha256').update(pdf).digest('hex'),
           })
           .where(eq(chargingReceipts.id, id))
+      })
+    },
+
+    /**
+     * Withdrawal: the act of a User, with a reason, and the only correction of
+     * an issued Charging Receipt. It records the User and the time and
+     * releases the Transactions, which are Unreceipted Transactions again.
+     * It creates no document, no number and no negative lines; the withdrawn
+     * Charging Receipt and its PDF stay as they were issued.
+     */
+    async withdraw(id: string, reason: string, user: SessionUser): Promise<void> {
+      await db.transaction(async (tx) => {
+        // A change of the Cost Basis method holds the Assignment: it finds the
+        // Charging Receipt either withdrawn or not.
+        const { assignmentId } = await receiptRow(tx, id)
+        await tx
+          .select({ id: assignments.id })
+          .from(assignments)
+          .where(eq(assignments.id, assignmentId))
+          .for('no key update')
+        const receipt = await receiptRow(tx, id, true)
+        if (receipt.state !== 'issued') refuse('notAnIssuedChargingReceipt')
+        if (receipt.withdrawnAt) refuse('chargingReceiptAlreadyWithdrawn')
+        await tx
+          .update(chargingReceipts)
+          .set({ withdrawnAt: clock.now(), withdrawnBy: user.id, withdrawalReason: reason })
+          .where(eq(chargingReceipts.id, id))
+        await tx
+          .update(chargingReceiptLines)
+          .set({ released: true })
+          .where(eq(chargingReceiptLines.chargingReceiptId, id))
       })
     },
   }

@@ -888,6 +888,11 @@ export type FrozenCostBasis = {
  * `number` to the PDF is absent on a Draft and frozen at Issue. Database
  * triggers keep an issued Charging Receipt, its lines and its PDF from ever
  * changing. It has no Tax Regime, no payment status and no due date.
+ *
+ * An issued Charging Receipt is withdrawn, once and for good, by the record
+ * of its Withdrawal: the time, the User and the reason. That record is the
+ * only thing ever added to an issued Charging Receipt; the document itself
+ * stays as it was issued.
  */
 export const chargingReceipts = pgTable(
   'charging_receipts',
@@ -932,9 +937,30 @@ export const chargingReceipts = pgTable(
     /** The original: rendered once at Issue and never again. */
     pdf: bytes('pdf'),
     pdfSha256: text('pdf_sha256'),
+    /**
+     * On a replacement: the withdrawn Charging Receipt it replaces, set at
+     * Issue. A withdrawn Charging Receipt is replaced at most once.
+     */
+    replacesChargingReceiptId: uuid('replaces_charging_receipt_id')
+      .unique()
+      .references((): AnyPgColumn => chargingReceipts.id),
+
+    // The Withdrawal: absent until a User withdraws the issued Charging Receipt.
+    withdrawnAt: instant('withdrawn_at'),
+    withdrawnBy: uuid('withdrawn_by').references(() => users.id),
+    /** Why the User withdrew it; printed nowhere. */
+    withdrawalReason: text('withdrawal_reason'),
   },
   (t) => [
     index('charging_receipts_assignment_idx').on(t.assignmentId),
+    // Only an issued Charging Receipt replaces one or is withdrawn, and a Withdrawal is complete.
+    check(
+      'charging_receipts_withdrawal_check',
+      sql`num_nonnulls(${t.withdrawnAt}, ${t.withdrawnBy}, ${t.withdrawalReason}) IN (0, 3)
+        AND (${t.withdrawalReason} IS NULL OR btrim(${t.withdrawalReason}) <> '')
+        AND (${t.state} = 'issued' OR num_nonnulls(${t.withdrawnAt}, ${t.replacesChargingReceiptId}) = 0)
+        AND ${t.replacesChargingReceiptId} <> ${t.id}`,
+    ),
     check('charging_receipts_period_check', sql`${t.periodTo} >= ${t.periodFrom}`),
     check('charging_receipts_language_check', sql`${t.language} IN ('de', 'en')`),
     check(
@@ -957,7 +983,8 @@ export const chargingReceipts = pgTable(
  * at most one line, so it is on at most one Charging Receipt that is a Draft
  * or issued and not withdrawn (spec section 2.10). A database trigger keeps a
  * Transaction from being held by a line of an Invoice and a line of a
- * Charging Receipt at once. Nothing releases a line yet: a Withdrawal will.
+ * Charging Receipt at once. The Withdrawal of its Charging Receipt releases a
+ * line, and nothing else does.
  */
 export const chargingReceiptLines = pgTable(
   'charging_receipt_lines',

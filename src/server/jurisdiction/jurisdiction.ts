@@ -126,6 +126,11 @@ export type Jurisdiction = {
   chargingReceipt: {
     /** The not-an-invoice statement with the legal reference. */
     notAnInvoice: InEveryLanguage<string>
+    /**
+     * Printed on a Charging Receipt that replaces a withdrawn one, which it
+     * names by number and date, the date as printed.
+     */
+    replacementNote: InEveryLanguage<(replaced: { number: string; date: string }) => string>
     /** The last day a Receipt Period that holds this day may reach: the boundary it must not cross. */
     lastDayOfReceiptPeriod(day: Day): Day
   }
