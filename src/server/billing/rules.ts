@@ -7,6 +7,8 @@
  * the currency unit (4 decimals), amounts in cents.
  */
 
+import type { TransactionCondition } from '../../shared/conditions.ts'
+
 /**
  * The Label of an Authorization, as shown and printed: the Operator's own
  * text where given, otherwise the name CitrineOS holds for it, otherwise the
@@ -184,6 +186,73 @@ export function assignmentCovering<A extends AssignmentPeriod>(
   day: Day,
 ): A | undefined {
   return assignments.find((a) => a.authorizationId === authorizationId && covers(a, day))
+}
+
+/**
+ * The one condition a Transaction is in (spec section 2.9). An issued Invoice
+ * freezes it: no other condition applies while it is on one. Otherwise a
+ * Draft that holds it says so; a dismissal counts before anything the copy
+ * itself shows; and a Transaction reaches a price only with a quantity above
+ * zero and an Assignment that covers its start day.
+ */
+export function conditionOf<A extends AssignmentPeriod>(
+  transaction: MeterReadings & {
+    authorizationId: string | null
+    startedAt: Date
+    endedAt: Date | null
+  },
+  facts: {
+    /** The Invoice the Transaction is on: a Draft, an issued one, or none. */
+    document: 'draft' | 'issued' | null
+    dismissed: boolean
+    /** Assignments and Exemptions, at least those of the Transaction's Authorization. */
+    assignments: readonly A[]
+    exemptions: readonly AssignmentPeriod[]
+    /** The Price Versions of the Tariff that applies to an Assignment. */
+    priceVersionsOf: (assignment: A) => readonly { validFrom: Day }[]
+    timeZone: string
+  },
+): TransactionCondition {
+  if (facts.document === 'issued') return 'onIssuedDocument'
+  if (facts.document === 'draft') return 'onDraft'
+  if (facts.dismissed) return 'dismissed'
+  const quantityWh = billedQuantityWh(transaction)
+  if (quantityWh === undefined) return 'held'
+  if (quantityWh === 0) return 'zeroQuantity'
+  const startDay = dayOf(transaction.startedAt, facts.timeZone)
+  if (assignmentCovering(facts.exemptions, transaction.authorizationId, startDay)) return 'exempt'
+  const assignment = assignmentCovering(facts.assignments, transaction.authorizationId, startDay)
+  if (!assignment) return 'unassigned'
+  // The end day decides the VAT rate: without an end there is no price.
+  if (transaction.endedAt === null) return 'notPriceable'
+  if (!priceVersionFor(startDay, facts.priceVersionsOf(assignment))) return 'notPriceable'
+  return 'uninvoiced'
+}
+
+/** A Transaction of an Assignment that is on an Invoice: its start day, and whether the Invoice is issued. */
+export type InvoicedDay = { day: Day; state: 'draft' | 'issued' }
+
+/**
+ * Why an Assignment cannot be deleted, or cannot get a new period, given its
+ * Transactions that are on Invoices (spec section 2.3). It can be deleted
+ * only while none is on an issued Invoice; afterwards its period must keep
+ * covering every such Transaction, so it ends no earlier than the day of the
+ * last one. A Transaction on a Draft holds it the same way until the Draft
+ * is gone: a Draft does not yet lose a line by itself.
+ */
+export function assignmentChangeRefusal(
+  change: DayRange | 'delete',
+  invoiced: readonly InvoicedDay[],
+):
+  | 'assignmentOnIssuedInvoice'
+  | 'assignmentLeavesIssuedTransaction'
+  | 'assignmentOnDraft'
+  | undefined {
+  const left = invoiced.filter(({ day }) => change === 'delete' || !covers(change, day))
+  if (left.some(({ state }) => state === 'issued'))
+    return change === 'delete' ? 'assignmentOnIssuedInvoice' : 'assignmentLeavesIssuedTransaction'
+  if (left.length > 0) return 'assignmentOnDraft'
+  return undefined
 }
 
 /**

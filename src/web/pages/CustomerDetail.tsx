@@ -1,7 +1,8 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { useParams } from 'react-router'
+import { Link, useParams } from 'react-router'
+import { BillingModeField } from '@/components/BillingModeField'
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
 import { Field } from '@/components/Field'
@@ -10,7 +11,7 @@ import { PageTitle } from '@/components/PageTitle'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
-import { useFormat } from '@/lib/format'
+import { useFormat, usePeriodText } from '@/lib/format'
 import { useFailureText } from '@/lib/refusal'
 import { CustomerForm } from './Customers.tsx'
 import { NotFound } from './NotFound.tsx'
@@ -45,7 +46,11 @@ export function CustomerDetail() {
           onSubmit={(next) => update.mutate({ id, ...next })}
         />
       </Card>
-      <Assignments customerId={id} assignments={data.assignments} />
+      <Assignments
+        customerId={id}
+        defaultBillingMode={data.defaultBillingMode}
+        assignments={data.assignments}
+      />
       <Card title={t('invoices.ofCustomer')}>
         <InvoiceList invoices={invoices.data ?? []} empty={t('common.none')} />
       </Card>
@@ -57,19 +62,31 @@ type Assignment = {
   id: string
   validFrom: string
   validTo: string | null
-  authorization: { id: string; label: string; tokenValue: string }
+  billingMode: 'invoiced'
   tariff: { id: string; name: string; archived: boolean } | null
+  ended: boolean
+  deletable: boolean
+  lastIssuedDay: string | null
+  authorization: { id: string; label: string; tokenValue: string }
 }
 
+/**
+ * The Assignments of the Customer as a table, ended ones greyed. An
+ * Assignment gets another period, which is also how it is ended, and is
+ * deleted while none of its Transactions is on an issued Invoice.
+ */
 function Assignments({
   customerId,
+  defaultBillingMode,
   assignments,
 }: {
   customerId: string
+  defaultBillingMode: 'invoiced'
   assignments: Assignment[]
 }) {
   const { t } = useTranslation()
   const format = useFormat()
+  const periodText = usePeriodText()
   const failureText = useFailureText()
   const authorizations = useQuery(api.authorizations.list.queryOptions())
   const tariffs = useQuery(api.tariffs.list.queryOptions())
@@ -82,27 +99,43 @@ function Assignments({
   const tariffName = (tariff: { name: string; archived: boolean }) =>
     tariff.archived ? t('assignments.archivedTariff', { name: tariff.name }) : tariff.name
   const [tariffId, setTariffId] = useState('')
+  /** The Assignment whose period the form changes; without one it adds an Assignment. */
+  const [editing, setEditing] = useState<Assignment>()
   const [authorizationId, setAuthorizationId] = useState('')
+  const [billingMode, setBillingMode] = useState(defaultBillingMode)
   const [validFrom, setValidFrom] = useState('')
   const [validTo, setValidTo] = useState('')
-  const create = useMutation(
-    api.assignments.create.mutationOptions({
-      onSuccess() {
-        setAuthorizationId('')
-        setValidFrom('')
-        setValidTo('')
-        setTariffId('')
-      },
-    }),
-  )
+  const reset = () => {
+    setEditing(undefined)
+    setAuthorizationId('')
+    setValidFrom('')
+    setValidTo('')
+    setTariffId('')
+  }
+  const create = useMutation(api.assignments.create.mutationOptions({ onSuccess: reset }))
+  const update = useMutation(api.assignments.update.mutationOptions({ onSuccess: reset }))
+  const remove = useMutation(api.assignments.delete.mutationOptions({ onSuccess: reset }))
   const setTariff = useMutation(api.assignments.setTariff.mutationOptions())
-  const remove = useMutation(api.assignments.delete.mutationOptions())
+  const pending = create.isPending || update.isPending || remove.isPending || setTariff.isPending
+  const failure = (editing ? update.error : create.error) ?? remove.error ?? setTariff.error
+  const forget = () => {
+    create.reset()
+    update.reset()
+    remove.reset()
+    setTariff.reset()
+  }
 
   /** Choosing an Authorization proposes the day of its first Transaction. */
   const choose = (next: string) => {
     setAuthorizationId(next)
     const chosen = authorizations.data?.find((authorization) => authorization.id === next)
     setValidFrom(chosen?.firstTransactionDay ?? '')
+  }
+  const edit = (assignment: Assignment) => {
+    forget()
+    setEditing(assignment)
+    setValidFrom(assignment.validFrom)
+    setValidTo(assignment.validTo ?? '')
   }
 
   return (
@@ -113,26 +146,34 @@ function Assignments({
           { label: t('assignments.authorization') },
           { label: t('assignments.token') },
           { label: t('assignments.period') },
+          { label: t('assignments.billingMode') },
           { label: t('assignments.tariff') },
           { label: '' },
         ]}
         rows={assignments.map((assignment) => ({
           key: assignment.id,
+          muted: assignment.ended,
           cells: [
-            assignment.authorization.label,
+            <Link
+              key="label"
+              to={`/authorizations/${assignment.authorization.id}`}
+              className="underline"
+            >
+              {assignment.authorization.label}
+            </Link>,
             assignment.authorization.tokenValue,
-            `${format.day(assignment.validFrom)} – ${
-              assignment.validTo ? format.day(assignment.validTo) : t('common.openEnded')
-            }`,
+            periodText(assignment),
+            t(`assignments.billingModes.${assignment.billingMode}`),
             <Select
               key="tariff"
               aria-label={t('assignments.tariff')}
               className="h-8 w-auto max-w-56"
-              disabled={setTariff.isPending}
+              disabled={pending}
               value={assignment.tariff?.id ?? ''}
-              onChange={(event) =>
+              onChange={(event) => {
+                forget()
                 setTariff.mutate({ id: assignment.id, tariffId: event.target.value || null })
-              }
+              }}
             >
               <option value="">{defaultLabel}</option>
               {offered(assignment.tariff).map((tariff) => (
@@ -141,68 +182,106 @@ function Assignments({
                 </option>
               ))}
             </Select>,
-            <Button
-              key="delete"
-              variant="outline"
-              size="sm"
-              disabled={remove.isPending}
-              onClick={() => remove.mutate({ id: assignment.id })}
-            >
-              {t('common.delete')}
-            </Button>,
+            <span key="actions" className="inline-flex gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={pending}
+                onClick={() => edit(assignment)}
+              >
+                {t('assignments.change')}
+              </Button>
+              {assignment.deletable && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => {
+                    forget()
+                    remove.mutate({ id: assignment.id })
+                  }}
+                >
+                  {t('common.delete')}
+                </Button>
+              )}
+            </span>,
           ],
         }))}
       />
       {assignments.length > 0 && (
         <p className="mt-4 text-xs text-muted-foreground">{t('assignments.tariffHint')}</p>
       )}
-      {(remove.isError || setTariff.isError) && (
-        <div className="mt-3">
-          <Notice tone="error">{failureText(remove.error ?? setTariff.error)}</Notice>
+
+      <h3 className="mb-1 mt-6 text-sm font-semibold">
+        {editing
+          ? t('assignments.edit', { label: editing.authorization.label })
+          : t('assignments.add')}
+      </h3>
+      {editing && (
+        <p className="mb-3 text-sm text-muted-foreground">{t('assignments.editIntro')}</p>
+      )}
+      {editing?.lastIssuedDay && (
+        <div className="mb-3">
+          <Notice tone="warning">
+            {t('assignments.earliestEnd', { day: format.day(editing.lastIssuedDay) })}
+          </Notice>
         </div>
       )}
-
-      <h3 className="mb-3 mt-6 text-sm font-semibold">{t('assignments.add')}</h3>
-      {authorizations.data?.length === 0 ? (
+      {!editing && authorizations.data?.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t('assignments.noAuthorizations')}</p>
       ) : (
         <form
-          className="grid gap-4 sm:grid-cols-2"
+          className="mt-3 grid gap-4 sm:grid-cols-2"
           onSubmit={(event) => {
             event.preventDefault()
-            create.mutate({
-              customerId,
-              authorizationId,
-              validFrom: validFrom || undefined,
-              validTo: validTo || null,
-              tariffId: tariffId || null,
-            })
+            remove.reset()
+            if (editing) {
+              update.mutate({ id: editing.id, validFrom, validTo: validTo || null })
+            } else {
+              create.mutate({
+                customerId,
+                authorizationId,
+                billingMode,
+                validFrom: validFrom || undefined,
+                validTo: validTo || null,
+                tariffId: tariffId || null,
+              })
+            }
           }}
         >
-          <Field label={t('assignments.authorization')}>
-            {(id) => (
-              <Select
-                id={id}
-                required
-                value={authorizationId}
-                onChange={(event) => choose(event.target.value)}
-              >
-                <option value="">{t('assignments.choose')}</option>
-                {authorizations.data?.map((authorization) => (
-                  <option key={authorization.id} value={authorization.id}>
-                    {authorization.label === authorization.tokenValue
-                      ? authorization.tokenValue
-                      : `${authorization.label} (${authorization.tokenValue})`}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <Field label={t('assignments.validFrom')} hint={t('assignments.firstTransactionHint')}>
+          {!editing && (
+            <>
+              <Field label={t('assignments.authorization')}>
+                {(id) => (
+                  <Select
+                    id={id}
+                    required
+                    value={authorizationId}
+                    onChange={(event) => choose(event.target.value)}
+                  >
+                    <option value="">{t('assignments.choose')}</option>
+                    {authorizations.data?.map((authorization) => (
+                      <option key={authorization.id} value={authorization.id}>
+                        {authorization.label === authorization.tokenValue
+                          ? authorization.tokenValue
+                          : `${authorization.label} (${authorization.tokenValue})`}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              <BillingModeField value={billingMode} onChange={setBillingMode} fixedAfterwards />
+            </>
+          )}
+          <Field
+            label={t('assignments.validFrom')}
+            hint={editing ? undefined : t('assignments.firstTransactionHint')}
+          >
             {(id) => (
               <Input
                 id={id}
                 type="date"
+                required={editing !== undefined}
                 value={validFrom}
                 onChange={(event) => setValidFrom(event.target.value)}
               />
@@ -214,35 +293,42 @@ function Assignments({
                 id={id}
                 type="date"
                 value={validTo}
-                min={validFrom || undefined}
+                min={editing?.lastIssuedDay ?? (validFrom || undefined)}
                 onChange={(event) => setValidTo(event.target.value)}
               />
             )}
           </Field>
-          <Field label={t('assignments.tariff')}>
-            {(id) => (
-              <Select
-                id={id}
-                value={tariffId}
-                onChange={(event) => setTariffId(event.target.value)}
-              >
-                <option value="">{defaultLabel}</option>
-                {offered().map((tariff) => (
-                  <option key={tariff.id} value={tariff.id}>
-                    {tariff.name}
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <div className="sm:col-span-2">
-            <Button type="submit" disabled={create.isPending}>
-              {t('assignments.add')}
+          {!editing && (
+            <Field label={t('assignments.tariff')}>
+              {(id) => (
+                <Select
+                  id={id}
+                  value={tariffId}
+                  onChange={(event) => setTariffId(event.target.value)}
+                >
+                  <option value="">{defaultLabel}</option>
+                  {offered().map((tariff) => (
+                    <option key={tariff.id} value={tariff.id}>
+                      {tariff.name}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+          )}
+          <div className="flex gap-2 sm:col-span-2">
+            <Button type="submit" disabled={pending}>
+              {editing ? t('common.save') : t('assignments.add')}
             </Button>
+            {editing && (
+              <Button type="button" variant="outline" disabled={pending} onClick={reset}>
+                {t('common.cancel')}
+              </Button>
+            )}
           </div>
-          {create.isError && (
+          {failure && (
             <div className="sm:col-span-2">
-              <Notice tone="error">{failureText(create.error)}</Notice>
+              <Notice tone="error">{failureText(failure)}</Notice>
             </div>
           )}
         </form>

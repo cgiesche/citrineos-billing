@@ -1,5 +1,17 @@
 import { createHash } from 'node:crypto'
-import { and, asc, desc, eq, getTableColumns, gte, inArray, lt, notExists, sql } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  notExists,
+  sql,
+} from 'drizzle-orm'
 import { refuse } from '../api/trpc.ts'
 import type { SessionUser } from '../auth/sessions.ts'
 import {
@@ -17,6 +29,7 @@ import {
   assignments,
   authorizations,
   customers,
+  dismissals,
   exemptions,
   type FrozenBuyer,
   type FrozenSeller,
@@ -389,6 +402,18 @@ export function invoicing(db: Database, clock: Clock) {
                   .select({ one: sql`1` })
                   .from(invoiceLines)
                   .where(eq(invoiceLines.transactionId, transactions.id)),
+              ),
+              // A Dismissed Transaction reaches no new Draft.
+              notExists(
+                tx
+                  .select({ one: sql`1` })
+                  .from(dismissals)
+                  .where(
+                    and(
+                      eq(dismissals.transactionId, transactions.id),
+                      isNull(dismissals.restoredAt),
+                    ),
+                  ),
               ),
             ),
           )

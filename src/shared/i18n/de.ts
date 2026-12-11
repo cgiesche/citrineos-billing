@@ -1,3 +1,4 @@
+import type { TransactionCondition } from '../conditions.ts'
 import type { Refusal } from '../refusals.ts'
 
 /**
@@ -57,6 +58,8 @@ export const de = {
     edit: 'Bearbeiten',
     add: 'Hinzufügen',
     back: 'Zurück',
+    search: 'Suchen',
+    optional: 'optional',
     none: 'Keine Einträge.',
     failed: 'Das hat nicht geklappt. Versuchen Sie es bitte noch einmal.',
     invalidInput: 'Bitte prüfen Sie Ihre Eingaben.',
@@ -96,10 +99,18 @@ export const de = {
       'Ladevorgänge dieser Zuordnung stehen auf einer ausgestellten Rechnung. Sie kann nicht mehr gelöscht werden.',
     assignmentOnDraft:
       'Ladevorgänge dieser Zuordnung stehen auf einem Entwurf. Löschen Sie zuerst den Entwurf.',
+    assignmentLeavesIssuedTransaction:
+      'Ladevorgänge dieser Zuordnung stehen auf einer ausgestellten Rechnung. Die Zuordnung muss diese Ladevorgänge weiter abdecken: Sie kann frühestens am Tag des letzten von ihnen enden.',
     assignmentEndsBeforeItStarts: 'Das Ende der Zuordnung liegt vor ihrem Beginn.',
     periodEndsBeforeItStarts: 'Das Ende des Zeitraums liegt vor seinem Beginn.',
     periodOverlap:
       'Der Zeitraum überschneidet sich mit einer anderen Zuordnung oder Befreiung dieser Autorisierung.',
+    transactionOnIssuedDocument:
+      'Dieser Ladevorgang steht auf einer ausgestellten Rechnung. Er kann nicht verworfen werden.',
+    transactionOnDraft:
+      'Dieser Ladevorgang steht auf einem Entwurf. Löschen Sie zuerst den Entwurf.',
+    transactionAlreadyDismissed: 'Dieser Ladevorgang ist bereits verworfen.',
+    transactionNotDismissed: 'Dieser Ladevorgang ist nicht verworfen.',
     ibanInvalid: 'Die IBAN ist nicht gültig. Bitte prüfen Sie die Eingabe.',
     bicInvalid: 'Der BIC ist nicht gültig. Ein BIC hat 8 oder 11 Zeichen.',
     logoTooLarge: 'Die Datei ist zu groß. Ein Logo darf höchstens 512 KB haben.',
@@ -138,11 +149,46 @@ export const de = {
     meterStop: 'Zählerstand Ende (kWh)',
     quantity: 'Menge (kWh)',
     noAuthorization: 'ohne Autorisierung',
-    condition: 'Zustand',
-    notPriceable: 'Nicht bepreisbar',
     notPriceableHint:
       'Nicht bepreisbar: Der Tarif der Zuordnung hat für den Tag des Beginns keinen Preis. Solche Ladevorgänge kommen auf keinen Entwurf, bis unter „Tarife“ ein Preis ergänzt ist.',
     empty: 'Noch keine Ladevorgänge. Starten Sie eine Synchronisierung.',
+    emptyFilter: 'Kein Ladevorgang ist in diesem Zustand.',
+    customer: 'Kunde',
+    condition: 'Zustand',
+    allConditions: 'Alle Zustände',
+    conditions: {
+      zeroQuantity: 'Keine Menge',
+      dismissed: 'Verworfen',
+      held: 'Zurückgehalten',
+      unassigned: 'Nicht zugeordnet',
+      exempt: 'Befreit',
+      notPriceable: 'Nicht bepreisbar',
+      uninvoiced: 'Nicht abgerechnet',
+      onDraft: 'Auf einem Entwurf',
+      onIssuedDocument: 'Auf einer ausgestellten Rechnung',
+    } satisfies Record<TransactionCondition, string>,
+    dismiss: 'Verwerfen',
+    dismissTitle: 'Ladevorgang verwerfen',
+    dismissIntro:
+      'Ein verworfener Ladevorgang kommt auf kein Dokument, bis er wiederhergestellt wird. Grund, Benutzer und Zeitpunkt werden festgehalten.',
+    dismissReason: 'Grund',
+    restore: 'Wiederherstellen',
+    dismissedBy: '{{reason}} ({{user}}, {{time}})',
+  },
+  unassigned: {
+    title: 'Nicht zugeordnete Ladevorgänge',
+    intro:
+      'Ladevorgänge, deren Autorisierung am Tag ihres Beginns weder einem Kunden zugeordnet noch befreit war. Sie kommen auf kein Dokument, bis die Autorisierung zugeordnet oder befreit ist.',
+    empty: 'Alle Ladevorgänge sind zugeordnet oder befreit.',
+    count: 'Ladevorgänge',
+    totalKwh: 'Summe (kWh)',
+    firstUse: 'Erste Nutzung',
+    lastUse: 'Letzte Nutzung',
+    assign: 'Zuordnen',
+    exempt: 'Befreien',
+    assignTitle: '{{label}} zuordnen',
+    exemptTitle: '{{label}} befreien',
+    noCustomers: 'Es gibt noch keine Kunden. Legen Sie zuerst unter „Kunden“ einen an.',
   },
   customers: {
     new: 'Neuer Kunde',
@@ -153,6 +199,15 @@ export const de = {
     kinds: { private: 'Privatperson', business: 'Unternehmen' },
     city: 'Ort',
     masterData: 'Stammdaten',
+    companyName: 'Firmenname',
+    contactPerson: 'Ansprechperson (optional)',
+    email: 'E-Mail-Adresse (optional)',
+    emailHint:
+      'Höchstens eine Adresse. Mit ihr erklären Sie, dass der Kunde Dokumente per E-Mail annimmt.',
+    defaultBillingMode: 'Abrechnungsart für neue Zuordnungen',
+    vatId: 'USt-IdNr. (optional)',
+    search: 'Name oder Kundennummer',
+    noMatch: 'Kein Kunde passt zu dieser Suche.',
     addressHint: 'Die Anschrift ist nötig, um eine Rechnung auszustellen.',
     customerReference: 'Kundenreferenz',
     customerReferenceHint:
@@ -168,7 +223,19 @@ export const de = {
     validFrom: 'Gültig ab',
     validTo: 'Gültig bis (optional)',
     period: 'Zeitraum',
+    billingMode: 'Abrechnungsart',
+    billingModes: { invoiced: 'Rechnung', receiptOnly: 'Nur Ladebeleg (noch nicht verfügbar)' },
+    billingModeHint: 'Die Abrechnungsart lässt sich später nicht mehr ändern.',
     tariff: 'Tarif',
+    customer: 'Kunde',
+    chooseCustomer: 'Kunde wählen …',
+    label: 'Bezeichnung der Autorisierung',
+    change: 'Zeitraum ändern',
+    edit: 'Zeitraum der Zuordnung von {{label}} ändern',
+    editIntro:
+      'Eine Änderung wirkt nur auf Ladevorgänge, die auf keiner ausgestellten Rechnung stehen. Um eine Zuordnung zu beenden, setzen Sie ihr „Gültig bis“.',
+    earliestEnd:
+      'Ladevorgänge dieser Zuordnung stehen auf einer ausgestellten Rechnung. Sie kann nicht mehr gelöscht werden und frühestens am {{day}} enden.',
     tariffHint:
       'Ohne Auswahl gilt der Standardtarif. Eine Änderung wirkt nur auf Ladevorgänge, die auf keiner ausgestellten Rechnung stehen.',
     defaultTariff: 'Standardtarif ({{name}})',

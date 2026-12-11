@@ -1,0 +1,17 @@
+/**
+ * What a Transaction can be (spec section 2.9). A Transaction is in exactly
+ * one condition at a time; the API names it and the web UI has a text for each.
+ */
+export const transactionConditions = [
+  'zeroQuantity',
+  'dismissed',
+  'held',
+  'unassigned',
+  'exempt',
+  'notPriceable',
+  'uninvoiced',
+  'onDraft',
+  'onIssuedDocument',
+] as const
+
+export type TransactionCondition = (typeof transactionConditions)[number]

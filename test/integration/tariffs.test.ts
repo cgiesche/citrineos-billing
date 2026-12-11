@@ -89,7 +89,7 @@ type Invoice = {
 type CopiedTransaction = {
   citrineosTransactionId: string
   label: string | null
-  notPriceable: boolean
+  condition: string
 }
 
 describe('Tariffs', () => {
@@ -262,7 +262,7 @@ describe('Tariffs', () => {
 
   describe('a Transaction without a Price Version for its start day', () => {
     it('is shown as not priceable once it is assigned', async () => {
-      expect(await copied('1')).toMatchObject({ notPriceable: false })
+      expect(await copied('1')).toMatchObject({ condition: 'unassigned' })
 
       // No Tariff named: the default applies, which has no Price Version.
       const created = await api.mutate<{ id: string }>('assignments.create', {
@@ -271,7 +271,10 @@ describe('Tariffs', () => {
       })
       assignmentId = created.id
 
-      expect(await copied('1')).toMatchObject({ label: 'Testkarte Blau', notPriceable: true })
+      expect(await copied('1')).toMatchObject({
+        label: 'Testkarte Blau',
+        condition: 'notPriceable',
+      })
     })
 
     it('reaches no new Draft: it is not priced at 0 by omission', async () => {
@@ -287,7 +290,7 @@ describe('Tariffs', () => {
         energyPrice: '0.5',
       })
 
-      expect(await copied('1')).toMatchObject({ notPriceable: true })
+      expect(await copied('1')).toMatchObject({ condition: 'notPriceable' })
       await expect(createDraft({ from: startDay, to: startDay })).rejects.toThrow(
         'noTransactionsForDraft',
       )
@@ -308,7 +311,7 @@ describe('Tariffs', () => {
       expect(customer.assignments).toMatchObject([
         { id: assignmentId, tariff: { id: night.id, name: 'Nachttarif' } },
       ])
-      expect(await copied('1')).toMatchObject({ notPriceable: false })
+      expect(await copied('1')).toMatchObject({ condition: 'uninvoiced' })
 
       const { id } = await createDraft({ from: startDay, to: startDay })
       draft = await invoice(id)
