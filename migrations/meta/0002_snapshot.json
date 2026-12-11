@@ -1,5 +1,5 @@
 {
-  "id": "e6869fd5-8fbd-497b-a909-3a584a4e7ddc",
+  "id": "e8048c39-76eb-4945-a86b-cb87c8f1e810",
   "prevId": "1951186c-074b-4085-a286-fba0661f4964",
   "version": "7",
   "dialect": "postgresql",
@@ -53,6 +53,21 @@
           "columns": [
             {
               "expression": "customer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "assignments_authorization_idx": {
+          "name": "assignments_authorization_idx",
+          "columns": [
+            {
+              "expression": "authorization_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -143,6 +158,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "operator_label": {
+          "name": "operator_label",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -158,7 +179,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "authorizations_operator_label_check": {
+          "name": "authorizations_operator_label_check",
+          "value": "\"authorizations\".\"operator_label\" IS NULL OR (\"authorizations\".\"operator_label\" <> '' AND \"authorizations\".\"operator_label\" = btrim(\"authorizations\".\"operator_label\"))"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.customers": {
@@ -241,6 +267,79 @@
       },
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.exemptions": {
+      "name": "exemptions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "authorization_id": {
+          "name": "authorization_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_from": {
+          "name": "valid_from",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "valid_to": {
+          "name": "valid_to",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "exemptions_authorization_idx": {
+          "name": "exemptions_authorization_idx",
+          "columns": [
+            {
+              "expression": "authorization_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "exemptions_authorization_id_authorizations_id_fk": {
+          "name": "exemptions_authorization_id_authorizations_id_fk",
+          "tableFrom": "exemptions",
+          "tableTo": "authorizations",
+          "columnsFrom": [
+            "authorization_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "exemptions_period_check": {
+          "name": "exemptions_period_check",
+          "value": "\"exemptions\".\"valid_to\" IS NULL OR \"exemptions\".\"valid_to\" >= \"exemptions\".\"valid_from\""
+        }
+      },
       "isRLSEnabled": false
     },
     "public.invoice_lines": {
@@ -969,43 +1068,6 @@
       },
       "policies": {},
       "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.sync_status": {
-      "name": "sync_status",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "boolean",
-          "primaryKey": true,
-          "notNull": true,
-          "default": true
-        },
-        "last_success_at": {
-          "name": "last_success_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "problem": {
-          "name": "problem",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "sync_status_single_row_check": {
-          "name": "sync_status_single_row_check",
-          "value": "\"sync_status\".\"id\""
-        }
-      },
       "isRLSEnabled": false
     },
     "public.tariffs": {

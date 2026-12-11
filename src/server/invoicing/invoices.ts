@@ -16,6 +16,7 @@ import {
   assignments,
   authorizations,
   customers,
+  exemptions,
   type FrozenBuyer,
   type FrozenSeller,
   invoiceLines,
@@ -140,6 +141,7 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
       meterStopWh: transactions.meterStopWh,
       citrineosTotalKwh: transactions.citrineosTotalKwh,
       rawToken: transactions.rawToken,
+      operatorLabel: authorizations.operatorLabel,
       citrineosName: authorizations.citrineosName,
       tokenValue: authorizations.tokenValue,
     })
@@ -149,11 +151,16 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
     .where(eq(invoiceLines.invoiceId, invoice.id))
 
   const lines = priceLines(
-    sources.map(({ citrineosName, tokenValue, rawToken, stationName, ...source }) => ({
-      ...source,
-      stationName: stationName ?? '',
-      label: tokenValue === null ? (rawToken ?? '') : labelOf({ citrineosName, tokenValue }),
-    })),
+    sources.map(
+      ({ operatorLabel, citrineosName, tokenValue, rawToken, stationName, ...source }) => ({
+        ...source,
+        stationName: stationName ?? '',
+        label:
+          tokenValue === null
+            ? (rawToken ?? '')
+            : labelOf({ operatorLabel, citrineosName, tokenValue }),
+      }),
+    ),
     { priceVersions: await defaultPriceVersions(db), timeZone: clock.timeZone, vat: germany.vat },
   )
   const seller = await currentSeller(db)
@@ -268,6 +275,15 @@ export function invoicing(db: Database, clock: Clock) {
         const chosen = transactionsForDraft({
           transactions: free,
           assignments: ofCustomer,
+          exemptions: await tx
+            .select()
+            .from(exemptions)
+            .where(
+              inArray(
+                exemptions.authorizationId,
+                ofCustomer.map((assignment) => assignment.authorizationId),
+              ),
+            ),
           priceVersions: await defaultPriceVersions(tx),
           period,
           timeZone: clock.timeZone,

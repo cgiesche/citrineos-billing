@@ -88,6 +88,9 @@ export const de = {
     assignmentOnDraft:
       'Ladevorgänge dieser Zuordnung stehen auf einem Entwurf. Löschen Sie zuerst den Entwurf.',
     assignmentEndsBeforeItStarts: 'Das Ende der Zuordnung liegt vor ihrem Beginn.',
+    periodEndsBeforeItStarts: 'Das Ende des Zeitraums liegt vor seinem Beginn.',
+    periodOverlap:
+      'Der Zeitraum überschneidet sich mit einer anderen Zuordnung oder Befreiung dieser Autorisierung.',
   } satisfies Record<Refusal, string>,
   sync: {
     run: 'Jetzt synchronisieren',
@@ -146,6 +149,46 @@ export const de = {
     empty: 'Diesem Kunden ist noch keine Autorisierung zugeordnet.',
     noAuthorizations:
       'Es sind noch keine Autorisierungen bekannt. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
+  },
+  periodConflict: {
+    assignment:
+      'Der Zeitraum überschneidet sich mit der Zuordnung dieser Autorisierung zu {{customer}} ({{period}}).',
+    exemption:
+      'Der Zeitraum überschneidet sich mit einer Befreiung dieser Autorisierung ({{period}}).',
+  },
+  authorizations: {
+    intro:
+      'Jede Autorisierung, die eine Synchronisierung in CitrineOS gesehen hat. Sie bleibt hier bestehen, auch wenn sie in CitrineOS geändert oder gelöscht wird.',
+    label: 'Bezeichnung',
+    token: 'Kennung',
+    status: 'Status in CitrineOS',
+    current: 'Heute',
+    assignedTo: 'zugeordnet: {{customer}}',
+    exempt: 'befreit',
+    neither: 'weder zugeordnet noch befreit',
+    empty: 'Noch keine Autorisierungen. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
+    labelIntro:
+      'Die Bezeichnung steht in Listen und auf Dokumenten. Ohne eigenen Text gilt der Name aus CitrineOS, sonst die Kennung. Ein ausgestelltes Dokument behält die Bezeichnung, die bei der Ausstellung galt.',
+    ownLabel: 'Eigener Text (optional)',
+    citrineosNameHint: 'Name in CitrineOS: {{name}}',
+    resetToCitrineosName: 'Auf CitrineOS-Namen zurücksetzen',
+    entries: 'Zuordnungen und Befreiungen',
+    entriesIntro:
+      'An jedem Tag ist eine Autorisierung einem Kunden zugeordnet, befreit oder keines von beidem. Die Zeiträume überschneiden sich nie. Zuordnungen werden beim Kunden verwaltet.',
+    kind: 'Art',
+    kinds: { assignment: 'Zuordnung', exemption: 'Befreiung' },
+    customer: 'Kunde',
+    period: 'Zeitraum',
+    noEntries: 'Diese Autorisierung ist weder zugeordnet noch befreit.',
+  },
+  exemptions: {
+    add: 'Befreiung hinzufügen',
+    edit: 'Befreiung ändern',
+    change: 'Ändern',
+    intro:
+      'Ladevorgänge, die in einer Befreiung beginnen, werden nicht abgerechnet, zum Beispiel die der eigenen Karte des Betreibers.',
+    validFrom: 'Befreit ab',
+    validTo: 'Befreit bis (optional)',
   },
   tariffs: {
     defaultTariff: 'Standardtarif',

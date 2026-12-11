@@ -1,6 +1,8 @@
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { allEntries } from './layout/navigation.ts'
 import { Shell } from './layout/Shell.tsx'
+import { AuthorizationDetail } from './pages/AuthorizationDetail.tsx'
+import { Authorizations } from './pages/Authorizations.tsx'
 import { CustomerDetail } from './pages/CustomerDetail.tsx'
 import { Customers } from './pages/Customers.tsx'
 import { Documents } from './pages/Documents.tsx'
@@ -20,6 +22,7 @@ const pages: Record<string, React.ReactNode> = {
   '/invoicing-run': <InvoicingRun />,
   '/documents': <Documents />,
   '/transactions': <Transactions />,
+  '/authorizations': <Authorizations />,
   '/tariffs': <Tariffs />,
   '/settings': <Settings />,
 }
@@ -39,6 +42,7 @@ export function App() {
             />
           ))}
           <Route path="/customers/:id" element={<CustomerDetail />} />
+          <Route path="/authorizations/:id" element={<AuthorizationDetail />} />
           <Route path="/invoicing-run/:id" element={<DraftReview />} />
           <Route path="/more" element={<More />} />
           <Route path="*" element={<NotFound />} />

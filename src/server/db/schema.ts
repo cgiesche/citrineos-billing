@@ -84,15 +84,29 @@ export const stations = pgTable('stations', {
  * The extension's own record of an Authorization the sync has seen. It
  * outlives the Authorization in CitrineOS, with its Assignments.
  */
-export const authorizations = pgTable('authorizations', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  citrineosId: integer('citrineos_id').notNull().unique(),
-  tokenValue: text('token_value').notNull(),
-  tokenType: text('token_type'),
-  status: text('status'),
-  /** The name CitrineOS holds for it, kept current by the sync. */
-  citrineosName: text('citrineos_name'),
-})
+export const authorizations = pgTable(
+  'authorizations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    citrineosId: integer('citrineos_id').notNull().unique(),
+    tokenValue: text('token_value').notNull(),
+    tokenType: text('token_type'),
+    status: text('status'),
+    /** The name CitrineOS holds for it, kept current by the sync. */
+    citrineosName: text('citrineos_name'),
+    /**
+     * The Operator's own text for the Label. It wins over the CitrineOS name,
+     * no sync writes it, and it is absent rather than blank.
+     */
+    operatorLabel: text('operator_label'),
+  },
+  (t) => [
+    check(
+      'authorizations_operator_label_check',
+      sql`${t.operatorLabel} IS NULL OR (${t.operatorLabel} <> '' AND ${t.operatorLabel} = btrim(${t.operatorLabel}))`,
+    ),
+  ],
+)
 
 /**
  * The copy of a finished Transaction (spec section 2.8). Everything a
@@ -168,7 +182,11 @@ export const customers = pgTable('customers', {
 
 export const billingMode = pgEnum('billing_mode', ['invoiced'])
 
-/** An Assignment: an Authorization belongs to a Customer for a period of whole days. */
+/**
+ * An Assignment: an Authorization belongs to a Customer for a period of whole
+ * days. A database trigger keeps the periods of all Assignments and
+ * Exemptions of one Authorization from overlapping.
+ */
 export const assignments = pgTable(
   'assignments',
   {
@@ -186,7 +204,30 @@ export const assignments = pgTable(
   },
   (t) => [
     index('assignments_customer_idx').on(t.customerId),
+    index('assignments_authorization_idx').on(t.authorizationId),
     check('assignments_period_check', sql`${t.validTo} IS NULL OR ${t.validTo} >= ${t.validFrom}`),
+  ],
+)
+
+/**
+ * An Exemption: the Transactions of an Authorization are not billed for a
+ * period of whole days. The same trigger as for Assignments keeps its period
+ * from overlapping any other entry of the Authorization.
+ */
+export const exemptions = pgTable(
+  'exemptions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    authorizationId: uuid('authorization_id')
+      .notNull()
+      .references(() => authorizations.id),
+    validFrom: day('valid_from').notNull(),
+    /** The last day it covers; absent while it is open-ended. */
+    validTo: day('valid_to'),
+  },
+  (t) => [
+    index('exemptions_authorization_idx').on(t.authorizationId),
+    check('exemptions_period_check', sql`${t.validTo} IS NULL OR ${t.validTo} >= ${t.validFrom}`),
   ],
 )
 
