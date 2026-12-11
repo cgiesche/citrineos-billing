@@ -486,6 +486,77 @@ export const de = {
     nextNumber: 'Nächste Nummer: {{number}}',
     nextNumberAfterSave: 'Nächste Nummer nach dem Speichern: {{number}}',
   },
+  run: {
+    title: 'Entwürfe für einen Zeitraum erstellen',
+    intro:
+      'Die Abrechnung synchronisiert zuerst mit CitrineOS, zeigt, was vorher behoben werden sollte, und erstellt dann je Kunde einen Entwurf mit den nicht abgerechneten Ladevorgängen des Zeitraums. Nichts davon läuft von selbst: Nur Sie starten sie.',
+    start: 'Abrechnung starten',
+    syncing: 'Synchronisiere mit CitrineOS …',
+    syncNotDone:
+      'Die Synchronisierung vor der Abrechnung ist nicht gelungen: Es können Ladevorgänge fehlen. Sie können trotzdem fortfahren.',
+    syncOutcomes: {
+      running: 'Es lief bereits eine andere Synchronisierung.',
+      schemaMismatch:
+        'Die Synchronisierung ist angehalten: CitrineOS stellt nicht mehr alles bereit, was gelesen wird.',
+      failed: 'CitrineOS konnte nicht gelesen werden.',
+    },
+    periodChosen: 'Zeitraum {{from}} – {{to}}',
+    preCheckTitle: 'Vor dem Erstellen sollte Folgendes behoben werden:',
+    preCheckProceed: 'Sie können die Entwürfe trotzdem erstellen.',
+    preCheckClean: 'Für diesen Zeitraum ist vorher nichts zu beheben.',
+    items: {
+      unassigned_one: '{{count}} nicht zugeordneter Ladevorgang.',
+      unassigned_other: '{{count}} nicht zugeordnete Ladevorgänge.',
+      held_one: '{{count}} zurückgehaltener Ladevorgang.',
+      held_other: '{{count}} zurückgehaltene Ladevorgänge.',
+      noPriceVersion_one: '{{count}} Ladevorgang ohne Preis für seinen Starttag.',
+      noPriceVersion_other: '{{count}} Ladevorgänge ohne Preis für ihren Starttag.',
+      bareTokenLabel:
+        'Autorisierungen ohne Bezeichnung: Auf der Rechnung steht der bloße Token-Wert.',
+      noIban_one:
+        '{{count}} Entwurf hat einen positiven Gesamtbetrag, aber es ist keine IBAN hinterlegt.',
+      noIban_other:
+        '{{count}} Entwürfe haben einen positiven Gesamtbetrag, aber es ist keine IBAN hinterlegt.',
+      meteringStatement:
+        'Ladestationen mit kWh-Zeilen, deren Messangabe nicht „Signierte Messdatensätze“ ist:',
+      taxRegimeSwitch:
+        'Die Besteuerungsart wechselt am {{days}}. Diese Kunden erhalten deshalb zwei Entwürfe, einen bis zum Tag davor und einen ab diesem Tag:',
+    },
+    fix: {
+      unassigned: 'Zuordnen oder befreien',
+      held: 'Ladevorgänge ansehen',
+      noPriceVersion: 'Tarife ansehen',
+      noIban: 'Bankverbindung eintragen',
+      meteringStatement: 'Messangabe festlegen',
+    },
+    draftsDue_one: 'Es wird {{count}} Entwurf erstellt.',
+    draftsDue_other: 'Es werden {{count}} Entwürfe erstellt.',
+    nothingDue:
+      'In diesem Zeitraum gibt es keine nicht abgerechneten Ladevorgänge, für die ein Entwurf fehlt.',
+    createDrafts: 'Entwürfe erstellen',
+    createDraftsAnyway: 'Entwürfe trotzdem erstellen',
+    created_one: '{{count}} Entwurf erstellt.',
+    created_other: '{{count}} Entwürfe erstellt.',
+    refused_one:
+      '{{count}} Entwurf wurde nicht erstellt: Ein Ladevorgang hat vor dem Wechsel der Besteuerungsart begonnen und danach geendet.',
+    refused_other:
+      '{{count}} Entwürfe wurden nicht erstellt: Ein Ladevorgang hat vor dem Wechsel der Besteuerungsart begonnen und danach geendet.',
+    singleTitle: 'Einzelner Kunde mit freiem Abrechnungszeitraum',
+    reviewTitle: 'Entwürfe prüfen und ausstellen',
+    selectDraft: 'Wählen Sie einen Entwurf, um ihn mit seiner Vorschau zu prüfen.',
+    missingData: 'Angaben fehlen',
+    issueAll: 'Alle ausstellen',
+    issueAllConfirm_one:
+      '{{count}} Entwurf ohne fehlende Angaben wird ausgestellt. Das lässt sich nicht rückgängig machen: Jede Rechnung erhält ihre Nummer und das heutige Datum, und das PDF wird unveränderlich gespeichert.',
+    issueAllConfirm_other:
+      '{{count}} Entwürfe ohne fehlende Angaben werden ausgestellt. Das lässt sich nicht rückgängig machen: Jede Rechnung erhält ihre Nummer und das heutige Datum, und das PDF wird unveränderlich gespeichert.',
+    issueAllSkips_one: '{{count}} Entwurf mit fehlenden Angaben wird übersprungen.',
+    issueAllSkips_other: '{{count}} Entwürfe mit fehlenden Angaben werden übersprungen.',
+    issueAllNow: 'Alle endgültig ausstellen',
+    issuedAll: 'Ausgestellt: {{issued}}. Übersprungen: {{skipped}}.',
+    backToList: 'Zurück zur Liste',
+    previewOf: 'Vorschau des Entwurfs für {{name}}',
+  },
   invoices: {
     createDraft: 'Entwurf erstellen',
     createDraftIntro:
