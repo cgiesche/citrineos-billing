@@ -66,6 +66,7 @@ const tableFiles = [
   'invoice_lines.csv',
   'charging_receipts.csv',
   'charging_receipt_lines.csv',
+  'purged_documents.csv',
 ]
 
 /** An amount of a table in cents; an empty field is no amount. */
@@ -230,7 +231,7 @@ describe('the Bookkeeping Export', () => {
     expect(response.headers['cache-control']).toBe('private, no-store')
   })
 
-  it('holds the description, the five tables and the PDF of every document of the span', () => {
+  it('holds the description, the six tables and the PDF of every document of the span', () => {
     expect([...januaryExport.files.keys()]).toEqual([
       'description.txt',
       ...tableFiles,

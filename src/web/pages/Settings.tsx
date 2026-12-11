@@ -6,6 +6,7 @@ import { Card, Notice } from '@/components/Card'
 import { EmailSettings } from '@/components/EmailSettings'
 import { Field } from '@/components/Field'
 import { PageTitle } from '@/components/PageTitle'
+import { PurgeListCard, RetentionHorizonCard, UserListCard } from '@/components/Retention'
 import { ReferenceValuesCard, TaxRegimeCard } from '@/components/TaxSettings'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -88,6 +89,9 @@ export function Settings() {
       </Card>
       <ReferenceValuesCard />
       <EmailSettings />
+      <RetentionHorizonCard />
+      <PurgeListCard />
+      <UserListCard />
     </>
   )
 }

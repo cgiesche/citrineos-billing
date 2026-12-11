@@ -4,6 +4,7 @@ import type { Database, Db } from '../db/client.ts'
 import {
   chargingReceiptLines,
   chargingReceipts,
+  documentStubs,
   invoiceLines,
   invoices,
   transactions,
@@ -11,6 +12,7 @@ import {
 import {
   type ExportInvoice,
   type ExportReceipt,
+  type ExportStub,
   issuedWithin,
   type Table,
   tables,
@@ -61,6 +63,7 @@ export function descriptionOf(span: Period, createdAt: Date): string {
     'Alle Angaben sind die, die bei der Ausstellung auf dem Dokument festgehalten wurden. Nur der Zahlungsstatus, die Stornierung und das Zurückziehen eines Ladebelegs geben den Stand zum Zeitpunkt des Exports wieder.',
     'Die Tabellen sind CSV-Dateien: UTF-8, durch Komma getrennt, erste Zeile mit Spaltennamen, Felder bei Bedarf in doppelten Anführungszeichen. Ein Datum steht als JJJJ-MM-TT, ein Zeitpunkt als JJJJ-MM-TTThh:mm:ssZ in UTC, eine Zahl mit Dezimalpunkt und ohne Tausendertrennzeichen. Ein leeres Feld bedeutet: keine Angabe.',
     'Die Original-PDFs liegen in den Ordnern invoices/ und charging-receipts/, benannt nach der Nummer des Dokuments. Die Spalte pdf_file nennt den Pfad.',
+    'Ein Dokument, das nach Ablauf seiner Aufbewahrungsfrist gelöscht wurde, steht nur noch in purged_documents.csv, mit Nummer, Art, Ausstellungsdatum und Kundennummer.',
     ...section('de'),
     '',
     '',
@@ -74,6 +77,7 @@ export function descriptionOf(span: Period, createdAt: Date): string {
     'All data is what the document froze at Issue. Only the payment status, the cancellation and the Withdrawal of a Charging Receipt show the state as of export time.',
     'The tables are CSV files: UTF-8, comma-separated, column names in the first line, fields in double quotes where needed. A date is written YYYY-MM-DD, a time YYYY-MM-DDThh:mm:ssZ in UTC, a number with a decimal point and no thousands separator. An empty field means: no value.',
     'The original PDFs are in the folders invoices/ and charging-receipts/, named by the number of the document. The column pdf_file gives the path.',
+    'A document that was purged after its Retention Period ended is left in purged_documents.csv only, with its number, kind, date of Issue and Customer Number.',
     ...section('en'),
     '',
   ].join('\r\n')
@@ -81,7 +85,7 @@ export function descriptionOf(span: Period, createdAt: Date): string {
 
 export function bookkeepingExport(database: Database, { now }: { now: () => Date }) {
   /** The Invoices and Cancellation Invoices issued in the span, by number, and their PDFs. */
-  async function invoicesIn(db: Db, span: Period) {
+  async function invoicesIn(db: Db, span: Period, purgedNumberOf: ReadonlyMap<string, string>) {
     // Every issued one, so that two documents name each other across the edge of the span.
     const issued = (
       await db
@@ -95,7 +99,11 @@ export function bookkeepingExport(database: Database, { now }: { now: () => Date
         .where(eq(invoices.state, 'issued'))
         .orderBy(asc(invoices.number))
     ).map((row) => ({ ...row, number: frozen(row.number), issuedOn: frozen(row.issuedOn) }))
-    const numberOf = new Map(issued.map((row) => [row.id, row.number]))
+    // A purged document is still named by number: its stub kept the id.
+    const numberOf = new Map([
+      ...purgedNumberOf,
+      ...issued.map((row) => [row.id, row.number] as const),
+    ])
     const cancelledBy = new Map(
       issued.flatMap((row) => (row.cancelsInvoiceId ? [[row.cancelsInvoiceId, row.number]] : [])),
     )
@@ -210,7 +218,7 @@ export function bookkeepingExport(database: Database, { now }: { now: () => Date
   }
 
   /** The Charging Receipts issued in the span, withdrawn ones included, by number, and their PDFs. */
-  async function receiptsIn(db: Db, span: Period) {
+  async function receiptsIn(db: Db, span: Period, purgedNumberOf: ReadonlyMap<string, string>) {
     const issued = (
       await db
         .select({
@@ -223,7 +231,11 @@ export function bookkeepingExport(database: Database, { now }: { now: () => Date
         .where(eq(chargingReceipts.state, 'issued'))
         .orderBy(asc(chargingReceipts.number))
     ).map((row) => ({ ...row, number: frozen(row.number), issuedOn: frozen(row.issuedOn) }))
-    const numberOf = new Map(issued.map((row) => [row.id, row.number]))
+    // A purged document is still named by number: its stub kept the id.
+    const numberOf = new Map([
+      ...purgedNumberOf,
+      ...issued.map((row) => [row.id, row.number] as const),
+    ])
     const replacedBy = new Map(
       issued.flatMap((row) =>
         row.replacesChargingReceiptId ? [[row.replacesChargingReceiptId, row.number]] : [],
@@ -338,8 +350,22 @@ export function bookkeepingExport(database: Database, { now }: { now: () => Date
     async create(span: Period): Promise<{ fileName: string; zip: Buffer }> {
       const createdAt = now()
       // One reading of the database: every table and PDF shows the same moment.
-      const [invoiceDocuments, receiptDocuments] = await database.transaction(
-        async (tx) => [await invoicesIn(tx, span), await receiptsIn(tx, span)] as const,
+      const [invoiceDocuments, receiptDocuments, purged] = await database.transaction(
+        async (tx) => {
+          const stubs = await tx.select().from(documentStubs).orderBy(asc(documentStubs.number))
+          const purgedNumberOf = new Map(stubs.map((stub) => [stub.id, stub.number]))
+          const purgedInSpan: ExportStub[] = issuedWithin(stubs, span).map((stub) => ({
+            number: stub.number,
+            kind: stub.kind,
+            issuedOn: stub.issuedOn,
+            customerNumber: stub.customerNumber,
+          }))
+          return [
+            await invoicesIn(tx, span, purgedNumberOf),
+            await receiptsIn(tx, span, purgedNumberOf),
+            purgedInSpan,
+          ] as const
+        },
         { isolationLevel: 'repeatable read', accessMode: 'read only' },
       )
       const pdfFileOf = new Map(
@@ -351,10 +377,12 @@ export function bookkeepingExport(database: Database, { now }: { now: () => Date
       const byNumber = (a: Stored, b: Stored) => (a.number < b.number ? -1 : 1)
       const files: ZipFile[] = [
         { name: 'description.txt', content: Buffer.from(descriptionOf(span, createdAt), 'utf8') },
-        ...tablesOf(invoiceDocuments.documents, receiptDocuments.documents).map((table) => ({
-          name: table.file,
-          content: Buffer.from(table.content, 'utf8'),
-        })),
+        ...tablesOf(invoiceDocuments.documents, receiptDocuments.documents, purged).map(
+          (table) => ({
+            name: table.file,
+            content: Buffer.from(table.content, 'utf8'),
+          }),
+        ),
         ...[...invoiceDocuments.pdfs.sort(byNumber), ...receiptDocuments.pdfs.sort(byNumber)].map(
           (stored) => ({ name: frozen(pdfFileOf.get(stored.number)), content: stored.pdf }),
         ),
