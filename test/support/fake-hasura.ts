@@ -21,6 +21,18 @@ export function recordedTables(version: string): Tables {
   }
 }
 
+/**
+ * The given rows as they would be had CitrineOS no meter values for its OCPP
+ * 2.0.1 Transactions: no energy register values, so no readings (UA-2). The
+ * rows are changed in place and returned.
+ */
+export function withoutRegisterValues(tables: Tables): Tables {
+  for (const row of tables.Transactions) {
+    if (row.StartTransaction === null) row.MeterValues = []
+  }
+  return tables
+}
+
 /** The introspection result the capture recorded: the schema of that CitrineOS version. */
 export function recordedIntrospection(version: string): IntrospectionQuery {
   return structuredClone(
