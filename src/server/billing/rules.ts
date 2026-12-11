@@ -91,11 +91,14 @@ export function formatUnitPrice(unitPriceE4: number): string {
   return formatScaled(unitPriceE4, UNIT_PRICE_DECIMALS)
 }
 
-/** Quantity times unit price, rounded commercially to the cent. */
-export function lineAmountCents(quantityWh: number, unitPriceE4: number): number {
+/**
+ * Quantity times unit price plus the flat fee of the Transaction, rounded
+ * commercially to the cent. The flat fee is in whole cents.
+ */
+export function lineAmountCents(quantityWh: number, unitPriceE4: number, flatFeeCents = 0): number {
   // Wh are thousandths of a kWh and the price is in ten-thousandths: the
   // product is in units of 10^-7 of the currency, which is 10^-5 cents.
-  return roundedQuotient(BigInt(quantityWh) * BigInt(unitPriceE4), 100_000n)
+  return roundedQuotient(BigInt(quantityWh) * BigInt(unitPriceE4), 100_000n) + flatFeeCents
 }
 
 /**
@@ -142,12 +145,21 @@ export function covers(assignment: { validFrom: Day; validTo: Day | null }, day:
   return assignment.validFrom <= day && (assignment.validTo === null || day <= assignment.validTo)
 }
 
+/** The Assignment that covers an Authorization on a day, out of the given ones. */
+export function assignmentCovering<A extends AssignmentPeriod>(
+  assignments: readonly A[],
+  authorizationId: string | null,
+  day: Day,
+): A | undefined {
+  return assignments.find((a) => a.authorizationId === authorizationId && covers(a, day))
+}
+
 /**
  * The Transactions a new Draft holds, out of those on no Draft and no issued
  * Invoice: the ones an Assignment of the Customer covers on their start day,
  * whose start day lies in the Billing Period, that have a Price Version for
- * that day, a quantity above zero and consistent readings. The others are
- * left out without comment.
+ * that day in the Tariff of that Assignment, a quantity above zero and
+ * consistent readings. The others are left out without comment.
  */
 export function transactionsForDraft<
   T extends MeterReadings & {
@@ -155,24 +167,25 @@ export function transactionsForDraft<
     startedAt: Date
     endedAt: Date | null
   },
+  A extends AssignmentPeriod,
 >(input: {
   transactions: readonly T[]
   /** The Customer's Assignments. */
-  assignments: readonly AssignmentPeriod[]
-  priceVersions: readonly { validFrom: Day }[]
+  assignments: readonly A[]
+  /** The Price Versions of the Tariff that applies to an Assignment. */
+  priceVersionsOf: (assignment: A) => readonly { validFrom: Day }[]
   period: Period
   timeZone: string
 }): T[] {
-  const { assignments, priceVersions, period, timeZone } = input
+  const { assignments, priceVersionsOf, period, timeZone } = input
   return input.transactions
     .filter((transaction) => {
       const startDay = dayOf(transaction.startedAt, timeZone)
       if (startDay < period.from || startDay > period.to) return false
-      const assigned = assignments.some(
-        (a) => a.authorizationId === transaction.authorizationId && covers(a, startDay),
-      )
-      if (!assigned) return false
-      if (!priceVersionFor(startDay, priceVersions)) return false
+      const assignment = assignmentCovering(assignments, transaction.authorizationId, startDay)
+      if (!assignment) return false
+      // Not priceable: nothing is priced at 0 by omission.
+      if (!priceVersionFor(startDay, priceVersionsOf(assignment))) return false
       // The end day decides the VAT rate: without an end there is no line.
       if (transaction.endedAt === null) return false
       return (billedQuantityWh(transaction) ?? 0) > 0

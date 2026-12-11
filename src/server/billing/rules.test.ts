@@ -126,6 +126,15 @@ describe('line amount', () => {
   it('gives a normal line of 0 for a price of 0', () => {
     expect(lineAmountCents(7250, price('0'))).toBe(0)
   })
+
+  it('adds the flat fee of the Transaction', () => {
+    // 7.250 kWh at 0.4567 EUR = 3.311075 EUR, plus 1.50 EUR
+    expect(lineAmountCents(7250, price('0.4567'), 150)).toBe(481)
+  })
+
+  it('is the flat fee alone for a price of 0', () => {
+    expect(lineAmountCents(7250, price('0'), 150)).toBe(150)
+  })
 })
 
 describe('unit price', () => {
@@ -194,7 +203,7 @@ describe('Transactions of a Draft for a Customer and a Billing Period', () => {
     period: december,
     timeZone: berlin,
     assignments: [{ authorizationId: 'card', validFrom: '2026-01-01', validTo: null }],
-    priceVersions: [{ validFrom: '2026-01-01', energyPrice: '0.4500' }],
+    priceVersionsOf: (): { validFrom: string }[] => [{ validFrom: '2026-01-01' }],
   }
   const chosen = (transactions: ReturnType<typeof transaction>[], changes = {}) =>
     transactionsForDraft({ ...world, ...changes, transactions }).map((t) => t.id)
@@ -237,16 +246,34 @@ describe('Transactions of a Draft for a Customer and a Billing Period', () => {
   })
 
   it('leaves out a Transaction without a Price Version for its start day', () => {
-    const priceVersions = [{ validFrom: '2026-12-15', energyPrice: '0.4500' }]
+    const priceVersionsOf = () => [{ validFrom: '2026-12-15' }]
     expect(
       chosen(
         [
           transaction('unpriced', '2026-12-14T12:00:00Z'),
           transaction('priced', '2026-12-15T12:00:00Z'),
         ],
-        { priceVersions },
+        { priceVersionsOf },
       ),
     ).toEqual(['priced'])
+  })
+
+  it('goes by the Price Versions of the Tariff of the Assignment that covers the start day', () => {
+    const assignments = [
+      { authorizationId: 'card', validFrom: '2026-01-01', validTo: '2026-12-14', tariff: 'old' },
+      { authorizationId: 'card', validFrom: '2026-12-15', validTo: null, tariff: 'new' },
+    ]
+    const priceVersionsOf = (assignment: { tariff?: string }) =>
+      assignment.tariff === 'old' ? [{ validFrom: '2026-01-01' }] : []
+    expect(
+      chosen(
+        [
+          transaction('old-tariff', '2026-12-14T12:00:00Z'),
+          transaction('tariff-without-price', '2026-12-15T12:00:00Z'),
+        ],
+        { assignments, priceVersionsOf },
+      ),
+    ).toEqual(['old-tariff'])
   })
 
   it('leaves out a Transaction with a quantity of zero', () => {

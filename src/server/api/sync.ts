@@ -1,6 +1,14 @@
 import { desc, eq } from 'drizzle-orm'
-import { billedQuantityWh, formatKwh, labelOf } from '../billing/rules.ts'
-import { authorizations, transactions } from '../db/schema.ts'
+import {
+  assignmentCovering,
+  billedQuantityWh,
+  dayOf,
+  formatKwh,
+  labelOf,
+  priceVersionFor,
+} from '../billing/rules.ts'
+import { assignments, authorizations, transactions } from '../db/schema.ts'
+import { tariffResolution } from '../invoicing/tariffs.ts'
 import { syncFromCitrineos } from '../sync/sync.ts'
 import { procedure, refuse, router } from './trpc.ts'
 
@@ -24,8 +32,12 @@ export const transactionsRouter = router({
       .from(transactions)
       .leftJoin(authorizations, eq(authorizations.id, transactions.authorizationId))
       .orderBy(desc(transactions.startedAt))
+    const assigned = await ctx.db.select().from(assignments)
+    const tariffs = await tariffResolution(ctx.db)
     return rows.map(({ transaction, authorization }) => {
       const quantityWh = billedQuantityWh(transaction)
+      const startDay = dayOf(transaction.startedAt, ctx.timeZone)
+      const assignment = assignmentCovering(assigned, transaction.authorizationId, startDay)
       return {
         id: transaction.id,
         citrineosTransactionId: transaction.citrineosTransactionId,
@@ -37,6 +49,15 @@ export const transactionsRouter = router({
         meterStopWh: transaction.meterStopWh,
         /** The billed quantity in kWh; absent while the readings do not give one. */
         quantity: quantityWh === undefined ? null : formatKwh(quantityWh),
+        /**
+         * Not priceable (spec section 2.9): an Assignment covers its start day,
+         * it has a quantity, and the Tariff of the Assignment has no Price
+         * Version for that day. It reaches no new Draft until there is one.
+         */
+        notPriceable:
+          assignment !== undefined &&
+          (quantityWh ?? 0) > 0 &&
+          priceVersionFor(startDay, tariffs.priceVersionsOf(assignment)) === undefined,
       }
     })
   }),
