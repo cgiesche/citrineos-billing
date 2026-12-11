@@ -1,3 +1,4 @@
+import type { MeteringStatement } from '../../shared/metering-statement.ts'
 import type { Day } from '../billing/rules.ts'
 import type { PartyIdentifier } from '../db/schema.ts'
 
@@ -86,6 +87,36 @@ export const germany = {
       `${party.postalCode} ${party.city}`.trim(),
       country === '' || country === 'DE' ? '' : (regions.of(country) ?? country),
     ].filter((line) => line !== '')
+  },
+
+  /** A meter serial number as printed beside the name of its Station. */
+  meterSerialNumber: (number: string) => `Zählernummer ${number}`,
+
+  /**
+   * The disclosure text of a Station, by its Metering Statement: where the
+   * quantities of its lines come from. A legal text, decided word for word
+   * (spec section 13.4); it claims no conformity with calibration law, and
+   * without a meter serial number the bracket is left out.
+   */
+  disclosureText(station: {
+    name: string
+    meterSerialNumber: string | null
+    meteringStatement: MeteringStatement
+  }): string {
+    const meter =
+      station.meteringStatement === 'conformityAssessedMeter'
+        ? 'des konformitätsbewerteten Zählers (MID)'
+        : 'des Zählers'
+    const number = station.meterSerialNumber
+      ? ` (${germany.meterSerialNumber(station.meterSerialNumber)})`
+      : ''
+    const signedRecords = {
+      notStated: '',
+      conformityAssessedMeter: ' Signierte Messdatensätze liegen nicht vor.',
+      signedRecords:
+        ' Signierte Messdatensätze der Ladestation stellt der Betreiber auf Anfrage bereit.',
+    }[station.meteringStatement]
+    return `Die Energiemengen ergeben sich aus der Differenz zwischen End- und Anfangszählerstand ${meter} der Ladestation ${station.name}${number}. Die Zählerstände wurden von der Ladestation elektronisch übermittelt und ohne manuelle Eingabe übernommen.${signedRecords}`
   },
 
   /** The texts of an Invoice. */

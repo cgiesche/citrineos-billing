@@ -12,6 +12,7 @@ import {
   notExists,
   sql,
 } from 'drizzle-orm'
+import type { MeteringStatement } from '../../shared/metering-statement.ts'
 import { refuse } from '../api/trpc.ts'
 import type { SessionUser } from '../auth/sessions.ts'
 import {
@@ -39,6 +40,7 @@ import {
   logos,
   operator,
   priceVersions,
+  stations,
   transactions,
   users,
 } from '../db/schema.ts'
@@ -164,11 +166,14 @@ const buyerOf = (customer: typeof customers.$inferSelect): FrozenBuyer => ({
 
 /**
  * The Stations of the lines in the order of the lines, each once with its
- * Location as the Transaction copies hold it.
+ * meter serial number and Location as the Transaction copies hold them, and
+ * with its Metering Statement as it is now.
  */
 function stationsOf(
   lines: readonly {
     stationName: string
+    meterSerialNumber: string | null
+    meteringStatement: MeteringStatement
     locationName: string | null
     locationStreet: string | null
     locationPostalCode: string | null
@@ -176,7 +181,7 @@ function stationsOf(
     locationCountry: string | null
   }[],
 ): FrozenStation[] {
-  const stations = new Map<string, FrozenStation>()
+  const named = new Map<string, FrozenStation>()
   for (const line of lines) {
     const parts = [
       line.locationName,
@@ -187,6 +192,8 @@ function stationsOf(
     ]
     const station: FrozenStation = {
       name: line.stationName,
+      meterSerialNumber: line.meterSerialNumber,
+      meteringStatement: line.meteringStatement,
       location: parts.every((part) => part === null)
         ? null
         : {
@@ -197,11 +204,12 @@ function stationsOf(
             country: line.locationCountry ?? '',
           },
     }
-    // A Station whose Location changed between two of its Transactions is named with both.
+    // A Station whose Location or meter serial number changed between two of its
+    // Transactions is named with both.
     const key = JSON.stringify(station)
-    if (!stations.has(key)) stations.set(key, station)
+    if (!named.has(key)) named.set(key, station)
   }
-  return [...stations.values()]
+  return [...named.values()]
 }
 
 type InvoiceRow = Omit<typeof invoices.$inferSelect, 'pdf'>
@@ -218,6 +226,8 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
       startedAt: transactions.startedAt,
       endedAt: transactions.endedAt,
       stationName: transactions.stationName,
+      meterSerialNumber: transactions.meterSerialNumber,
+      meteringStatement: stations.meteringStatement,
       locationName: transactions.locationName,
       locationStreet: transactions.locationStreet,
       locationPostalCode: transactions.locationPostalCode,
@@ -234,6 +244,7 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
     .from(invoiceLines)
     .innerJoin(transactions, eq(transactions.id, invoiceLines.transactionId))
     .leftJoin(authorizations, eq(authorizations.id, transactions.authorizationId))
+    .leftJoin(stations, eq(stations.citrineosId, transactions.citrineosStationId))
     .where(eq(invoiceLines.invoiceId, invoice.id))
   const ofCustomer = await db
     .select()
@@ -243,9 +254,19 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
 
   const lines = priceLines(
     sources.map(
-      ({ operatorLabel, citrineosName, tokenValue, rawToken, stationName, ...source }) => ({
+      ({
+        operatorLabel,
+        citrineosName,
+        tokenValue,
+        rawToken,
+        stationName,
+        meteringStatement,
+        ...source
+      }) => ({
         ...source,
         stationName: stationName ?? '',
+        // A Station the sync never saw, or one CitrineOS has deleted, has no statement.
+        meteringStatement: meteringStatement ?? ('notStated' as const),
         label:
           tokenValue === null
             ? (rawToken ?? '')

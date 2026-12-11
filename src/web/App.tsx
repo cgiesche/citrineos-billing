@@ -14,6 +14,7 @@ import { Overview } from './pages/Overview.tsx'
 import { Placeholder } from './pages/Placeholder.tsx'
 import { Settings } from './pages/Settings.tsx'
 import { LoginFailed, NoAccess } from './pages/Standalone.tsx'
+import { Stations } from './pages/Stations.tsx'
 import { TariffDetail } from './pages/TariffDetail.tsx'
 import { Tariffs } from './pages/Tariffs.tsx'
 import { Transactions } from './pages/Transactions.tsx'
@@ -26,6 +27,7 @@ const pages: Record<string, React.ReactNode> = {
   '/documents': <Documents />,
   '/transactions': <Transactions />,
   '/authorizations': <Authorizations />,
+  '/stations': <Stations />,
   '/tariffs': <Tariffs />,
   '/settings': <Settings />,
 }

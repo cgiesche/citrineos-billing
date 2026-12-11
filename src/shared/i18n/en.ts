@@ -213,6 +213,23 @@ export const en: Partially<Messages> = {
     period: 'Period',
     noEntries: 'This Authorization is neither assigned nor exempt.',
   },
+  stations: {
+    intro:
+      'Every Station CitrineOS knows. Name, protocol and meter serial number come from CitrineOS and cannot be changed here. The Metering Statement is your own declaration of how the Station measures. The application does not check it, leaves out no Transaction because of it and changes no price. It decides how a document words where its energy quantities come from. An issued document keeps the Metering Statement that held when it was issued.',
+    name: 'Name',
+    protocol: 'Protocol',
+    meterSerialNumber: 'Meter serial number',
+    meteringStatement: 'Metering Statement',
+    meteringStatementOf: 'Metering Statement of Station {{station}}',
+    statements: {
+      signedRecords: 'Signed records',
+      conformityAssessedMeter: 'Conformity-assessed meter',
+      notStated: 'Not stated',
+    },
+    notStatedMark: 'Metering Statement open',
+    changed: 'changed by {{user}}, {{time}}',
+    empty: 'No Stations yet. Run a sync under “Transactions” first.',
+  },
   exemptions: {
     add: 'Add Exemption',
     edit: 'Change Exemption',

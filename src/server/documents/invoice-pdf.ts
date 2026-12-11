@@ -288,7 +288,11 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     ],
   }
 
-  /** Each Station once: its name, and its Location where it has one. */
+  /**
+   * Each Station once: its name with its meter serial number where it has
+   * one, its Location where it has one, and the disclosure text for its
+   * Metering Statement.
+   */
   const stationBlock: Content =
     document.stations.length === 0
       ? []
@@ -296,9 +300,22 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
           margin: [0, 16, 0, 0],
           stack: [
             { text: texts.stations.title, style: 'heading' },
-            ...document.stations.map(({ name, location }) => ({
-              text: location ? `${name}: ${germany.addressLines(location).join(', ')}` : name,
-            })),
+            ...document.stations.map((station, index) => {
+              const name = station.meterSerialNumber
+                ? `${station.name}, ${germany.meterSerialNumber(station.meterSerialNumber)}`
+                : station.name
+              return {
+                margin: [0, index === 0 ? 0 : 6, 0, 0] as Margin,
+                stack: [
+                  {
+                    text: station.location
+                      ? `${name}: ${germany.addressLines(station.location).join(', ')}`
+                      : name,
+                  },
+                  { text: germany.disclosureText(station) },
+                ],
+              }
+            }),
           ],
         }
 
