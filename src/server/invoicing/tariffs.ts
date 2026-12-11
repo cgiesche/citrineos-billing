@@ -25,12 +25,9 @@ export async function tariffResolution(db: Db) {
     .from(priceVersions)
   const byTariff = Map.groupBy(versions, (version) => version.tariffId)
   return {
-    /**
-     * The Price Versions that can price a Transaction of the Assignment. A
-     * Transaction no Assignment covers any more is priced by the default Tariff.
-     */
-    priceVersionsOf(assignment: { tariffId: string | null } | undefined): readonly PriceVersion[] {
-      return byTariff.get(assignment?.tariffId ?? defaultTariff.id) ?? []
+    /** The Price Versions that can price a Transaction of the Assignment. */
+    priceVersionsOf(assignment: { tariffId: string | null }): readonly PriceVersion[] {
+      return byTariff.get(assignment.tariffId ?? defaultTariff.id) ?? []
     },
   }
 }

@@ -16,8 +16,12 @@ import { useFormat } from '@/lib/format'
 import { useFailureText } from '@/lib/refusal'
 import { type TransactionCondition, transactionConditions } from '../../shared/conditions.ts'
 
-/** The conditions in which a Transaction can be dismissed: on no Invoice and not dismissed yet. */
+/**
+ * The conditions in which a Transaction can be dismissed: on no issued Invoice
+ * and not dismissed yet. Dismissing one on a Draft takes its line away.
+ */
 const dismissable: readonly TransactionCondition[] = [
+  'onDraft',
   'zeroQuantity',
   'held',
   'unassigned',
@@ -180,7 +184,8 @@ export function Transactions() {
                 </Button>
               ) : dismissable.includes(transaction.condition) ? (
                 <span key="actions" className="inline-flex gap-2">
-                  {transaction.condition === 'held' &&
+                  {/* On a Draft a held Transaction is a blocked line, which a release unblocks. */}
+                  {(transaction.condition === 'held' || transaction.condition === 'onDraft') &&
                     transaction.hold?.releasable &&
                     transaction.meterStartWh !== null &&
                     transaction.meterStopWh !== null && (

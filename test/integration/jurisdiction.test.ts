@@ -786,3 +786,60 @@ describe('before the first document is issued', () => {
     ).toHaveLength(1)
   })
 })
+
+describe('a Draft under a Tax Regime without VAT, in the fictional Jurisdiction', () => {
+  let i: Instance
+  let draftId: string
+  const lines = async () =>
+    (await i.api.query<{ lines: { transactionId: string }[] }>('invoices.get', { id: draftId }))
+      .lines
+  beforeAll(async () => {
+    i = await instanceWithTransactions(fictional)
+    await i.api.mutate('taxRegime.set', { validFrom: '2026-01-01', taxRegime: 'levyFree' })
+    // This Tax Regime of Testland makes the registry number of the Operator mandatory.
+    await i.api.mutate(
+      'operator.save',
+      operatorMasterData({ taxIdentifiers: { registryNumber: 'R-4711' } }),
+    )
+    draftId = await i.createDraft()
+  })
+  afterAll(() => i.t.stop())
+
+  it('loses a line that is removed and says that a refresh would pull it in', async () => {
+    const [first] = await lines()
+    await i.api.mutate('invoices.removeLine', { id: draftId, transactionId: first?.transactionId })
+
+    expect(await i.invoice(draftId)).toMatchObject({
+      taxRegime: { code: 'levyFree', chargesVat: false },
+      lines: [{ amountCents: 913 }],
+      totals: { grossCents: 913, vatCents: 0, netCents: 913, vatBreakdown: [] },
+      refreshable: 1,
+    })
+  })
+
+  it('takes the Transaction back by a refresh, priced without VAT', async () => {
+    expect(await i.api.mutate('invoices.refresh', { id: draftId })).toEqual({ added: 1 })
+
+    expect(await i.invoice(draftId)).toMatchObject({
+      lines: [{ amountCents: 331 }, { amountCents: 913 }],
+      totals: { grossCents: 1244, vatCents: 0, netCents: 1244, vatBreakdown: [] },
+      refreshable: 0,
+      issueBlockedBy: [],
+    })
+  })
+
+  it('can be issued again once the line under the other Tax Regime is removed', async () => {
+    await i.api.mutate('taxRegime.set', { validFrom: '2027-01-01', taxRegime: 'standard' })
+    expect((await i.invoice(draftId)).issueBlockedBy).toEqual(['twoTaxRegimes'])
+
+    // The Transaction that ended on 1 January.
+    const [, second] = await lines()
+    await i.api.mutate('invoices.removeLine', { id: draftId, transactionId: second?.transactionId })
+
+    expect(await i.invoice(draftId)).toMatchObject({
+      taxRegime: { code: 'levyFree' },
+      totals: { grossCents: 331, vatCents: 0 },
+      issueBlockedBy: [],
+    })
+  })
+})

@@ -274,7 +274,7 @@ describe('two syncs at once', () => {
 
     await expect(api.mutate('sync.run')).rejects.toThrow('syncRunning')
     // The poll of another process on the same database is kept out by the same lock.
-    const poll = syncOperation(t.database.db, recorded, () => new Date())
+    const poll = syncOperation(t.database.db, recorded, () => new Date(), timeZone)
     expect(await poll.run()).toEqual({ outcome: 'running' })
 
     expect(await api.query<Row[]>('transactions.list')).toEqual([])

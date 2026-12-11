@@ -33,6 +33,22 @@ export const invoicesRouter = router({
 
   deleteDraft: service.input(id).mutation(({ ctx, input }) => ctx.invoicing.deleteDraft(input.id)),
 
+  /** Pulls the Uninvoiced Transactions of the Draft's period in. */
+  refresh: service.input(id).mutation(async ({ ctx, input }) => {
+    try {
+      return await ctx.invoicing.refreshDraft(input.id)
+    } catch (error) {
+      // Another Draft took a Transaction in the same moment: nothing was pulled in.
+      if (postgresErrorCode(error) === '23505') return { added: 0 }
+      throw error
+    }
+  }),
+
+  /** Removes one Transaction from a Draft; the Draft goes with its last line. */
+  removeLine: service
+    .input(id.extend({ transactionId: z.uuid() }))
+    .mutation(({ ctx, input }) => ctx.invoicing.removeLine(input.id, input.transactionId)),
+
   /** Issue names the User who did it. */
   issue: service.input(id).mutation(({ ctx, input }) => ctx.invoicing.issue(input.id, ctx.user)),
 

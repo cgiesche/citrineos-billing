@@ -16,6 +16,8 @@ export type InvoiceSummary = {
   customerName: string
   customerNumber: number
   totalGrossCents: number
+  /** A Draft with a blocked line. */
+  blockedLine: boolean
 }
 
 /** What a list or a page says of where a document stands. */
@@ -55,7 +57,14 @@ export function InvoiceList({ invoices, empty }: { invoices: InvoiceSummary[]; e
         muted: invoice.state === 'cancelled',
         cells: [
           invoice.state === 'draft' ? (
-            t('invoices.draft')
+            <span key="draft">
+              {t('invoices.draft')}
+              {invoice.blockedLine && (
+                <span className="ml-2 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900">
+                  {t('invoices.blockedLine')}
+                </span>
+              )}
+            </span>
           ) : (
             <Link key="number" to={`/documents/${invoice.id}`} className="font-medium underline">
               {invoice.number}

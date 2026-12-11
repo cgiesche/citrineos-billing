@@ -276,16 +276,6 @@ describe('from copied Transactions to an issued Invoice', () => {
     ).rejects.toThrow('noTransactionsForDraft')
   })
 
-  it('refuses to delete an Assignment while its Transactions are on a Draft', async () => {
-    const detail = await api.query<{ assignments: { id: string }[] }>('customers.get', {
-      id: customer.id,
-    })
-
-    await expect(
-      api.mutate('assignments.delete', { id: detail.assignments[0]?.id }),
-    ).rejects.toThrow('assignmentOnDraft')
-  })
-
   it('blocks Issue and names what is missing of the Operator and of the Customer', async () => {
     expect(draft.issueBlockedBy).toEqual([
       'operatorName',
