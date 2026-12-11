@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { SessionUser } from '../auth/sessions.ts'
 import type { Invoicing } from '../invoicing/invoices.ts'
 import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
-import { DOCUMENT_LANGUAGE, invoiceTexts } from './invoice-texts.ts'
+import { correctionFileName, invoiceTexts } from './invoice-texts.ts'
 
 type Options = {
   invoicing: Invoicing
@@ -16,7 +16,8 @@ type Options = {
 /**
  * The PDFs, served as files to a browser with a session: the preview of a
  * Draft, rendered for each request and never stored, and the stored original
- * of an issued Invoice or Cancellation Invoice. Looking at either records nothing.
+ * of an issued Invoice or Cancellation Invoice. Looking at either records
+ * nothing. A file is named in the language of its document.
  */
 export function registerDocumentFiles(
   app: FastifyInstance,
@@ -43,7 +44,8 @@ export function registerDocumentFiles(
     const id = await invoiceId(request, reply)
     if (!id) return reply
     try {
-      return pdf(reply, invoiceTexts.fileName(null), await invoicing.previewPdf(id))
+      const preview = await invoicing.previewPdf(id)
+      return pdf(reply, invoiceTexts[preview.language].fileName(null), preview.pdf)
     } catch (error) {
       // Not there, or no Draft any more.
       if (error instanceof TRPCError) return reply.code(404).send({ error: 'Not Found' })
@@ -58,11 +60,8 @@ export function registerDocumentFiles(
     if (!stored) return reply.code(404).send({ error: 'Not Found' })
     const fileName =
       stored.kind === 'cancellationInvoice'
-        ? invoiceTexts.correctionFileName(
-            jurisdiction.cancellationInvoice.title[DOCUMENT_LANGUAGE],
-            stored.number,
-          )
-        : invoiceTexts.fileName(stored.number)
+        ? correctionFileName(jurisdiction.cancellationInvoice.title[stored.language], stored.number)
+        : invoiceTexts[stored.language].fileName(stored.number)
     return pdf(reply, fileName, stored.pdf)
   })
 }

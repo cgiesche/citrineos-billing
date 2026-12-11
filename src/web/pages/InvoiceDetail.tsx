@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
+import { useCancellationInvoiceName } from '@/lib/jurisdiction'
 import { useFailureText } from '@/lib/refusal'
 import { NotFound } from './NotFound.tsx'
 
@@ -23,6 +24,7 @@ export function InvoiceDetail() {
   const { t } = useTranslation()
   const format = useFormat()
   const statusText = useInvoiceStatusText()
+  const cancellationInvoice = useCancellationInvoiceName()
   const invoice = useQuery(api.invoices.get.queryOptions({ id }, { retry: false }))
 
   if (invoice.isError) return <NotFound />
@@ -46,7 +48,7 @@ export function InvoiceDetail() {
   return (
     <>
       <PageTitle>
-        {isCancellation ? t('invoices.cancellationInvoice') : t('invoices.invoice')} {data.number}
+        {isCancellation ? cancellationInvoice : t('invoices.invoice')} {data.number}
       </PageTitle>
       <p className="-mt-3 mb-5 text-sm text-muted-foreground">
         <Link to={`/customers/${data.customerId}`} className="underline">
@@ -61,11 +63,12 @@ export function InvoiceDetail() {
           <Notice tone="warning">
             <p className="font-medium">
               {t('invoices.cancelledBy', {
+                cancellationInvoice,
                 number: data.cancelledBy.number,
                 date: format.day(data.cancelledBy.issuedOn),
               })}{' '}
               <Link to={`/documents/${data.cancelledBy.id}`} className="underline">
-                {t('invoices.showCancellationInvoice')}
+                {t('invoices.showCancellationInvoice', { cancellationInvoice })}
               </Link>
             </p>
             <p className="mt-1">
@@ -86,6 +89,8 @@ export function InvoiceDetail() {
             {data.issuedBy ?? '–'}
             {data.issuedAt && `, ${format.time(data.issuedAt)}`}
           </dd>
+          <dt className="text-muted-foreground">{t('customers.documentLanguage')}</dt>
+          <dd>{t(`language.${data.language}`)}</dd>
           <dt className="text-muted-foreground">{t('invoices.status.label')}</dt>
           <dd className={data.payment?.overdue ? 'font-medium text-destructive' : undefined}>
             {statusText(data)}
@@ -274,6 +279,7 @@ function Payment({
 /** Cancelling: a mandatory reason, a warning, and the Cancellation Invoice is issued at once. */
 function Cancel({ id, paid }: { id: string; paid: boolean }) {
   const { t } = useTranslation()
+  const cancellationInvoice = useCancellationInvoiceName()
   const navigate = useNavigate()
   const failureText = useFailureText()
   const [confirming, setConfirming] = useState(false)
@@ -295,7 +301,7 @@ function Cancel({ id, paid }: { id: string; paid: boolean }) {
           }}
         >
           {paid && <Notice tone="warning">{t('invoices.cancel.paidWarning')}</Notice>}
-          <Notice tone="warning">{t('invoices.cancel.confirm')}</Notice>
+          <Notice tone="warning">{t('invoices.cancel.confirm', { cancellationInvoice })}</Notice>
           <Field label={t('invoices.cancellationReason')} hint={t('invoices.cancel.reasonHint')}>
             {(fieldId) => (
               <Input

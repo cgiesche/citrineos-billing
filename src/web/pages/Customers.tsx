@@ -11,7 +11,9 @@ import { PageTitle } from '@/components/PageTitle'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
+import { useLanguage } from '@/lib/jurisdiction'
 import { useFailureText } from '@/lib/refusal'
+import { type Language, languages } from '../../shared/i18n/index.ts'
 
 export type CustomerData = Address & {
   kind: 'private' | 'business'
@@ -21,20 +23,22 @@ export type CustomerData = Address & {
   defaultBillingMode: 'invoiced'
   taxIdentifiers: { scheme: string; value: string }[]
   customerReference: string
+  documentLanguage: Language
 }
 
-const blank: CustomerData = {
+/** A new Customer, but for the country: that is the one of the Jurisdiction. */
+const blank: Omit<CustomerData, 'country'> = {
   kind: 'private',
   name: '',
   contactPerson: '',
   street: '',
   postalCode: '',
   city: '',
-  country: 'DE',
   email: null,
   defaultBillingMode: 'invoiced',
   taxIdentifiers: [],
   customerReference: '',
+  documentLanguage: 'de',
 }
 
 /**
@@ -43,7 +47,7 @@ const blank: CustomerData = {
  * Jurisdiction declares for a Customer of the kind.
  */
 export function CustomerForm({
-  initial = blank,
+  initial,
   submitLabel,
   pending,
   error,
@@ -57,11 +61,14 @@ export function CustomerForm({
   saved?: boolean
   onSubmit: (data: CustomerData) => void
 }) {
-  const { t, i18n } = useTranslation()
-  const language = i18n.resolvedLanguage === 'de' ? 'de' : 'en'
+  const { t } = useTranslation()
+  const language = useLanguage()
+  // The shell has loaded the session before any page shows.
   const session = useQuery(api.session.me.queryOptions())
   const failureText = useFailureText()
-  const [data, setData] = useState(initial)
+  const [data, setData] = useState<CustomerData>(
+    initial ?? { ...blank, country: session.data?.jurisdiction.country ?? '' },
+  )
   const business = data.kind === 'business'
   const identifiers = (session.data?.jurisdiction.customerTaxIdentifiers ?? []).filter(
     ({ customerKinds }) => customerKinds.includes(data.kind),
@@ -156,6 +163,23 @@ export function CustomerForm({
         value={data.defaultBillingMode}
         onChange={(defaultBillingMode) => setData({ ...data, defaultBillingMode })}
       />
+      <Field label={t('customers.documentLanguage')} hint={t('customers.documentLanguageHint')}>
+        {(id) => (
+          <Select
+            id={id}
+            value={data.documentLanguage}
+            onChange={(event) =>
+              setData({ ...data, documentLanguage: event.target.value as Language })
+            }
+          >
+            {languages.map((each) => (
+              <option key={each} value={each}>
+                {t(`language.${each}`)}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
       <Field label={t('customers.customerReference')} hint={t('customers.customerReferenceHint')}>
         {(id) => (
           <Input

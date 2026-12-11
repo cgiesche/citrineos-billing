@@ -129,9 +129,10 @@ export const de = {
       'Dieser Referenzwert gilt je Kalenderjahr. Eine Überschreibung gilt für ein ganzes Jahr.',
     notAnIssuedInvoice: 'Diese Rechnung ist noch nicht ausgestellt.',
     invoiceAlreadyCancelled: 'Diese Rechnung ist bereits storniert.',
-    cancellationInvoiceCannotBeCancelled: 'Eine Stornorechnung kann nicht storniert werden.',
+    cancellationInvoiceCannotBeCancelled:
+      'Dieses Dokument storniert selbst eine Rechnung ({{cancellationInvoice}}). Es kann nicht storniert werden.',
     noPaymentStatus:
-      'Eine stornierte Rechnung und eine Stornorechnung haben keinen Zahlungsstatus.',
+      'Eine stornierte Rechnung und das Dokument, das sie storniert ({{cancellationInvoice}}), haben keinen Zahlungsstatus.',
   } satisfies Record<Refusal, string>,
   sync: {
     run: 'Jetzt synchronisieren',
@@ -248,7 +249,10 @@ export const de = {
     addressHint: 'Die Anschrift ist nötig, um eine Rechnung auszustellen.',
     customerReference: 'Kundenreferenz',
     customerReferenceHint:
-      'Optional, etwa eine Kostenstelle oder Bestellnummer. Steht auf Rechnungen als „Ihr Zeichen“.',
+      'Optional, etwa eine Kostenstelle oder Bestellnummer. Steht auf Rechnungen als „Ihr Zeichen“ oder „Your reference“.',
+    documentLanguage: 'Dokumentsprache',
+    documentLanguageHint:
+      'Die Sprache der Dokumente dieses Kunden. Ein Dokument hat genau eine Sprache; sie wird beim Ausstellen festgeschrieben. Eine Änderung wirkt nur auf künftige Dokumente.',
     empty: 'Noch keine Kunden.',
   },
   assignments: {
@@ -466,7 +470,7 @@ export const de = {
       'Eine ganze Zahl von Tagen ab dem Rechnungsdatum, für alle Kunden gleich. 0 bedeutet: sofort fällig. Ohne Zahlungsziel kann keine Rechnung ausgestellt werden.',
     footer: 'Fußtext',
     footerIntro:
-      'Der Fußtext steht auf Rechnungen, Stornorechnungen und Ladebelegen. Hierher gehören die rechtlichen Angaben einer eingetragenen Gesellschaft: Rechtsform, Sitz, Registergericht und Registernummer, Geschäftsführung. Für den Inhalt sind Sie verantwortlich.',
+      'Der Fußtext steht auf jedem Dokument, in der Sprache des Dokuments. Hierher gehören die rechtlichen Angaben einer eingetragenen Gesellschaft: Rechtsform, Sitz, Registergericht und Registernummer, Geschäftsführung. Für den Inhalt sind Sie verantwortlich.',
     footerTexts: {
       de: 'Fußtext für deutsche Dokumente',
       en: 'Fußtext für englische Dokumente',
@@ -475,7 +479,7 @@ export const de = {
     numberRangesIntro:
       'Eine Nummer besteht aus Präfix, Jahr und Zähler, zum Beispiel RE-2026-0001. Das Jahr stammt aus dem Dokumentdatum; enthält das Format das Jahr, beginnt der Zähler in jedem Jahr neu bei 1. Eine Änderung gilt nur für künftige Nummern. Nummern werden erst beim Ausstellen vergeben.',
     ranges: {
-      invoice: 'Rechnungen und Stornorechnungen',
+      invoice: 'Rechnungen (einschließlich {{cancellationInvoice}})',
       chargingReceipt: 'Ladebelege',
     },
     prefix: 'Präfix',
@@ -622,13 +626,12 @@ export const de = {
     openPdf: 'PDF öffnen',
     ofCustomer: 'Rechnungen dieses Kunden',
     invoice: 'Rechnung',
-    cancellationInvoice: 'Stornorechnung',
     issuedByUser: 'Ausgestellt von',
     cancelledByUser: 'Storniert von',
     dueOn: 'Fällig am',
     cancels: 'Storniert die Rechnung',
-    cancelledBy: 'Diese Rechnung wurde mit der Stornorechnung {{number}} vom {{date}} storniert.',
-    showCancellationInvoice: 'Stornorechnung anzeigen',
+    cancelledBy: 'Diese Rechnung wurde storniert: {{cancellationInvoice}} {{number}} vom {{date}}.',
+    showCancellationInvoice: '{{cancellationInvoice}} anzeigen',
     cancellationReason: 'Grund der Stornierung',
     status: {
       label: 'Status',
@@ -655,10 +658,10 @@ export const de = {
         'Eine ausgestellte Rechnung wird nie geändert. Zur Korrektur wird sie vollständig storniert; danach können ihre Ladevorgänge neu abgerechnet werden.',
       action: 'Rechnung stornieren …',
       confirm:
-        'Stornieren lässt sich nicht rückgängig machen: Die Stornorechnung wird sofort mit der nächsten Rechnungsnummer und dem heutigen Datum ausgestellt, und die Ladevorgänge dieser Rechnung sind wieder nicht abgerechnet.',
+        'Stornieren lässt sich nicht rückgängig machen: Das Dokument, das sie storniert ({{cancellationInvoice}}), wird sofort mit der nächsten Rechnungsnummer und dem heutigen Datum ausgestellt, und die Ladevorgänge dieser Rechnung sind wieder nicht abgerechnet.',
       paidWarning:
         'Diese Rechnung ist als bezahlt markiert. Eine Erstattung müssen Sie außerhalb dieser Anwendung vornehmen.',
-      reasonHint: 'Der Grund wird gespeichert und nicht auf die Stornorechnung gedruckt.',
+      reasonHint: 'Der Grund wird gespeichert und auf kein Dokument gedruckt.',
       now: 'Endgültig stornieren',
     },
   },
