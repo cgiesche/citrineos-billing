@@ -17,16 +17,43 @@ export function recordedTables(version: string): Tables {
   }
 }
 
+/** The introspection result the capture recorded: the schema of that CitrineOS version. */
+export function recordedIntrospection(version: string): IntrospectionQuery {
+  return structuredClone(
+    loadCitrineosFixture(version, 'introspection').response.data,
+  ) as unknown as IntrospectionQuery
+}
+
+/** The given schema as it would be had CitrineOS dropped a field, or a table from `query_root`. */
+export function withoutField(
+  introspection: IntrospectionQuery,
+  type: string,
+  field: string,
+): IntrospectionQuery {
+  const altered = structuredClone(introspection) as unknown as {
+    __schema: { types: { name: string; fields?: { name: string }[] | null }[] }
+  }
+  const found = altered.__schema.types.find((candidate) => candidate.name === type)
+  if (!found?.fields?.some((candidate) => candidate.name === field)) {
+    throw new Error(`the schema has no ${type}.${field}`)
+  }
+  found.fields = found.fields.filter((candidate) => candidate.name !== field)
+  return altered as unknown as IntrospectionQuery
+}
+
 /**
  * Stands in for the Hasura of a recorded CitrineOS version: it checks each
  * query against the recorded introspection result, as Hasura would, and
  * answers it from the given rows (by default the recorded ones). Of Hasura's
  * filters it knows `where: {column: {_eq: value}}` and `order_by` on columns;
- * a query that needs more fails.
+ * a query that needs more fails. An altered introspection result makes it the
+ * Hasura of a CitrineOS whose schema has moved on.
  */
-export function fakeHasura(version: string, tables: Tables = recordedTables(version)) {
-  const introspection = loadCitrineosFixture(version, 'introspection').response
-    .data as unknown as IntrospectionQuery
+export function fakeHasura(
+  version: string,
+  tables: Tables = recordedTables(version),
+  introspection: IntrospectionQuery = recordedIntrospection(version),
+) {
   const schema = buildClientSchema(introspection)
   /** Every query received, oldest first. */
   const queries: string[] = []

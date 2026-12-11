@@ -1,9 +1,10 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
 import { PageTitle } from '@/components/PageTitle'
+import { useSyncNow } from '@/components/SyncStatus'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
@@ -15,7 +16,7 @@ export function Transactions() {
   const format = useFormat()
   const failureText = useFailureText()
   const transactions = useQuery(api.transactions.list.queryOptions())
-  const sync = useMutation(api.sync.run.mutationOptions())
+  const sync = useSyncNow()
 
   return (
     <>

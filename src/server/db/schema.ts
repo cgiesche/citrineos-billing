@@ -141,6 +141,23 @@ export const transactions = pgTable(
   (t) => [index('transactions_authorization_started_idx').on(t.authorizationId, t.startedAt)],
 )
 
+/** Why a sync changed nothing: it failed, or CitrineOS's schema lacks what the adapter reads. */
+export type SyncProblem =
+  | { kind: 'failed'; at: string; message: string }
+  | { kind: 'schemaMismatch'; at: string; missing: string[] }
+
+/** How the sync stands: one row, written by every sync that got the lock. */
+export const syncStatus = pgTable(
+  'sync_status',
+  {
+    id: boolean('id').primaryKey().default(true),
+    lastSuccessAt: instant('last_success_at'),
+    /** Of the latest sync; absent when that one succeeded. */
+    problem: jsonb('problem').$type<SyncProblem>(),
+  },
+  (t) => [check('sync_status_single_row_check', sql`${t.id}`)],
+)
+
 export const customerKind = pgEnum('customer_kind', ['private', 'business'])
 
 /** Customer Numbers run from 10001; a sequence never hands a number out again. */

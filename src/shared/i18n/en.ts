@@ -34,6 +34,22 @@ export const en: Partially<Messages> = {
   session: {
     logout: 'Log out',
   },
+  sync: {
+    run: 'Sync now',
+    running: 'Syncing …',
+    done_one:
+      '{{count}} new Transaction copied ({{authorizations}} Authorizations, {{stations}} Stations read).',
+    done_other:
+      '{{count}} new Transactions copied ({{authorizations}} Authorizations, {{stations}} Stations read).',
+    lastSuccess: 'Last sync',
+    never: 'never',
+    bySystem: 'System',
+    stale: 'The last successful sync is older than 24 hours. Newer Transactions may be missing.',
+    schemaMismatch:
+      'The sync is stopped: CitrineOS no longer provides everything that is read. Missing: {{missing}}. The application keeps working with the data already copied.',
+    failed:
+      'The sync of {{time}} failed. Nothing was copied; it is retried automatically. Error: {{message}}',
+  },
   placeholder: {
     body: 'This area is still empty. It arrives with a later version.',
   },
@@ -53,6 +69,10 @@ export const en: Partially<Messages> = {
     action: 'Log in again',
   },
   refusals: {
+    syncFailed: 'CitrineOS could not be read. Nothing was copied. Try again later.',
+    syncRunning: 'A sync is already running. Wait until it has finished.',
+    syncSchemaMismatch:
+      'The sync is stopped: CitrineOS no longer provides everything that is read.',
     periodEndsBeforeItStarts: 'The period ends before it starts.',
     periodOverlap: 'The period overlaps another Assignment or Exemption of this Authorization.',
   },
