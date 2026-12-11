@@ -25,6 +25,15 @@ jobs:
       # Unit tests, and integration tests against a Postgres from Testcontainers.
       - run: pnpm test
 
+  compose:
+    name: Start the example Compose file
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # Builds the image, starts deploy/compose.example.yml next to stand-ins
+      # for CitrineOS and waits for the healthcheck.
+      - run: test/deploy/compose-check.sh
+
   image:
     name: Build the multi-arch image
     runs-on: ubuntu-latest

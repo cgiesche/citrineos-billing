@@ -1,0 +1,89 @@
+# CitrineOS Billing next to a CitrineOS on the same Docker host.
+#
+# An example: copy it, replace every placeholder (marked "replace") and read
+# docs/operator-guide.md first. The guide explains each value, the two OIDC
+# clients, TLS, backup and upgrading, and what the system does not do.
+#
+# The service joins CitrineOS's Docker network and reaches Hasura and the OIDC
+# provider there by service name. Its database is a Postgres of its own; it
+# never uses CitrineOS's Postgres server.
+#
+#   docker compose -f compose.yml up -d --wait
+
+name: citrineos-billing
+
+services:
+  billing:
+    # Replace: the image and version to run. Pin a version; do not follow a
+    # moving tag (see "Upgrading" in the guide).
+    image: ${BILLING_IMAGE:-ghcr.io/cgiesche/citrineos-billing:1}
+    restart: unless-stopped
+    depends_on:
+      billing-db:
+        condition: service_healthy
+    environment:
+      # The same password as POSTGRES_PASSWORD below.
+      DATABASE_URL: postgres://billing:change-me@billing-db:5432/billing
+      # Replace: where browsers reach the service through the reverse proxy.
+      PUBLIC_URL: https://billing.example.org
+      # Replace: the issuer exactly as the provider announces it in its
+      # discovery document. Browsers are sent to that provider's login page,
+      # so if it announces a public address, that address belongs here.
+      OIDC_ISSUER_URL: http://id-provider:8080/realms/citrineos
+      OIDC_CLIENT_ID: citrineos-billing
+      OIDC_CLIENT_SECRET: change-me
+      # Replace: the claim and value an account needs to log in.
+      ACCESS_CLAIM_NAME: groups
+      ACCESS_CLAIM_VALUE: billing-users
+      # Hasura of CitrineOS, by its service name in CitrineOS's network.
+      CITRINEOS_HASURA_URL: http://graphql-engine:8080/v1/graphql
+      CITRINEOS_CLIENT_ID: citrineos-billing-service
+      CITRINEOS_CLIENT_SECRET: change-me
+      # Fixed once the first document is issued.
+      TIME_ZONE: Europe/Berlin
+      JURISDICTION: DE
+    ports:
+      # For the reverse proxy on this host only. TLS ends at the proxy.
+      - "127.0.0.1:3000:3000"
+    networks:
+      - default
+      - citrineos
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+
+  billing-db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: billing
+      POSTGRES_USER: billing
+      # Replace, together with the password in DATABASE_URL above.
+      POSTGRES_PASSWORD: change-me
+    volumes:
+      # Everything the service stores, issued PDFs included, is in here.
+      - billing-db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U billing -d billing"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+networks:
+  citrineos:
+    # Replace: the name of the network CitrineOS's Compose project created
+    # (`docker network ls`).
+    name: ${CITRINEOS_NETWORK:-citrineos_default}
+    external: true
+
+volumes:
+  billing-db:
