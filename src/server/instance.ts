@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm'
 import type { Database } from './db/client.ts'
-import { invoices } from './db/schema.ts'
+import { chargingReceipts, invoices } from './db/schema.ts'
 
 /**
  * Why the service must not start with this configuration, if it must not.
@@ -13,10 +13,19 @@ export async function refusalToStart(
   db: Database,
   config: { timeZone: string; jurisdiction: string },
 ): Promise<string | undefined> {
-  const issued = await db
-    .selectDistinct({ timeZone: invoices.timeZone, jurisdiction: invoices.jurisdiction })
-    .from(invoices)
-    .where(eq(invoices.state, 'issued'))
+  const issued = [
+    ...(await db
+      .selectDistinct({ timeZone: invoices.timeZone, jurisdiction: invoices.jurisdiction })
+      .from(invoices)
+      .where(eq(invoices.state, 'issued'))),
+    ...(await db
+      .selectDistinct({
+        timeZone: chargingReceipts.timeZone,
+        jurisdiction: chargingReceipts.jurisdiction,
+      })
+      .from(chargingReceipts)
+      .where(eq(chargingReceipts.state, 'issued'))),
+  ]
   const otherJurisdiction = issued.find(({ jurisdiction }) => jurisdiction !== config.jurisdiction)
   if (otherJurisdiction)
     return `JURISDICTION is ${config.jurisdiction}, but documents were issued with ${otherJurisdiction.jurisdiction}. The Jurisdiction is fixed once the first document is issued; set it back, or start a new instance.`

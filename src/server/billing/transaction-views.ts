@@ -5,6 +5,8 @@ import type { Db } from '../db/client.ts'
 import {
   assignments,
   authorizations,
+  chargingReceiptLines,
+  chargingReceipts,
   customers,
   dismissals,
   exemptions,
@@ -66,7 +68,7 @@ export type TransactionView = {
   condition: TransactionCondition
   /**
    * The Customer the Transaction is attributed to: the one frozen on its
-   * issued Invoice, otherwise the one whose Assignment covers its start day.
+   * issued Invoice or Charging Receipt, otherwise the one whose Assignment covers its start day.
    */
   customer: { id: string; name: string } | null
   /** A receipt-only Assignment covers its start day: its Cost Basis values it, no Tariff does. */
@@ -79,8 +81,8 @@ export type TransactionView = {
 /**
  * Every copied Transaction with the condition it is in (spec section 2.9),
  * the latest first. Nothing is stored about a condition: it follows from the
- * copy, the Assignments and Exemptions, the Tariffs and Cost Bases, the Invoices, the
- * dismissals and the releases whenever it is asked for.
+ * copy, the Assignments and Exemptions, the Tariffs and Cost Bases, the Invoices and Charging
+ * Receipts, the dismissals and the releases whenever it is asked for.
  */
 export async function transactionViews(
   db: Db,
@@ -123,6 +125,27 @@ export async function transactionViews(
         // A cancellation released the lines of the Invoice: its Transactions are Uninvoiced again.
         .where(not(invoiceLines.released))
     ).map((line) => [line.transactionId, line]),
+  )
+  // A Transaction is on an Invoice or on a Charging Receipt, never both.
+  const receipted = new Map(
+    (
+      await db
+        .select({
+          transactionId: chargingReceiptLines.transactionId,
+          state: chargingReceipts.state,
+          customerId: customers.id,
+          recipient: chargingReceipts.recipient,
+          customerName: customers.name,
+        })
+        .from(chargingReceiptLines)
+        .innerJoin(
+          chargingReceipts,
+          eq(chargingReceipts.id, chargingReceiptLines.chargingReceiptId),
+        )
+        .innerJoin(assignments, eq(assignments.id, chargingReceipts.assignmentId))
+        .innerJoin(customers, eq(customers.id, assignments.customerId))
+        .where(not(chargingReceiptLines.released))
+    ).map(({ recipient, ...line }) => [line.transactionId, { ...line, buyer: recipient }]),
   )
   const restorers = alias(users, 'restorers')
   const dismissed = new Map<string, DismissalView>()
@@ -175,7 +198,7 @@ export async function transactionViews(
         : released.get(releaseKey(copy.id, copy.meterStartWh, copy.meterStopWh))
     const transaction = { ...copy, released: release !== undefined }
     const holdReason = holdReasonOf(transaction)
-    const line = invoiced.get(transaction.id)
+    const line = invoiced.get(transaction.id) ?? receipted.get(transaction.id)
     const dismissal = dismissed.get(transaction.id) ?? null
     const condition = conditionOf(transaction, {
       document: line?.state ?? null,

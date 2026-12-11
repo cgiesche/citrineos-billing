@@ -3,6 +3,8 @@ import type { CitrineosReader, CitrineosSnapshot } from '../citrineos/adapter.ts
 import type { Database } from '../db/client.ts'
 import {
   authorizations,
+  chargingReceiptLines,
+  chargingReceipts,
   invoiceLines,
   invoices,
   type SyncProblem,
@@ -210,6 +212,11 @@ async function copy(tx: Transaction, snapshot: CitrineosSnapshot): Promise<SyncR
           JOIN ${invoices} ON ${invoices.id} = ${invoiceLines.invoiceId}
           WHERE ${invoiceLines.transactionId} = ${transactions.id} AND ${invoices.state} = 'issued'
             AND NOT ${invoiceLines.released}
+        ) AND NOT EXISTS (
+          SELECT 1 FROM ${chargingReceiptLines}
+          JOIN ${chargingReceipts} ON ${chargingReceipts.id} = ${chargingReceiptLines.chargingReceiptId}
+          WHERE ${chargingReceiptLines.transactionId} = ${transactions.id} AND ${chargingReceipts.state} = 'issued'
+            AND NOT ${chargingReceiptLines.released}
         )`,
       })
       // `xmax` is 0 on a row this statement inserted, and set on one it updated.

@@ -81,9 +81,9 @@ export const de = {
     syncSchemaMismatch:
       'Die Synchronisierung ist angehalten: CitrineOS stellt nicht mehr alles bereit, was gelesen wird.',
     noTransactionsForDraft:
-      'Für diesen Kunden gibt es im Abrechnungszeitraum keine Ladevorgänge, die abgerechnet werden können.',
+      'Im Zeitraum gibt es keine Ladevorgänge, die auf einen Entwurf kommen können.',
     issueBlocked: 'Der Entwurf kann noch nicht ausgestellt werden. Es fehlen Angaben.',
-    notADraft: 'Diese Rechnung ist kein Entwurf mehr.',
+    notADraft: 'Dieses Dokument ist kein Entwurf mehr.',
     priceVersionExists: 'Für diesen Tag gibt es bereits einen Preis.',
     priceVersionOnIssuedInvoice:
       'Mit diesem Preis wurde bereits eine Rechnung ausgestellt. Er kann nicht mehr geändert oder gelöscht werden.',
@@ -96,9 +96,9 @@ export const de = {
     tariffOnAssignment:
       'Eine Zuordnung nennt diesen Tarif. Geben Sie ihr zuerst einen anderen Tarif.',
     assignmentOnIssuedInvoice:
-      'Ladevorgänge dieser Zuordnung stehen auf einer ausgestellten Rechnung. Sie kann nicht mehr gelöscht werden.',
+      'Ladevorgänge dieser Zuordnung stehen auf einem ausgestellten Dokument. Sie kann nicht mehr gelöscht werden.',
     assignmentLeavesIssuedTransaction:
-      'Ladevorgänge dieser Zuordnung stehen auf einer ausgestellten Rechnung. Die Zuordnung muss diese Ladevorgänge weiter abdecken: Sie kann frühestens am Tag des letzten von ihnen enden.',
+      'Ladevorgänge dieser Zuordnung stehen auf einem ausgestellten Dokument. Die Zuordnung muss diese Ladevorgänge weiter abdecken: Sie kann frühestens am Tag des letzten von ihnen enden.',
     assignmentEndsBeforeItStarts: 'Das Ende der Zuordnung liegt vor ihrem Beginn.',
     receiptOnlyHasNoTariff:
       'Eine Zuordnung mit der Abrechnungsart „Nur Ladebeleg“ hat keinen Tarif. Ihre Ladevorgänge werden mit der Kostenbasis bewertet.',
@@ -113,7 +113,7 @@ export const de = {
     periodOverlap:
       'Der Zeitraum überschneidet sich mit einer anderen Zuordnung oder Befreiung dieser Autorisierung.',
     transactionOnIssuedDocument:
-      'Dieser Ladevorgang steht auf einer ausgestellten Rechnung. Er kann nicht verworfen werden.',
+      'Dieser Ladevorgang steht auf einem ausgestellten Dokument. Er kann nicht verworfen werden.',
     transactionAlreadyDismissed: 'Dieser Ladevorgang ist bereits verworfen.',
     transactionNotDismissed: 'Dieser Ladevorgang ist nicht verworfen.',
     transactionNotHeld: 'Dieser Ladevorgang ist nicht zurückgehalten.',
@@ -617,6 +617,57 @@ export const de = {
     issuedAll: 'Ausgestellt: {{issued}}. Übersprungen: {{skipped}}.',
     backToList: 'Zurück zur Liste',
     previewOf: 'Vorschau des Entwurfs für {{name}}',
+  },
+  chargingReceipts: {
+    title: 'Ladebelege',
+    chargingReceipt: 'Ladebeleg',
+    ofCustomer: 'Ladebelege dieses Kunden',
+    intro:
+      'Ein Ladebeleg ist keine Rechnung: Er weist keine Umsatzsteuer aus, begründet keine Forderung und hat keinen Zahlungsstatus. Er gilt für eine Zuordnung mit der Abrechnungsart „Nur Ladebeleg“ und einen Belegzeitraum.',
+    create: 'Ladebeleg erstellen',
+    createFor: 'Ladebeleg-Entwurf für {{label}}',
+    createIntro:
+      'Ein Entwurf enthält die Ladevorgänge dieser Zuordnung, die im Belegzeitraum begonnen haben, einen Wert der Kostenbasis haben und auf keinem anderen Ladebeleg stehen. Ein Zeitraum über den Jahreswechsel ergibt zwei Entwürfe.',
+    createDraft: 'Entwurf erstellen',
+    draftsCreated_one: 'Ein Entwurf wurde erstellt.',
+    draftsCreated_other:
+      '{{count}} Entwürfe wurden erstellt: Ein Belegzeitraum reicht nie über den Jahreswechsel.',
+    receiptPeriod: 'Belegzeitraum',
+    draftOf: 'Ladebeleg-Entwurf für {{name}}',
+    number: 'Belegnummer',
+    date: 'Belegdatum',
+    vehicle: 'Fahrzeug',
+    employer: 'Arbeitgeber',
+    costBasis: 'Kostenbasis',
+    statutoryValue: '{{year}}: {{price}} je kWh',
+    householdPriceFrom: 'ab {{day}}: {{price}} je kWh',
+    unitPrice: 'Preis je kWh',
+    amount: 'Betrag',
+    subtotal: 'Zwischensumme {{month}}',
+    totalQuantity: 'Gesamtmenge',
+    total: 'Gesamtbetrag',
+    noTotal: 'nur Mengen',
+    previewHint:
+      'Die Vorschau ist die echte Darstellung des Ladebelegs, mit Wasserzeichen und ohne Nummer. Sie wird bei jedem Öffnen neu erzeugt.',
+    previewOf: 'Vorschau des Ladebelegs für {{name}}',
+    issueConfirm:
+      'Ausstellen lässt sich nicht rückgängig machen: Der Ladebeleg erhält seine Nummer und das heutige Datum, und das PDF wird unveränderlich gespeichert.',
+    blockers: {
+      operatorName: 'Der Firmenname des Betreibers fehlt.',
+      operatorAddress: 'Die Anschrift des Betreibers ist unvollständig.',
+      customerName: 'Der Name des Kunden fehlt.',
+      vehicleReference: 'Die Fahrzeugangabe der Zuordnung fehlt. Tragen Sie sie beim Kunden ein:',
+      blockedLine:
+        'Der Entwurf hat eine gesperrte Zeile. Beheben Sie die Ursache oder entfernen Sie die Zeile vom Entwurf.',
+      referenceValueMissing:
+        'Die Kostenbasis hat für das Jahr weder einen ausgelieferten Wert noch eine Überschreibung. Der Wert eines anderen Jahres wird nicht verwendet. Legen Sie eine Überschreibung an:',
+    },
+    missingReferenceValue: '{{name}} {{year}}: es fehlt ein Wert.',
+    blockedNoValue: 'Gesperrt: Die Kostenbasis hat keinen Wert für den Starttag des Ladevorgangs.',
+    refreshHint:
+      'Im Belegzeitraum gibt es Ladevorgänge dieser Zuordnung ohne Ladebeleg, die nicht auf dem Entwurf stehen (Anzahl: {{count}}).',
+    issued: 'Ausgestellte Ladebelege',
+    noIssued: 'Noch keine ausgestellten Ladebelege.',
   },
   invoices: {
     createDraft: 'Entwurf erstellen',

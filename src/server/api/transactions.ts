@@ -5,7 +5,15 @@ import { releaseInForce } from '../billing/releases.ts'
 import { dayOf, formatKwh, holdReasonOf, releasable } from '../billing/rules.ts'
 import { transactionViews } from '../billing/transaction-views.ts'
 import type { Database } from '../db/client.ts'
-import { dismissals, invoiceLines, invoices, releases, transactions } from '../db/schema.ts'
+import {
+  chargingReceiptLines,
+  chargingReceipts,
+  dismissals,
+  invoiceLines,
+  invoices,
+  releases,
+  transactions,
+} from '../db/schema.ts'
 import { settleDrafts } from '../invoicing/drafts.ts'
 import { id } from './inputs.ts'
 import { procedure, refuse, router } from './trpc.ts'
@@ -15,8 +23,9 @@ type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
 const reason = z.string().trim().min(1).max(500)
 
 /**
- * The state of the Invoice a Transaction is on, if it is on one. It holds
- * that Invoice, so that a Draft is not issued before the transaction ends.
+ * The state of the Invoice or the Charging Receipt a Transaction is on, if it
+ * is on one. It holds that document, so that a Draft is not issued before the
+ * transaction ends.
  */
 async function documentOf(tx: Tx, transactionId: string) {
   const [line] = await tx
@@ -26,7 +35,19 @@ async function documentOf(tx: Tx, transactionId: string) {
     // A line a cancellation released holds the Transaction no longer.
     .where(and(eq(invoiceLines.transactionId, transactionId), not(invoiceLines.released)))
     .for('update', { of: invoices })
-  return line?.state
+  if (line) return line.state
+  const [receiptLine] = await tx
+    .select({ state: chargingReceipts.state })
+    .from(chargingReceiptLines)
+    .innerJoin(chargingReceipts, eq(chargingReceipts.id, chargingReceiptLines.chargingReceiptId))
+    .where(
+      and(
+        eq(chargingReceiptLines.transactionId, transactionId),
+        not(chargingReceiptLines.released),
+      ),
+    )
+    .for('update', { of: chargingReceipts })
+  return receiptLine?.state
 }
 
 /**

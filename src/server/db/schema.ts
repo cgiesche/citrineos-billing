@@ -845,3 +845,157 @@ export const numberCounters = pgTable(
     check('number_counters_counter_check', sql`${t.lastCounter} >= 0`),
   ],
 )
+
+export const chargingReceiptState = pgEnum('charging_receipt_state', ['draft', 'issued'])
+
+/**
+ * The issuer of a Charging Receipt: the Operator's master data at Issue,
+ * without tax identifiers and bank details, which a Charging Receipt never
+ * shows. An optional text that was not filled in is empty.
+ */
+export type FrozenIssuer = FrozenParty & {
+  nameLine2: string
+  email: string
+  phone: string
+  website: string
+  /** The footer text in the language of the document. */
+  footerText: string
+}
+/** The Customer at Issue, as a Charging Receipt names it; the address may be empty. */
+export type FrozenRecipient = FrozenParty & { customerNumber: number }
+/**
+ * A Station as a Charging Receipt names it, once for all of its lines: its
+ * name, its meter serial number where CitrineOS held one, and its Metering
+ * Statement, which words the disclosure text. No Location.
+ */
+export type FrozenReceiptStation = Omit<FrozenStation, 'location'>
+/**
+ * What the Cost Basis block of a Charging Receipt states: the method of the
+ * Receipt Period and, by method, the statutory value of its year or every
+ * household supplier price that applies in it. Quantity only has neither.
+ */
+export type FrozenCostBasis = {
+  method: CostBasisMethod
+  /** Of a statutory method: the year and its value per kWh, in ten-thousandths of the currency unit. */
+  statutory: { year: number; valueE4: number } | null
+  /** Of the household supplier price: the prices per kWh with their valid-from days. */
+  householdPrices: { validFrom: string; priceE4: number }[]
+}
+
+/**
+ * A Charging Receipt: a Draft, or issued (spec section 5.6, ADR 0006). It
+ * covers one receipt-only Assignment and one Receipt Period. Everything from
+ * `number` to the PDF is absent on a Draft and frozen at Issue. Database
+ * triggers keep an issued Charging Receipt, its lines and its PDF from ever
+ * changing. It has no Tax Regime, no payment status and no due date.
+ */
+export const chargingReceipts = pgTable(
+  'charging_receipts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    assignmentId: uuid('assignment_id')
+      .notNull()
+      .references(() => assignments.id),
+    state: chargingReceiptState('state').notNull().default('draft'),
+    /** The Receipt Period, first and last day. */
+    periodFrom: day('period_from').notNull(),
+    periodTo: day('period_to').notNull(),
+    createdAt: instant('created_at').notNull(),
+
+    number: text('number').unique(),
+    /** The document date. */
+    issuedOn: day('issued_on'),
+    issuedAt: instant('issued_at'),
+    issuedBy: uuid('issued_by').references(() => users.id),
+    jurisdiction: text('jurisdiction'),
+    /** The time zone that decided every day and printed time of the document. */
+    timeZone: text('time_zone'),
+    /** ISO 4217. */
+    currency: text('currency'),
+    /** The one language of the document: the document language of the Customer at Issue. */
+    language: text('language').$type<Language>(),
+    issuer: jsonb('issuer').$type<FrozenIssuer>(),
+    /** The Operator's logo at Issue, where there was one. */
+    logoId: uuid('logo_id').references(() => logos.id),
+    recipient: jsonb('recipient').$type<FrozenRecipient>(),
+    // Of the Assignment at Issue. The employer is empty where it names none.
+    vehicleReference: text('vehicle_reference'),
+    employerName: text('employer_name'),
+    employerAddress: text('employer_address'),
+    costBasis: jsonb('cost_basis').$type<FrozenCostBasis>(),
+    /** The Stations of the lines, each once. */
+    stations: jsonb('stations').$type<FrozenReceiptStation[]>(),
+    /** The sum of the line amounts, gross; absent with quantity only, which has no money total. */
+    totalCents: integer('total_cents'),
+    /** Which values came from an Override; empty where none did. */
+    overridesUsed: jsonb('overrides_used').$type<OverrideUse[]>(),
+    /** The original: rendered once at Issue and never again. */
+    pdf: bytes('pdf'),
+    pdfSha256: text('pdf_sha256'),
+  },
+  (t) => [
+    index('charging_receipts_assignment_idx').on(t.assignmentId),
+    check('charging_receipts_period_check', sql`${t.periodTo} >= ${t.periodFrom}`),
+    check('charging_receipts_language_check', sql`${t.language} IN ('de', 'en')`),
+    check(
+      'charging_receipts_state_check',
+      sql`CASE ${t.state}
+        WHEN 'draft' THEN num_nonnulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.language}, ${t.issuer}, ${t.logoId}, ${t.recipient}, ${t.vehicleReference}, ${t.employerName}, ${t.employerAddress}, ${t.costBasis}, ${t.stations}, ${t.totalCents}, ${t.overridesUsed}, ${t.pdf}, ${t.pdfSha256}) = 0
+        ELSE num_nulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.language}, ${t.issuer}, ${t.recipient}, ${t.vehicleReference}, ${t.employerName}, ${t.employerAddress}, ${t.costBasis}, ${t.stations}, ${t.overridesUsed}, ${t.pdf}, ${t.pdfSha256}) = 0
+      END`,
+    ),
+  ],
+)
+
+/**
+ * A line of a Charging Receipt: one Transaction. On a Draft the line names
+ * its Transaction only and is valued whenever it is shown; Issue freezes
+ * everything from `position` on. With quantity only it has neither price nor
+ * amount.
+ *
+ * A line holds its Transaction until it is released: a Transaction is held by
+ * at most one line, so it is on at most one Charging Receipt that is a Draft
+ * or issued and not withdrawn (spec section 2.10). A database trigger keeps a
+ * Transaction from being held by a line of an Invoice and a line of a
+ * Charging Receipt at once. Nothing releases a line yet: a Withdrawal will.
+ */
+export const chargingReceiptLines = pgTable(
+  'charging_receipt_lines',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    chargingReceiptId: uuid('charging_receipt_id')
+      .notNull()
+      .references(() => chargingReceipts.id, { onDelete: 'cascade' }),
+    transactionId: uuid('transaction_id')
+      .notNull()
+      .references(() => transactions.id),
+    /** Whether the line no longer holds its Transaction, which is free for another Charging Receipt. */
+    released: boolean('released').notNull().default(false),
+
+    position: integer('position'),
+    startedAt: instant('started_at'),
+    endedAt: instant('ended_at'),
+    stationName: text('station_name'),
+    /** The Label of the Authorization at Issue. */
+    label: text('label'),
+    meterStartWh: integer('meter_start_wh'),
+    meterStopWh: integer('meter_stop_wh'),
+    quantity: numeric('quantity', { precision: 12, scale: 3 }),
+    /** UN/ECE Recommendation 20, e.g. `KWH`. */
+    unitCode: text('unit_code'),
+    /** Per kWh, gross; absent with quantity only. */
+    unitPrice: numeric('unit_price', { precision: 10, scale: 4 }),
+    /** Gross; absent with quantity only. */
+    amountCents: integer('amount_cents'),
+  },
+  (t) => [
+    index('charging_receipt_lines_receipt_idx').on(t.chargingReceiptId),
+    uniqueIndex('charging_receipt_lines_holds_transaction_key')
+      .on(t.transactionId)
+      .where(sql`NOT ${t.released}`),
+    check(
+      'charging_receipt_lines_amount_check',
+      sql`(${t.unitPrice} IS NULL) = (${t.amountCents} IS NULL)`,
+    ),
+  ],
+)

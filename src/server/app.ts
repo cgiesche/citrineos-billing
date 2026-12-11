@@ -16,6 +16,7 @@ import { registerDocumentFiles } from './documents/routes.ts'
 import { invoicing } from './invoicing/invoices.ts'
 import { jurisdictions } from './jurisdiction/index.ts'
 import type { Jurisdiction } from './jurisdiction/jurisdiction.ts'
+import { chargingReceiptsOf } from './receipts/charging-receipts.ts'
 import { startPoll } from './sync/poll.ts'
 import { syncOperation } from './sync/sync.ts'
 
@@ -44,7 +45,12 @@ export type AppOptions = {
 export async function buildApp(options: AppOptions) {
   const { config, db, citrineos, now = () => new Date(), webRoot = builtWebUi } = options
   const jurisdiction = options.jurisdiction ?? jurisdictions[config.jurisdiction]
-  const app = fastify(options.logger ? { loggerInstance: options.logger } : {})
+  const app = fastify({
+    ...(options.logger ? { loggerInstance: options.logger } : {}),
+    // The web UI asks for everything a page shows in one request, whose path
+    // names each procedure: longer than the 100 characters a parameter may have by default.
+    routerOptions: { maxParamLength: 5000 },
+  })
   const sessions = sessionStore(db, now)
   const sync = syncOperation(db, citrineos, now, config.timeZone)
 
@@ -65,6 +71,7 @@ export async function buildApp(options: AppOptions) {
   registerLogin(app, { config, db, sessions, now })
   registerDocumentFiles(app, {
     invoicing: invoicing(db, { timeZone: config.timeZone, now, jurisdiction }),
+    chargingReceipts: chargingReceiptsOf(db, { timeZone: config.timeZone, now, jurisdiction }),
     jurisdiction,
     userOf: async (request) => sessionUserOf(sessions, request),
   })

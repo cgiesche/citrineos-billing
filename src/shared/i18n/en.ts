@@ -90,18 +90,17 @@ export const en: Messages = {
   },
   refusals: {
     notFound: 'This entry no longer exists.',
-    noTransactionsForDraft:
-      'This Customer has no Transactions in the Billing Period that can be invoiced.',
+    noTransactionsForDraft: 'The period has no Transactions that can go onto a Draft.',
     issueBlocked: 'The Draft cannot be issued yet. Details are missing.',
-    notADraft: 'This Invoice is no longer a Draft.',
+    notADraft: 'This document is no longer a Draft.',
     priceVersionExists: 'There is already a price for this day.',
     assignmentOnIssuedInvoice:
-      'Transactions of this Assignment are on an issued Invoice. It can no longer be deleted.',
+      'Transactions of this Assignment are on an issued document. It can no longer be deleted.',
     assignmentLeavesIssuedTransaction:
-      'Transactions of this Assignment are on an issued Invoice. The Assignment must keep covering them: it can end no earlier than the day of the last of them.',
+      'Transactions of this Assignment are on an issued document. The Assignment must keep covering them: it can end no earlier than the day of the last of them.',
     assignmentEndsBeforeItStarts: 'The Assignment ends before it starts.',
     transactionOnIssuedDocument:
-      'This Transaction is on an issued Invoice. It cannot be dismissed.',
+      'This Transaction is on an issued document. It cannot be dismissed.',
     transactionAlreadyDismissed: 'This Transaction is already dismissed.',
     transactionNotDismissed: 'This Transaction is not dismissed.',
     transactionNotHeld: 'This Transaction is not held.',
@@ -601,6 +600,57 @@ export const en: Messages = {
     issuedAll: 'Issued: {{issued}}. Skipped: {{skipped}}.',
     backToList: 'Back to the list',
     previewOf: 'Preview of the Draft for {{name}}',
+  },
+  chargingReceipts: {
+    title: 'Charging Receipts',
+    chargingReceipt: 'Charging Receipt',
+    ofCustomer: 'Charging Receipts of this Customer',
+    intro:
+      'A Charging Receipt is not an invoice: it shows no VAT, creates no payment claim and has no payment status. It covers one receipt-only Assignment and one Receipt Period.',
+    create: 'Create Charging Receipt',
+    createFor: 'Charging Receipt Draft for {{label}}',
+    createIntro:
+      'A Draft holds the Transactions of this Assignment that started in the Receipt Period, have a Cost Basis value and are on no other Charging Receipt. A period across the turn of a year gives two Drafts.',
+    createDraft: 'Create Draft',
+    draftsCreated_one: 'One Draft was created.',
+    draftsCreated_other:
+      '{{count}} Drafts were created: a Receipt Period never crosses the turn of a year.',
+    receiptPeriod: 'Receipt Period',
+    draftOf: 'Charging Receipt Draft for {{name}}',
+    number: 'Receipt number',
+    date: 'Receipt date',
+    vehicle: 'Vehicle',
+    employer: 'Employer',
+    costBasis: 'Cost Basis',
+    statutoryValue: '{{year}}: {{price}} per kWh',
+    householdPriceFrom: 'from {{day}}: {{price}} per kWh',
+    unitPrice: 'Price per kWh',
+    amount: 'Amount',
+    subtotal: 'Subtotal {{month}}',
+    totalQuantity: 'Total quantity',
+    total: 'Total',
+    noTotal: 'quantities only',
+    previewHint:
+      'The preview is the real rendering of the Charging Receipt, with a watermark and without a number. It is produced anew each time it is opened.',
+    previewOf: 'Preview of the Charging Receipt for {{name}}',
+    issueConfirm:
+      'Issue cannot be undone: the Charging Receipt gets its number and today’s date, and the PDF is stored unchangeably.',
+    blockers: {
+      operatorName: 'The company name of the Operator is missing.',
+      operatorAddress: 'The address of the Operator is incomplete.',
+      customerName: 'The name of the Customer is missing.',
+      vehicleReference:
+        'The vehicle reference of the Assignment is missing. Enter it on the Customer:',
+      blockedLine: 'The Draft has a blocked line. Fix the cause or remove the line from the Draft.',
+      referenceValueMissing:
+        'The Cost Basis has neither a shipped value nor an Override for the year. The value of another year is not used. Create an Override:',
+    },
+    missingReferenceValue: '{{name}} {{year}}: a value is missing.',
+    blockedNoValue: 'Blocked: the Cost Basis has no value for the start day of the Transaction.',
+    refreshHint:
+      'In the Receipt Period there are Unreceipted Transactions of this Assignment that are not on the Draft (number: {{count}}).',
+    issued: 'Issued Charging Receipts',
+    noIssued: 'No issued Charging Receipts yet.',
   },
   invoices: {
     createDraft: 'Create Draft',

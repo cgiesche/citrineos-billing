@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
 import { type BillingMode, BillingModeField } from '@/components/BillingModeField'
 import { Card, Notice } from '@/components/Card'
+import { ChargingReceiptList } from '@/components/ChargingReceiptList'
 import {
   blankReceiptOnly,
   CostBasisDialog,
@@ -12,6 +13,7 @@ import {
   ReceiptOnlyFields,
   receiptOnlyPayload,
 } from '@/components/CostBasis'
+import { CreateChargingReceipt } from '@/components/CreateChargingReceipt'
 import { DataTable } from '@/components/DataTable'
 import { Field } from '@/components/Field'
 import { InvoiceList } from '@/components/InvoiceList'
@@ -24,12 +26,13 @@ import { useFailureText } from '@/lib/refusal'
 import { CustomerForm } from './Customers.tsx'
 import { NotFound } from './NotFound.tsx'
 
-/** A Customer: master data, Assignments and its Invoices. */
+/** A Customer: master data, Assignments, its Invoices and its Charging Receipts. */
 export function CustomerDetail() {
   const { id = '' } = useParams()
   const { t } = useTranslation()
   const customer = useQuery(api.customers.get.queryOptions({ id }, { retry: false }))
   const invoices = useQuery(api.invoices.list.queryOptions({ customerId: id }))
+  const receipts = useQuery(api.chargingReceipts.list.queryOptions({ customerId: id }))
   const update = useMutation(api.customers.update.mutationOptions())
 
   if (customer.isError) return <NotFound />
@@ -63,6 +66,12 @@ export function CustomerDetail() {
       <Card title={t('invoices.ofCustomer')}>
         <InvoiceList invoices={invoices.data ?? []} empty={t('common.none')} />
       </Card>
+      {(data.assignments.some((assignment) => assignment.billingMode === 'receiptOnly') ||
+        (receipts.data ?? []).length > 0) && (
+        <Card title={t('chargingReceipts.ofCustomer')} intro={t('chargingReceipts.intro')}>
+          <ChargingReceiptList receipts={receipts.data ?? []} empty={t('common.none')} />
+        </Card>
+      )}
     </>
   )
 }
@@ -129,6 +138,9 @@ function Assignments({
   /** The receipt-only Assignment whose Cost Basis the dialog shows, by its id. */
   const [costBasisOf, setCostBasisOf] = useState<string>()
   const shown = assignments.find((assignment) => assignment.id === costBasisOf)
+  /** The receipt-only Assignment a Charging Receipt Draft is being created for, by its id. */
+  const [receiptOf, setReceiptOf] = useState<string>()
+  const receipted = assignments.find((assignment) => assignment.id === receiptOf)
   const reset = () => {
     setEditing(undefined)
     setReceiptOnly(blankReceiptOnly)
@@ -218,14 +230,24 @@ function Assignments({
             ),
             <span key="actions" className="inline-flex gap-2">
               {assignment.costBasis && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pending}
-                  onClick={() => setCostBasisOf(assignment.id)}
-                >
-                  {t('costBasis.change')}
-                </Button>
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => setReceiptOf(assignment.id)}
+                  >
+                    {t('chargingReceipts.create')}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => setCostBasisOf(assignment.id)}
+                  >
+                    {t('costBasis.change')}
+                  </Button>
+                </>
               )}
               <Button
                 variant="outline"
@@ -401,6 +423,9 @@ function Assignments({
           assignment={{ ...shown, costBasis: shown.costBasis }}
           onClose={() => setCostBasisOf(undefined)}
         />
+      )}
+      {receipted && (
+        <CreateChargingReceipt assignment={receipted} onClose={() => setReceiptOf(undefined)} />
       )}
     </Card>
   )

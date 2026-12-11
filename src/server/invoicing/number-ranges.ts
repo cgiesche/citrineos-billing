@@ -2,7 +2,12 @@ import { eq, isNotNull } from 'drizzle-orm'
 import { refuse } from '../api/trpc.ts'
 import { type Day, dayOf } from '../billing/rules.ts'
 import type { Database } from '../db/client.ts'
-import { invoices, numberCounters, numberRanges as rangeRows } from '../db/schema.ts'
+import {
+  chargingReceipts,
+  invoices,
+  numberCounters,
+  numberRanges as rangeRows,
+} from '../db/schema.ts'
 import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
 import {
   type Counters,
@@ -62,13 +67,13 @@ async function setCounter(tx: Tx, range: NumberRange, series: number, lastCounte
     })
 }
 
-/** Every number a range has handed out. The Charging Receipt range is not in use yet. */
+/** Every number a range has handed out. */
 async function existingNumbers(tx: Tx, range: NumberRange): Promise<string[]> {
-  if (range !== 'invoice') return []
+  const documents = range === 'invoice' ? invoices : chargingReceipts
   const rows = await tx
-    .select({ number: invoices.number })
-    .from(invoices)
-    .where(isNotNull(invoices.number))
+    .select({ number: documents.number })
+    .from(documents)
+    .where(isNotNull(documents.number))
   return rows.flatMap(({ number }) => (number === null ? [] : [number]))
 }
 
