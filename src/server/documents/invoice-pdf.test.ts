@@ -37,6 +37,8 @@ const document: InvoiceDocument = {
   stations: [
     {
       name: 'SIM-16',
+      meterSerialNumber: null,
+      meteringStatement: 'notStated',
       location: {
         name: 'Musterhof',
         street: 'Hofweg 3',
@@ -362,6 +364,8 @@ describe('the Stations of an Invoice', () => {
         station,
         {
           name: 'SIM-17',
+          meterSerialNumber: null,
+          meteringStatement: 'notStated',
           location: {
             name: 'Parkhaus Nord',
             street: 'Nordring 9',
@@ -382,11 +386,39 @@ describe('the Stations of an Invoice', () => {
 
   it('names a Station alone when CitrineOS holds no Location for it', async () => {
     const text = await textOf(
-      await renderInvoicePdf({ ...document, stations: [{ name: 'SIM-16', location: null }] }),
+      await renderInvoicePdf({ ...document, stations: [{ ...station, location: null }] }),
     )
 
     expect(text).toContain('Ladestationen SIM-16')
     expect(text).not.toContain('SIM-16:')
+  })
+
+  it('prints for two Stations with different Metering Statements the meter serial number beside the name and the disclosure text of each', async () => {
+    const two: InvoiceDocument = {
+      ...document,
+      lines: [first, { ...second, stationName: 'SIM-17' }],
+      stations: [
+        { ...station, meterSerialNumber: '1EBZ0100123456', meteringStatement: 'signedRecords' },
+        {
+          name: 'SIM-17',
+          meterSerialNumber: null,
+          meteringStatement: 'conformityAssessedMeter',
+          location: null,
+        },
+      ],
+    }
+    const text = await textOf(await renderInvoicePdf(two))
+
+    expect(text).toContain(
+      'SIM-16, Zählernummer 1EBZ0100123456: Musterhof, Hofweg 3, 12345 Musterstadt ' +
+        'Die Energiemengen ergeben sich aus der Differenz zwischen End- und Anfangszählerstand des Zählers der Ladestation SIM-16 (Zählernummer 1EBZ0100123456). Die Zählerstände wurden von der Ladestation elektronisch übermittelt und ohne manuelle Eingabe übernommen. Signierte Messdatensätze der Ladestation stellt der Betreiber auf Anfrage bereit. ' +
+        // The name alone: CitrineOS has no meter serial number for this Station.
+        'SIM-17 ' +
+        'Die Energiemengen ergeben sich aus der Differenz zwischen End- und Anfangszählerstand des konformitätsbewerteten Zählers (MID) der Ladestation SIM-17. Die Zählerstände wurden von der Ladestation elektronisch übermittelt und ohne manuelle Eingabe übernommen. Signierte Messdatensätze liegen nicht vor.',
+    )
+    // Once per Station, however many lines it has.
+    expect(text.split('Die Energiemengen ergeben sich').length - 1).toBe(2)
+    expect(text.split('Zählernummer 1EBZ0100123456:').length - 1).toBe(1)
   })
 })
 
@@ -640,7 +672,25 @@ describe('the PDF of a Cancellation Invoice', () => {
     expect(text).toContain('Ihr Zeichen Kostenstelle 4711')
     expect(text).toContain('Abrechnungszeitraum 01.12.2026 – 31.12.2026')
     expect(text).toContain('SIM-16: Musterhof, Hofweg 3, 12345 Musterstadt')
+    expect(text).toContain(
+      'Die Energiemengen ergeben sich aus der Differenz zwischen End- und Anfangszählerstand des Zählers der Ladestation SIM-16.',
+    )
     expect(text).toContain('Preis je kWh (inkl. USt.)')
+  })
+
+  it('repeats the Station of an Invoice issued before the disclosure text was printed without one', async () => {
+    const [station] = document.stations
+    const before = {
+      ...cancellation,
+      // As such an Invoice froze it: name and Location, nothing else.
+      stations: [{ name: station?.name, location: station?.location }],
+    } as unknown as InvoiceDocument
+    const text = await textOf(await renderInvoicePdf(before))
+
+    expect(text).toContain('SIM-16: Musterhof, Hofweg 3, 12345 Musterstadt')
+    expect(text).not.toContain('Energiemengen')
+    expect(text).not.toContain('undefined')
+    expect(text).not.toContain('Zählernummer')
   })
 
   it('prints no payment block: no term, no bank details, no payment reference, no QR code', async () => {

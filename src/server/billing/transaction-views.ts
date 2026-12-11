@@ -1,0 +1,154 @@
+import { desc, eq, not } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
+import type { TransactionCondition } from '../../shared/conditions.ts'
+import type { Db } from '../db/client.ts'
+import {
+  assignments,
+  authorizations,
+  customers,
+  dismissals,
+  exemptions,
+  invoiceLines,
+  invoices,
+  transactions,
+  users,
+} from '../db/schema.ts'
+import { tariffResolution } from '../invoicing/tariffs.ts'
+import { assignmentCovering, billedQuantityWh, conditionOf, dayOf, labelOf } from './rules.ts'
+
+/** The latest dismissal of a Transaction; it is in force until it names who restored it. */
+export type DismissalView = {
+  reason: string
+  /** The name of the User, as last seen. */
+  dismissedBy: string
+  dismissedAt: string
+  restoredBy: string | null
+  restoredAt: string | null
+}
+
+export type TransactionView = {
+  id: string
+  citrineosTransactionId: string
+  startedAt: Date
+  endedAt: Date | null
+  stationName: string | null
+  authorization: { id: string; label: string; tokenValue: string } | null
+  rawToken: string | null
+  meterStartWh: number | null
+  meterStopWh: number | null
+  /** The billed quantity in Wh; absent while the readings do not give one. */
+  quantityWh: number | undefined
+  condition: TransactionCondition
+  /**
+   * The Customer the Transaction is attributed to: the one frozen on its
+   * issued Invoice, otherwise the one whose Assignment covers its start day.
+   */
+  customer: { id: string; name: string } | null
+  dismissal: DismissalView | null
+}
+
+/**
+ * Every copied Transaction with the condition it is in (spec section 2.9),
+ * the latest first. Nothing is stored about a condition: it follows from the
+ * copy, the Assignments and Exemptions, the Tariffs, the Invoices and
+ * the dismissals whenever it is asked for.
+ */
+export async function transactionViews(db: Db, timeZone: string): Promise<TransactionView[]> {
+  const rows = await db
+    .select({ transaction: transactions, authorization: authorizations })
+    .from(transactions)
+    .leftJoin(authorizations, eq(authorizations.id, transactions.authorizationId))
+    .orderBy(desc(transactions.startedAt), desc(transactions.citrineosId))
+  const assigned = await db
+    .select({
+      authorizationId: assignments.authorizationId,
+      validFrom: assignments.validFrom,
+      validTo: assignments.validTo,
+      tariffId: assignments.tariffId,
+      customerId: customers.id,
+      customerName: customers.name,
+    })
+    .from(assignments)
+    .innerJoin(customers, eq(customers.id, assignments.customerId))
+  const exempt = await db.select().from(exemptions)
+  const tariffs = await tariffResolution(db)
+  const invoiced = new Map(
+    (
+      await db
+        .select({
+          transactionId: invoiceLines.transactionId,
+          state: invoices.state,
+          customerId: invoices.customerId,
+          buyer: invoices.buyer,
+          customerName: customers.name,
+        })
+        .from(invoiceLines)
+        .innerJoin(invoices, eq(invoices.id, invoiceLines.invoiceId))
+        .innerJoin(customers, eq(customers.id, invoices.customerId))
+        // A cancellation released the lines of the Invoice: its Transactions are Uninvoiced again.
+        .where(not(invoiceLines.released))
+    ).map((line) => [line.transactionId, line]),
+  )
+  const restorers = alias(users, 'restorers')
+  const dismissed = new Map<string, DismissalView>()
+  const recorded = await db
+    .select({
+      transactionId: dismissals.transactionId,
+      reason: dismissals.reason,
+      dismissedBy: users.displayName,
+      dismissedAt: dismissals.dismissedAt,
+      restoredBy: restorers.displayName,
+      restoredAt: dismissals.restoredAt,
+    })
+    .from(dismissals)
+    .innerJoin(users, eq(users.id, dismissals.dismissedBy))
+    .leftJoin(restorers, eq(restorers.id, dismissals.restoredBy))
+    .orderBy(dismissals.dismissedAt)
+  // The latest of a Transaction wins: an earlier one was restored before it.
+  for (const { transactionId, dismissedAt, restoredAt, ...dismissal } of recorded) {
+    dismissed.set(transactionId, {
+      ...dismissal,
+      dismissedAt: dismissedAt.toISOString(),
+      restoredAt: restoredAt?.toISOString() ?? null,
+    })
+  }
+
+  return rows.map(({ transaction, authorization }) => {
+    const line = invoiced.get(transaction.id)
+    const dismissal = dismissed.get(transaction.id) ?? null
+    const condition = conditionOf(transaction, {
+      document: line?.state ?? null,
+      dismissed: dismissal !== null && dismissal.restoredAt === null,
+      assignments: assigned,
+      exemptions: exempt,
+      priceVersionsOf: tariffs.priceVersionsOf,
+      timeZone,
+    })
+    const startDay = dayOf(transaction.startedAt, timeZone)
+    const assignment = assignmentCovering(assigned, transaction.authorizationId, startDay)
+    const customer = line
+      ? { id: line.customerId, name: line.buyer?.name ?? line.customerName }
+      : assignment
+        ? { id: assignment.customerId, name: assignment.customerName }
+        : null
+    return {
+      id: transaction.id,
+      citrineosTransactionId: transaction.citrineosTransactionId,
+      startedAt: transaction.startedAt,
+      endedAt: transaction.endedAt,
+      stationName: transaction.stationName,
+      authorization: authorization && {
+        id: authorization.id,
+        label: labelOf(authorization),
+        tokenValue: authorization.tokenValue,
+      },
+      rawToken: transaction.rawToken,
+      meterStartWh: transaction.meterStartWh,
+      meterStopWh: transaction.meterStopWh,
+      quantityWh: billedQuantityWh(transaction),
+      condition,
+      customer,
+      dismissal,
+    }
+  })
+}

@@ -54,8 +54,22 @@
     {
       "idx": 7,
       "version": "7",
-      "when": 1796978476925,
-      "tag": "0007_cancellation_invoice",
+      "when": 1796978264376,
+      "tag": "0007_assignments_and_dismissals",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796978527546,
+      "tag": "0008_stations_metering_statement",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796989978201,
+      "tag": "0009_cancellation_invoice",
       "breakpoints": true
     }
   ]

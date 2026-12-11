@@ -1,22 +1,48 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Link } from 'react-router'
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
+import { Dialog } from '@/components/Dialog'
+import { Field } from '@/components/Field'
 import { PageTitle } from '@/components/PageTitle'
 import { useSyncNow } from '@/components/SyncStatus'
 import { Button } from '@/components/ui/button'
+import { Input, Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
 import { useFailureText } from '@/lib/refusal'
+import { type TransactionCondition, transactionConditions } from '../../shared/conditions.ts'
 
-/** The copied Transactions, and the button that syncs. */
+/** The conditions in which a Transaction can be dismissed: on no Invoice and not dismissed yet. */
+const dismissable: readonly TransactionCondition[] = [
+  'zeroQuantity',
+  'held',
+  'unassigned',
+  'exempt',
+  'notPriceable',
+  'uninvoiced',
+]
+
+/**
+ * The copied Transactions with the condition each is in, filtered by
+ * condition, with "dismiss" and "restore"; and the button that syncs.
+ */
 export function Transactions() {
   const { t } = useTranslation()
   const format = useFormat()
   const failureText = useFailureText()
-  const transactions = useQuery(api.transactions.list.queryOptions())
+  const [condition, setCondition] = useState<TransactionCondition>()
+  const transactions = useQuery(
+    api.transactions.list.queryOptions(condition ? { condition } : undefined, {
+      placeholderData: keepPreviousData,
+    }),
+  )
   const sync = useSyncNow()
+  const restore = useMutation(api.transactions.restore.mutationOptions())
+  const [dismissing, setDismissing] = useState<string>()
 
   return (
     <>
@@ -39,47 +65,166 @@ export function Transactions() {
             })}
           </Notice>
         )}
+        {restore.isError && <Notice tone="error">{failureText(restore.error)}</Notice>}
       </div>
       <Card>
+        <div className="mb-4 max-w-xs">
+          <Field label={t('transactions.condition')}>
+            {(id) => (
+              <Select
+                id={id}
+                value={condition ?? ''}
+                onChange={(event) =>
+                  setCondition(
+                    (event.target.value || undefined) as TransactionCondition | undefined,
+                  )
+                }
+              >
+                <option value="">{t('transactions.allConditions')}</option>
+                {transactionConditions.map((each) => (
+                  <option key={each} value={each}>
+                    {t(`transactions.conditions.${each}`)}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+        </div>
         <DataTable
-          empty={transactions.isPending ? t('app.loading') : t('transactions.empty')}
+          empty={
+            transactions.isPending
+              ? t('app.loading')
+              : condition
+                ? t('transactions.emptyFilter')
+                : t('transactions.empty')
+          }
           columns={[
             { label: t('transactions.start') },
             { label: t('transactions.end') },
             { label: t('transactions.station') },
             { label: t('transactions.authorization') },
+            { label: t('transactions.customer') },
             { label: t('transactions.meterStart'), align: 'right' },
             { label: t('transactions.meterStop'), align: 'right' },
             { label: t('transactions.quantity'), align: 'right' },
             { label: t('transactions.condition') },
+            { label: '' },
           ]}
           rows={(transactions.data ?? []).map((transaction) => ({
             key: transaction.id,
+            muted: transaction.condition === 'dismissed',
             cells: [
               format.time(transaction.startedAt),
               transaction.endedAt ? format.time(transaction.endedAt) : '–',
               transaction.stationName ?? '–',
-              transaction.label ?? t('transactions.noAuthorization'),
+              transaction.label ?? transaction.rawToken ?? t('transactions.noAuthorization'),
+              transaction.customer ? (
+                <Link
+                  key="customer"
+                  to={`/customers/${transaction.customer.id}`}
+                  className="underline"
+                >
+                  {transaction.customer.name}
+                </Link>
+              ) : (
+                '–'
+              ),
               transaction.meterStartWh === null ? '–' : format.reading(transaction.meterStartWh),
               transaction.meterStopWh === null ? '–' : format.reading(transaction.meterStopWh),
               transaction.quantity === null ? '–' : format.kwh(transaction.quantity),
-              transaction.notPriceable ? (
-                <span
-                  key="condition"
-                  className="rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900"
+              <span key="condition">
+                {transaction.condition === 'notPriceable' ? (
+                  <span className="rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900">
+                    {t('transactions.conditions.notPriceable')}
+                  </span>
+                ) : (
+                  t(`transactions.conditions.${transaction.condition}`)
+                )}
+                {transaction.condition === 'dismissed' && transaction.dismissal && (
+                  <span className="block text-xs">
+                    {t('transactions.dismissedBy', {
+                      reason: transaction.dismissal.reason,
+                      user: transaction.dismissal.dismissedBy,
+                      time: format.time(transaction.dismissal.dismissedAt),
+                    })}
+                  </span>
+                )}
+              </span>,
+              transaction.condition === 'dismissed' ? (
+                <Button
+                  key="restore"
+                  variant="outline"
+                  size="sm"
+                  disabled={restore.isPending}
+                  onClick={() => restore.mutate({ id: transaction.id })}
                 >
-                  {t('transactions.notPriceable')}
-                </span>
+                  {t('transactions.restore')}
+                </Button>
+              ) : dismissable.includes(transaction.condition) ? (
+                <Button
+                  key="dismiss"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setDismissing(transaction.id)}
+                >
+                  {t('transactions.dismiss')}
+                </Button>
               ) : (
                 ''
               ),
             ],
           }))}
         />
-        {transactions.data?.some((transaction) => transaction.notPriceable) && (
+        {transactions.data?.some((transaction) => transaction.condition === 'notPriceable') && (
           <p className="mt-4 text-xs text-muted-foreground">{t('transactions.notPriceableHint')}</p>
         )}
       </Card>
+      {dismissing && (
+        <DismissDialog transactionId={dismissing} onClose={() => setDismissing(undefined)} />
+      )}
     </>
+  )
+}
+
+/** Dismisses a Transaction: the reason is mandatory. */
+function DismissDialog({ transactionId, onClose }: { transactionId: string; onClose: () => void }) {
+  const { t } = useTranslation()
+  const failureText = useFailureText()
+  const [reason, setReason] = useState('')
+  const dismiss = useMutation(api.transactions.dismiss.mutationOptions({ onSuccess: onClose }))
+
+  return (
+    <Dialog title={t('transactions.dismissTitle')} onClose={onClose}>
+      <p className="mb-4 text-sm text-muted-foreground">{t('transactions.dismissIntro')}</p>
+      <form
+        className="grid gap-4"
+        onSubmit={(event) => {
+          event.preventDefault()
+          dismiss.mutate({ id: transactionId, reason })
+        }}
+      >
+        <Field label={t('transactions.dismissReason')}>
+          {(id) => (
+            <Input
+              id={id}
+              required
+              pattern=".*\S.*"
+              maxLength={500}
+              value={reason}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          )}
+        </Field>
+        <div className="flex gap-2">
+          <Button type="submit" disabled={dismiss.isPending}>
+            {t('transactions.dismiss')}
+          </Button>
+          <Button type="button" variant="outline" disabled={dismiss.isPending} onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+        </div>
+        {dismiss.isError && <Notice tone="error">{failureText(dismiss.error)}</Notice>}
+      </form>
+    </Dialog>
   )
 }

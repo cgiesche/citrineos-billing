@@ -19,6 +19,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
+import { type MeteringStatement, meteringStatements } from '../../shared/metering-statement.ts'
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
 
@@ -72,15 +73,34 @@ const day = (name: string) => date(name, { mode: 'string' })
 
 const bytes = customType<{ data: Buffer }>({ dataType: () => 'bytea' })
 
-/** A Station as the sync last saw it in CitrineOS. */
-export const stations = pgTable('stations', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  citrineosId: integer('citrineos_id').notNull().unique(),
-  /** CitrineOS's connection name. */
-  name: text('name').notNull(),
-  protocol: text('protocol'),
-  meterSerialNumber: text('meter_serial_number'),
-})
+export const meteringStatement = pgEnum('metering_statement', meteringStatements)
+
+/**
+ * A Station as the sync last saw it in CitrineOS, with its Metering
+ * Statement, which is the Operator's and which no sync writes.
+ */
+export const stations = pgTable(
+  'stations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    citrineosId: integer('citrineos_id').notNull().unique(),
+    /** CitrineOS's connection name. */
+    name: text('name').notNull(),
+    protocol: text('protocol'),
+    meterSerialNumber: text('meter_serial_number'),
+    /** One current value; a newly synced Station starts as "not stated". */
+    meteringStatement: meteringStatement('metering_statement').notNull().default('notStated'),
+    /** The User who last changed the Metering Statement, and when; absent until it is changed. */
+    meteringStatementChangedBy: uuid('metering_statement_changed_by').references(() => users.id),
+    meteringStatementChangedAt: instant('metering_statement_changed_at'),
+  },
+  (t) => [
+    check(
+      'stations_metering_statement_change_check',
+      sql`num_nulls(${t.meteringStatementChangedBy}, ${t.meteringStatementChangedAt}) IN (0, 2)`,
+    ),
+  ],
+)
 
 /**
  * The extension's own record of an Authorization the sync has seen. It
@@ -165,34 +185,60 @@ export const customerKind = pgEnum('customer_kind', ['private', 'business'])
 /** Customer Numbers run from 10001; a sequence never hands a number out again. */
 export const customerNumbers = pgSequence('customer_number_seq', { startWith: 10001 })
 
-/** A Customer. A database trigger keeps the Customer Number from ever changing. */
-export const customers = pgTable('customers', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  customerNumber: integer('customer_number')
-    .notNull()
-    .unique()
-    .default(sql`nextval('customer_number_seq')`),
-  kind: customerKind('kind').notNull(),
-  name: text('name').notNull(),
-  // The postal address may be empty; an Invoice cannot be issued without it.
-  street: text('street').notNull().default(''),
-  postalCode: text('postal_code').notNull().default(''),
-  city: text('city').notNull().default(''),
-  country: text('country').notNull().default(''),
-  /**
-   * The Customer Reference: the Customer's own free text for its Invoices (a
-   * cost centre, an order number), empty where it has none.
-   */
-  customerReference: text('customer_reference').notNull().default(''),
-  createdAt: instant('created_at').notNull(),
-})
-
 export const billingMode = pgEnum('billing_mode', ['invoiced'])
+
+/** An identifier of a party under a scheme its Jurisdiction declares. */
+export type PartyIdentifier = { scheme: string; value: string }
+
+/** A Customer. A database trigger keeps the Customer Number from ever changing. */
+export const customers = pgTable(
+  'customers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    customerNumber: integer('customer_number')
+      .notNull()
+      .unique()
+      .default(sql`nextval('customer_number_seq')`),
+    kind: customerKind('kind').notNull(),
+    /** Of a business: the company name. */
+    name: text('name').notNull(),
+    /** Of a business only, and optional. */
+    contactPerson: text('contact_person').notNull().default(''),
+    // The postal address may be empty; an Invoice cannot be issued without it.
+    street: text('street').notNull().default(''),
+    postalCode: text('postal_code').notNull().default(''),
+    city: text('city').notNull().default(''),
+    country: text('country').notNull().default(''),
+    /**
+     * At most one. Its presence is the Operator's statement that the Customer
+     * accepts documents by email.
+     */
+    email: text('email'),
+    /** The Billing Mode a new Assignment of the Customer starts with. */
+    defaultBillingMode: billingMode('default_billing_mode').notNull().default('invoiced'),
+    /** As the Jurisdiction declares them; a private person has none. */
+    taxIdentifiers: jsonb('tax_identifiers').$type<PartyIdentifier[]>().notNull().default([]),
+    /**
+     * The Customer Reference: the Customer's own free text for its Invoices (a
+     * cost centre, an order number), empty where it has none.
+     */
+    customerReference: text('customer_reference').notNull().default(''),
+    createdAt: instant('created_at').notNull(),
+  },
+  (t) => [
+    check(
+      'customers_business_only_check',
+      sql`${t.kind} = 'business' OR (${t.contactPerson} = '' AND ${t.taxIdentifiers} = '[]'::jsonb)`,
+    ),
+    check('customers_email_check', sql`${t.email} IS NULL OR ${t.email} <> ''`),
+  ],
+)
 
 /**
  * An Assignment: an Authorization belongs to a Customer for a period of whole
  * days. A database trigger keeps the periods of all Assignments and
- * Exemptions of one Authorization from overlapping.
+ * Exemptions of one Authorization from overlapping; another keeps the Billing
+ * Mode, the Authorization and the Customer of an Assignment from ever changing.
  */
 export const assignments = pgTable(
   'assignments',
@@ -237,6 +283,39 @@ export const exemptions = pgTable(
   (t) => [
     index('exemptions_authorization_idx').on(t.authorizationId),
     check('exemptions_period_check', sql`${t.validTo} IS NULL OR ${t.validTo} >= ${t.validFrom}`),
+  ],
+)
+
+/**
+ * A dismissal: a User excluded a Transaction from billing, with a reason
+ * (spec section 2.9). The Transaction is a Dismissed Transaction until a User
+ * restores it, which the same row records. A database trigger keeps what is
+ * recorded from ever changing: a row is never deleted, and the only change is
+ * the one restore.
+ */
+export const dismissals = pgTable(
+  'dismissals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    transactionId: uuid('transaction_id')
+      .notNull()
+      .references(() => transactions.id),
+    reason: text('reason').notNull(),
+    dismissedBy: uuid('dismissed_by')
+      .notNull()
+      .references(() => users.id),
+    dismissedAt: instant('dismissed_at').notNull(),
+    restoredBy: uuid('restored_by').references(() => users.id),
+    restoredAt: instant('restored_at'),
+  },
+  (t) => [
+    index('dismissals_transaction_idx').on(t.transactionId),
+    // A Transaction is dismissed at most once at a time.
+    uniqueIndex('dismissals_one_in_force_key')
+      .on(t.transactionId)
+      .where(sql`${t.restoredAt} IS NULL`),
+    check('dismissals_reason_check', sql`btrim(${t.reason}) <> ''`),
+    check('dismissals_restore_check', sql`(${t.restoredBy} IS NULL) = (${t.restoredAt} IS NULL)`),
   ],
 )
 
@@ -286,9 +365,6 @@ export const priceVersions = pgTable(
     check('price_versions_flat_fee_check', sql`${t.flatFeeCents} >= 0`),
   ],
 )
-
-/** An identifier of a party under a scheme its Jurisdiction declares. */
-export type PartyIdentifier = { scheme: string; value: string }
 
 /** One text per language the service offers. */
 export type TextPerLanguage = { de: string; en: string }
@@ -380,10 +456,18 @@ export type FrozenBuyer = FrozenParty & {
 /** A Location as CitrineOS held it; a part it did not hold is empty. */
 export type FrozenLocation = FrozenParty
 /**
- * A Station as an Invoice names it, once for all of its lines: its name and
- * its Location, which is absent where CitrineOS held none.
+ * A Station as an Invoice names it, once for all of its lines: its name, its
+ * meter serial number where CitrineOS held one, its Metering Statement, which
+ * words the disclosure text, and its Location, which is absent where CitrineOS
+ * held none. An Invoice issued before the disclosure text was printed holds
+ * neither meter serial number nor Metering Statement.
  */
-export type FrozenStation = { name: string; location: FrozenLocation | null }
+export type FrozenStation = {
+  name: string
+  meterSerialNumber: string | null
+  meteringStatement: MeteringStatement
+  location: FrozenLocation | null
+}
 /** One entry of the VAT breakdown of the EN 16931 model: a category and a rate. */
 export type VatBreakdownEntry = {
   /** UNCL 5305, e.g. `S` for the standard rate. */

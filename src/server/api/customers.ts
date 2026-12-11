@@ -1,7 +1,14 @@
-import { and, asc, eq, min } from 'drizzle-orm'
+import { and, asc, eq, ilike, min, not, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { claimPeriod } from '../billing/authorization-entries.ts'
-import { covers, dayOf, labelOf } from '../billing/rules.ts'
+import {
+  assignmentChangeRefusal,
+  covers,
+  type DayRange,
+  dayOf,
+  type InvoicedDay,
+  labelOf,
+} from '../billing/rules.ts'
 import type { Db } from '../db/client.ts'
 import {
   assignments,
@@ -12,23 +19,104 @@ import {
   tariffs,
   transactions,
 } from '../db/schema.ts'
+import { germany } from '../jurisdiction/germany.ts'
 import { address, day, id, line, name } from './inputs.ts'
 import { procedure, refuse, router } from './trpc.ts'
 
-const masterData = z.object({
-  kind: z.enum(['private', 'business']),
-  name,
-  ...address,
-  /** The Customer Reference: free text, for either kind; empty for none. */
-  customerReference: line.default(''),
-})
+/** The Billing Modes that can be chosen: only invoiced until receipt-only Assignments exist. */
+const billingMode = z.enum(['invoiced'])
+
+/**
+ * The master data of a Customer (spec section 2.1), without document
+ * language. What only a business has is dropped for a private person: the
+ * contact person and the tax identifiers.
+ */
+const masterData = z
+  .object({
+    kind: z.enum(['private', 'business']),
+    name,
+    contactPerson: z.string().trim().max(200).default(''),
+    ...address,
+    /** At most one address; an empty text means none. */
+    email: z
+      .union([z.literal(''), z.email().max(200)])
+      .nullish()
+      .transform((email) => email || null),
+    defaultBillingMode: billingMode.default('invoiced'),
+    /** As the Jurisdiction declares them for a Customer; an empty value means none. */
+    taxIdentifiers: z
+      .array(
+        z.object({
+          scheme: z.enum(germany.customerTaxIdentifierSchemes),
+          value: z.string().trim().max(50),
+        }),
+      )
+      .max(germany.customerTaxIdentifierSchemes.length)
+      .default([]),
+    /** The Customer Reference: free text, for either kind; empty for none. */
+    customerReference: line.default(''),
+  })
+  .transform((data) => ({
+    ...data,
+    contactPerson: data.kind === 'business' ? data.contactPerson : '',
+    taxIdentifiers:
+      data.kind === 'business' ? data.taxIdentifiers.filter(({ value }) => value !== '') : [],
+  }))
+
+/**
+ * The Transactions of an Assignment that are on an Invoice of its Customer,
+ * each with its start day and whether the Invoice is issued.
+ */
+async function invoicedDays(
+  db: Db,
+  assignment: DayRange & { customerId: string; authorizationId: string },
+  timeZone: string,
+): Promise<InvoicedDay[]> {
+  const lines = await db
+    .select({ startedAt: transactions.startedAt, state: invoices.state })
+    .from(invoiceLines)
+    .innerJoin(invoices, eq(invoices.id, invoiceLines.invoiceId))
+    .innerJoin(transactions, eq(transactions.id, invoiceLines.transactionId))
+    .where(
+      and(
+        eq(invoices.customerId, assignment.customerId),
+        eq(transactions.authorizationId, assignment.authorizationId),
+        // A cancellation released the lines of the Invoice: the Assignment is free to be corrected.
+        not(invoiceLines.released),
+      ),
+    )
+  return lines
+    .map(({ startedAt, state }) => ({ day: dayOf(startedAt, timeZone), state }))
+    .filter(({ day: startDay }) => covers(assignment, startDay))
+}
+
+/** A search text as a pattern that matches it anywhere, taken literally. */
+const containing = (text: string) => `%${text.replace(/[\\%_]/g, (special) => `\\${special}`)}%`
 
 export const customersRouter = router({
-  list: procedure.query(({ ctx }) =>
-    ctx.db.select().from(customers).orderBy(asc(customers.customerNumber)),
-  ),
+  /**
+   * The Customers by Customer Number; with a search text, those whose name
+   * or Customer Number contains it.
+   */
+  list: procedure
+    .input(z.object({ search: z.string().trim().max(200).optional() }).optional())
+    .query(({ ctx, input }) => {
+      const pattern = input?.search ? containing(input.search) : undefined
+      return ctx.db
+        .select()
+        .from(customers)
+        .where(
+          pattern
+            ? or(
+                ilike(customers.name, pattern),
+                ilike(sql`${customers.customerNumber}::text`, pattern),
+              )
+            : undefined,
+        )
+        .orderBy(asc(customers.customerNumber))
+    }),
 
-  /** A Customer with its Assignments. */
+  /** A Customer with its Assignments, from the earliest on. */
   get: procedure.input(id).query(async ({ ctx, input }) => {
     const [customer] = await ctx.db.select().from(customers).where(eq(customers.id, input.id))
     if (!customer) return refuse('notFound')
@@ -39,20 +127,34 @@ export const customersRouter = router({
       .leftJoin(tariffs, eq(tariffs.id, assignments.tariffId))
       .where(eq(assignments.customerId, input.id))
       .orderBy(asc(assignments.validFrom))
+    const today = dayOf(ctx.now(), ctx.timeZone)
     return {
       ...customer,
-      assignments: assigned.map(({ assignment, authorization, tariff }) => ({
-        id: assignment.id,
-        validFrom: assignment.validFrom,
-        validTo: assignment.validTo,
-        /** The Tariff it names; without one the default Tariff applies. */
-        tariff: tariff && { id: tariff.id, name: tariff.name, archived: tariff.archived },
-        authorization: {
-          id: authorization.id,
-          label: labelOf(authorization),
-          tokenValue: authorization.tokenValue,
-        },
-      })),
+      assignments: await Promise.all(
+        assigned.map(async ({ assignment, authorization, tariff }) => {
+          const invoiced = await invoicedDays(ctx.db, assignment, ctx.timeZone)
+          const issuedDays = invoiced.filter(({ state }) => state === 'issued').map((it) => it.day)
+          return {
+            id: assignment.id,
+            validFrom: assignment.validFrom,
+            validTo: assignment.validTo,
+            billingMode: assignment.billingMode,
+            /** The Tariff it names; without one the default Tariff applies. */
+            tariff: tariff && { id: tariff.id, name: tariff.name, archived: tariff.archived },
+            /** Its last day has passed. */
+            ended: assignment.validTo !== null && assignment.validTo < today,
+            /** None of its Transactions is on an issued Invoice. */
+            deletable: issuedDays.length === 0,
+            /** The earliest day it can end on: that of its last Transaction on an issued Invoice. */
+            lastIssuedDay: issuedDays.sort().at(-1) ?? null,
+            authorization: {
+              id: authorization.id,
+              label: labelOf(authorization),
+              tokenValue: authorization.tokenValue,
+            },
+          }
+        }),
+      ),
     }
   }),
 
@@ -67,7 +169,7 @@ export const customersRouter = router({
   }),
 
   /** Changes master data; the Customer Number is not among it. */
-  update: procedure.input(masterData.extend(id.shape)).mutation(async ({ ctx, input }) => {
+  update: procedure.input(id.and(masterData)).mutation(async ({ ctx, input }) => {
     const { id: customerId, ...data } = input
     const [customer] = await ctx.db
       .update(customers)
@@ -92,11 +194,14 @@ async function offeredTariff(db: Db, tariffId: string | null): Promise<string | 
 
 export const assignmentsRouter = router({
   /**
-   * Assigns an Authorization to a Customer as invoiced, from a day on:
-   * by default the day of the Authorization's first Transaction, or today
-   * when it has none yet. It may name a Tariff; without one the default
-   * Tariff applies. Refused when the period overlaps another Assignment or
-   * an Exemption of the Authorization, which the refusal names.
+   * Assigns an Authorization to a Customer from a day on, which may lie in
+   * the past: by default the day of the Authorization's first Transaction, or
+   * today when it has none yet. The Billing Mode is that of the Customer
+   * unless given, and stays for the life of the Assignment. A Label given
+   * along becomes the Operator's own text for the Authorization. It may name
+   * a Tariff; without one the default Tariff applies. Refused when
+   * the period overlaps another Assignment or an Exemption of the
+   * Authorization, which the refusal names.
    */
   create: procedure
     .input(
@@ -105,12 +210,14 @@ export const assignmentsRouter = router({
         authorizationId: z.uuid(),
         validFrom: day.optional(),
         validTo: day.nullish(),
+        billingMode: billingMode.optional(),
         tariffId: z.uuid().nullish(),
+        label: z.string().trim().max(200).optional(),
       }),
     )
     .mutation(async ({ ctx, input }) => {
       const [customer] = await ctx.db
-        .select({ id: customers.id })
+        .select({ id: customers.id, defaultBillingMode: customers.defaultBillingMode })
         .from(customers)
         .where(eq(customers.id, input.customerId))
       const [authorization] = await ctx.db
@@ -133,13 +240,19 @@ export const assignmentsRouter = router({
           .values({
             customerId: input.customerId,
             authorizationId: input.authorizationId,
-            billingMode: 'invoiced',
+            billingMode: input.billingMode ?? customer.defaultBillingMode,
             tariffId,
             validFrom,
             validTo,
           })
           .returning({ id: assignments.id })
         if (!assignment) throw new Error('the Assignment was not written')
+        if (input.label !== undefined) {
+          await tx
+            .update(authorizations)
+            .set({ operatorLabel: input.label === '' ? null : input.label })
+            .where(eq(authorizations.id, input.authorizationId))
+        }
         return assignment
       })
     }),
@@ -164,9 +277,39 @@ export const assignmentsRouter = router({
     }),
 
   /**
+   * Gives an Assignment another period, for instance to end it; of an
+   * Assignment only the period and the Tariff can be changed. The period must keep covering every
+   * Transaction of it that is on an issued Invoice, so it ends no earlier than
+   * the day of the last one: what is issued keeps its Customer. A Transaction
+   * that is on a Draft holds it the same way until the Draft is gone.
+   */
+  update: procedure
+    .input(id.extend({ validFrom: day, validTo: day.nullish() }))
+    .mutation(async ({ ctx, input }) => {
+      const period = { validFrom: input.validFrom, validTo: input.validTo ?? null }
+      if (period.validTo !== null && period.validTo < period.validFrom)
+        return refuse('assignmentEndsBeforeItStarts')
+      await ctx.db.transaction(async (tx) => {
+        const [assignment] = await tx
+          .select()
+          .from(assignments)
+          .where(eq(assignments.id, input.id))
+          .for('update')
+        if (!assignment) return refuse('notFound')
+        const refusal = assignmentChangeRefusal(
+          period,
+          await invoicedDays(tx, assignment, ctx.timeZone),
+        )
+        if (refusal) return refuse(refusal)
+        await claimPeriod(tx, assignment.authorizationId, period, assignment)
+        await tx.update(assignments).set(period).where(eq(assignments.id, input.id))
+      })
+    }),
+
+  /**
    * Deletes an Assignment, unless one of its Transactions is on an issued
-   * Invoice. While one is on a Draft, the Draft has to go first: a Draft does
-   * not yet lose a line by itself.
+   * Invoice: then it can only be ended. While one is on a Draft, the Draft
+   * has to go first: a Draft does not yet lose a line by itself.
    */
   delete: procedure.input(id).mutation(async ({ ctx, input }) => {
     await ctx.db.transaction(async (tx) => {
@@ -176,22 +319,11 @@ export const assignmentsRouter = router({
         .where(eq(assignments.id, input.id))
         .for('update')
       if (!assignment) return refuse('notFound')
-      const invoiced = await tx
-        .select({ startedAt: transactions.startedAt, state: invoices.state })
-        .from(invoiceLines)
-        .innerJoin(invoices, eq(invoices.id, invoiceLines.invoiceId))
-        .innerJoin(transactions, eq(transactions.id, invoiceLines.transactionId))
-        .where(
-          and(
-            eq(invoices.customerId, assignment.customerId),
-            eq(transactions.authorizationId, assignment.authorizationId),
-          ),
-        )
-      const held = invoiced.filter(({ startedAt }) =>
-        covers(assignment, dayOf(startedAt, ctx.timeZone)),
+      const refusal = assignmentChangeRefusal(
+        'delete',
+        await invoicedDays(tx, assignment, ctx.timeZone),
       )
-      if (held.some(({ state }) => state === 'issued')) return refuse('assignmentOnIssuedInvoice')
-      if (held.length > 0) return refuse('assignmentOnDraft')
+      if (refusal) return refuse(refusal)
       await tx.delete(assignments).where(eq(assignments.id, input.id))
     })
   }),

@@ -463,6 +463,21 @@ describe('Cancellation Invoice and payment status', () => {
       }
     })
 
+    it('makes the Transactions of the original Uninvoiced Transactions again, which can be dismissed and restored', async () => {
+      const ids = (await invoice(original)).lines.map((line) => line.transactionId)
+      const conditions = async () => {
+        const all = await api.query<{ id: string; condition: string }[]>('transactions.list')
+        return ids.map((id) => all.find((transaction) => transaction.id === id)?.condition)
+      }
+
+      expect(await conditions()).toEqual(['uninvoiced', 'uninvoiced'])
+
+      await api.mutate('transactions.dismiss', { id: ids[0], reason: 'Testfahrt' })
+      expect(await conditions()).toEqual(['dismissed', 'uninvoiced'])
+      await api.mutate('transactions.restore', { id: ids[0] })
+      expect(await conditions()).toEqual(['uninvoiced', 'uninvoiced'])
+    })
+
     it('cannot be done twice', async () => {
       expect(
         await refusal(api.mutate('invoices.cancel', { id: original, reason: 'Noch einmal' })),

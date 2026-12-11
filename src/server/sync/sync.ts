@@ -195,6 +195,7 @@ async function copy(tx: Transaction, snapshot: CitrineosSnapshot): Promise<SyncR
           SELECT 1 FROM ${invoiceLines}
           JOIN ${invoices} ON ${invoices.id} = ${invoiceLines.invoiceId}
           WHERE ${invoiceLines.transactionId} = ${transactions.id} AND ${invoices.state} = 'issued'
+            AND NOT ${invoiceLines.released}
         )`,
       })
       // `xmax` is 0 on a row this statement inserted, and set on one it updated.
