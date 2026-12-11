@@ -117,7 +117,7 @@ export type InvoicePayment = {
 }
 
 /** Left, top, right, bottom. */
-type Margin = [number, number, number, number]
+export type Margin = [number, number, number, number]
 
 /** A logo as the layout takes it: a PNG or JPEG file. */
 export type Logo = { mediaType: string; data: Buffer }
@@ -164,7 +164,7 @@ export function imageTypeOf(file: Buffer): 'image/png' | 'image/jpeg' | undefine
 }
 
 /** The logo as pdfmake takes it, fitted into the corner above the sender block. */
-const logoImage = (logo: Logo) => ({
+export const logoImage = (logo: Logo) => ({
   image: `data:${logo.mediaType};base64,${logo.data.toString('base64')}`,
   fit: [200, 60] as [number, number],
 })
@@ -184,13 +184,13 @@ export async function printsLogo(logo: Logo): Promise<boolean> {
 /** An IBAN as printed: in groups of four. */
 const printedIban = (iban: string) => iban.replace(/(.{4})(?=.)/g, '$1 ')
 
-const FOOTER_FONT_SIZE = 7
+export const FOOTER_FONT_SIZE = 7
 /** The height of a footer line, and how many characters fit on one. */
-const FOOTER_LINE_HEIGHT = 9.5
+export const FOOTER_LINE_HEIGHT = 9.5
 const FOOTER_LINE_CHARACTERS = 130
 
 /** How many lines the footer text takes: its own, and those a long one wraps into. */
-const footerLines = (text: string) =>
+export const footerLines = (text: string) =>
   text === ''
     ? 0
     : text
@@ -201,7 +201,7 @@ const footerLines = (text: string) =>
         )
 
 /** The table of the lines: a rule under the header and a thin one under each line. */
-const lineTable = {
+export const lineTable = {
   hLineWidth: (row: number) => (row === 0 ? 0 : row === 1 ? 1 : 0.5),
   vLineWidth: () => 0,
   hLineColor: (row: number) => (row === 1 ? '#000000' : '#bbbbbb'),

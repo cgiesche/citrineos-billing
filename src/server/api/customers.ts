@@ -20,6 +20,8 @@ import type { Db } from '../db/client.ts'
 import {
   assignments,
   authorizations,
+  chargingReceiptLines,
+  chargingReceipts,
   costBasisChanges,
   customers,
   householdPrices,
@@ -111,14 +113,23 @@ function declared<D extends z.infer<typeof masterData>>(data: D, jurisdiction: J
 }
 
 /**
- * The Transactions of an Assignment that are on an Invoice of its Customer,
- * each with its start day and whether the Invoice is issued.
+ * The Transactions of an Assignment that are on an Invoice of its Customer or
+ * on a Charging Receipt of the Assignment, each with its start day and
+ * whether the document is issued.
  */
 async function invoicedDays(
   db: Db,
-  assignment: DayRange & { customerId: string; authorizationId: string },
+  assignment: DayRange & { id: string; customerId: string; authorizationId: string },
   timeZone: string,
 ): Promise<InvoicedDay[]> {
+  const receiptLines = await db
+    .select({ startedAt: transactions.startedAt, state: chargingReceipts.state })
+    .from(chargingReceiptLines)
+    .innerJoin(chargingReceipts, eq(chargingReceipts.id, chargingReceiptLines.chargingReceiptId))
+    .innerJoin(transactions, eq(transactions.id, chargingReceiptLines.transactionId))
+    .where(
+      and(eq(chargingReceipts.assignmentId, assignment.id), not(chargingReceiptLines.released)),
+    )
   const lines = await db
     .select({ startedAt: transactions.startedAt, state: invoices.state })
     .from(invoiceLines)
@@ -132,7 +143,7 @@ async function invoicedDays(
         not(invoiceLines.released),
       ),
     )
-  return lines
+  return [...lines, ...receiptLines]
     .map(({ startedAt, state }) => ({ day: dayOf(startedAt, timeZone), state }))
     .filter(({ day: startDay }) => covers(assignment, startDay))
 }
@@ -576,6 +587,12 @@ export const assignmentsRouter = router({
         await invoicedDays(tx, assignment, ctx.timeZone),
       )
       if (refusal) return refuse(refusal)
+      // Its Charging Receipt Drafts lose every line with it, and so are deleted.
+      await tx
+        .delete(chargingReceipts)
+        .where(
+          and(eq(chargingReceipts.assignmentId, input.id), eq(chargingReceipts.state, 'draft')),
+        )
       await tx.delete(assignments).where(eq(assignments.id, input.id))
       await settleDrafts(tx, ctx.timeZone)
     })

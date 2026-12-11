@@ -9,6 +9,7 @@ import {
   invoices,
   transactions,
 } from '../db/schema.ts'
+import { settleChargingReceiptDrafts } from '../receipts/drafts.ts'
 import { draftLineOf, linesLeaving } from './draft-lines.ts'
 import { tariffResolution } from './tariffs.ts'
 
@@ -21,9 +22,16 @@ type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
  * warning, and a Draft that loses its last line is deleted. Whatever takes a
  * line away calls this before its transaction ends: a dismissal, a change to
  * an Assignment or an Exemption, a release, a sync. Blocked lines stay; they
- * are not stored but follow from the copy whenever the Draft is shown.
+ * are not stored but follow from the copy whenever the Draft is shown. The
+ * Drafts of both kinds of document follow: Invoices first, then Charging
+ * Receipts, always in that order.
  */
 export async function settleDrafts(tx: Transaction, timeZone: string): Promise<void> {
+  await settleInvoiceDrafts(tx, timeZone)
+  await settleChargingReceiptDrafts(tx, timeZone)
+}
+
+async function settleInvoiceDrafts(tx: Transaction, timeZone: string): Promise<void> {
   // Holds the Drafts, so that none is issued with a line that is about to leave.
   const drafts = await tx
     .select({ id: invoices.id, customerId: invoices.customerId })

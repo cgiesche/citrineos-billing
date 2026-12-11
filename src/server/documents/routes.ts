@@ -4,10 +4,13 @@ import { z } from 'zod'
 import type { SessionUser } from '../auth/sessions.ts'
 import type { Invoicing } from '../invoicing/invoices.ts'
 import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
+import type { ChargingReceipts } from '../receipts/charging-receipts.ts'
+import { chargingReceiptTexts } from './charging-receipt-texts.ts'
 import { correctionFileName, invoiceTexts } from './invoice-texts.ts'
 
 type Options = {
   invoicing: Invoicing
+  chargingReceipts: ChargingReceipts
   /** Names the correction document, and so its file. */
   jurisdiction: Jurisdiction
   userOf: (request: FastifyRequest) => Promise<SessionUser | undefined>
@@ -16,12 +19,12 @@ type Options = {
 /**
  * The PDFs, served as files to a browser with a session: the preview of a
  * Draft, rendered for each request and never stored, and the stored original
- * of an issued Invoice or Cancellation Invoice. Looking at either records
- * nothing. A file is named in the language of its document.
+ * of an issued Invoice, Cancellation Invoice or Charging Receipt. Looking at
+ * either records nothing. A file is named in the language of its document.
  */
 export function registerDocumentFiles(
   app: FastifyInstance,
-  { invoicing, jurisdiction, userOf }: Options,
+  { invoicing, chargingReceipts, jurisdiction, userOf }: Options,
 ) {
   const pdf = (reply: FastifyReply, fileName: string, body: Buffer) =>
     reply
@@ -30,7 +33,7 @@ export function registerDocumentFiles(
       .header('cache-control', 'private, no-store')
       .send(body)
 
-  const invoiceId = async (request: FastifyRequest, reply: FastifyReply) => {
+  const documentId = async (request: FastifyRequest, reply: FastifyReply) => {
     if (!(await userOf(request))) {
       reply.code(401).send({ error: 'Unauthorized' })
       return undefined
@@ -41,7 +44,7 @@ export function registerDocumentFiles(
   }
 
   app.get('/files/invoices/:id/preview.pdf', async (request, reply) => {
-    const id = await invoiceId(request, reply)
+    const id = await documentId(request, reply)
     if (!id) return reply
     try {
       const preview = await invoicing.previewPdf(id)
@@ -54,7 +57,7 @@ export function registerDocumentFiles(
   })
 
   app.get('/files/invoices/:id/invoice.pdf', async (request, reply) => {
-    const id = await invoiceId(request, reply)
+    const id = await documentId(request, reply)
     if (!id) return reply
     const stored = await invoicing.storedPdf(id)
     if (!stored) return reply.code(404).send({ error: 'Not Found' })
@@ -63,5 +66,26 @@ export function registerDocumentFiles(
         ? correctionFileName(jurisdiction.cancellationInvoice.title[stored.language], stored.number)
         : invoiceTexts[stored.language].fileName(stored.number)
     return pdf(reply, fileName, stored.pdf)
+  })
+
+  app.get('/files/charging-receipts/:id/preview.pdf', async (request, reply) => {
+    const id = await documentId(request, reply)
+    if (!id) return reply
+    try {
+      const preview = await chargingReceipts.previewPdf(id)
+      return pdf(reply, chargingReceiptTexts[preview.language].fileName(null), preview.pdf)
+    } catch (error) {
+      // Not there, or no Draft any more.
+      if (error instanceof TRPCError) return reply.code(404).send({ error: 'Not Found' })
+      throw error
+    }
+  })
+
+  app.get('/files/charging-receipts/:id/charging-receipt.pdf', async (request, reply) => {
+    const id = await documentId(request, reply)
+    if (!id) return reply
+    const stored = await chargingReceipts.storedPdf(id)
+    if (!stored) return reply.code(404).send({ error: 'Not Found' })
+    return pdf(reply, chargingReceiptTexts[stored.language].fileName(stored.number), stored.pdf)
   })
 }

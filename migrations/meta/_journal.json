@@ -99,6 +99,13 @@
       "when": 1796991476293,
       "tag": "0013_receipt_only_cost_basis",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1796991929841,
+      "tag": "0014_charging_receipt",
+      "breakpoints": true
     }
   ]
 }

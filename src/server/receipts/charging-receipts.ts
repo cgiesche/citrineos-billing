@@ -1,0 +1,883 @@
+import { createHash } from 'node:crypto'
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  gte,
+  isNull,
+  lt,
+  not,
+  notExists,
+  sql,
+} from 'drizzle-orm'
+import type { LineBlock } from '../../shared/conditions.ts'
+import type { Language } from '../../shared/i18n/index.ts'
+import { refuse } from '../api/trpc.ts'
+import type { SessionUser } from '../auth/sessions.ts'
+import { type CostBasis, methodOn } from '../billing/cost-basis.ts'
+import { costBasisResolution } from '../billing/cost-basis-resolution.ts'
+import { releaseInForce } from '../billing/releases.ts'
+import {
+  billedQuantityWh,
+  covers,
+  type Day,
+  dayOf,
+  formatKwh,
+  formatUnitPrice,
+  holdReasonOf,
+  labelOf,
+  type Period,
+} from '../billing/rules.ts'
+import { missingInvoiceFields } from '../billing/tax.ts'
+import type { Database, Db } from '../db/client.ts'
+import {
+  assignments,
+  authorizations,
+  chargingReceiptLines,
+  chargingReceipts,
+  customers,
+  dismissals,
+  type FrozenCostBasis,
+  type FrozenIssuer,
+  type FrozenReceiptStation,
+  type FrozenRecipient,
+  invoiceLines,
+  type OverrideUse,
+  stations,
+  transactions,
+  users,
+} from '../db/schema.ts'
+import {
+  type ChargingReceiptDocument,
+  chargingReceiptLegal,
+  renderChargingReceiptPdf,
+} from '../documents/charging-receipt-pdf.ts'
+import { currentOperator } from '../invoicing/invoices.ts'
+import { assignNumber } from '../invoicing/number-ranges.ts'
+import type { Jurisdiction, StatutoryCostBasis } from '../jurisdiction/jurisdiction.ts'
+import {
+  householdPricesIn,
+  type MonthlySubtotal,
+  monthlySubtotals,
+  receiptPeriods,
+  receiptTotalCents,
+  type ValuedLine,
+  valueLines,
+} from './receipt-lines.ts'
+
+/**
+ * Charging Receipts from Draft to Issue (spec sections 5.1 to 5.3 and 5.6,
+ * ADR 0006). A Draft names its Transactions and nothing else: lines and
+ * total are valued by the Cost Basis of its Assignment whenever it is shown.
+ * Issue freezes them, with the Customer, the Operator and the Assignment's
+ * vehicle and employer, and stores the PDF. A Charging Receipt has no Tax
+ * Regime and no payment status.
+ */
+
+/** The instance: its clock, its time zone and its Jurisdiction. */
+type Clock = { timeZone: string; now: () => Date; jurisdiction: Jurisdiction }
+
+/**
+ * Why a Draft cannot be issued: Operator name or address, Customer name or
+ * the vehicle reference is missing, the Draft has a blocked line, or the
+ * statutory Cost Basis has no value for the year (spec sections 5.2, 5.6).
+ */
+export type ReceiptIssueBlocker =
+  | 'operatorName'
+  | 'operatorAddress'
+  | 'customerName'
+  | 'vehicleReference'
+  | 'blockedLine'
+  | 'referenceValueMissing'
+
+/** A statutory value a Draft needs and does not find: which one, and for which year. */
+export type MissingStatutoryValue = {
+  series: string
+  name: StatutoryCostBasis['name']
+  year: number
+}
+
+export type ChargingReceiptLineView = {
+  transactionId: string
+  startedAt: string
+  endedAt: string | null
+  stationName: string
+  label: string
+  meterStartWh: number | null
+  meterStopWh: number | null
+  /** kWh with 3 decimals; absent on a blocked line. */
+  quantity: string | null
+  /** Per kWh, with 4 decimals; absent with quantity only. */
+  unitPrice: string | null
+  /** Gross; absent with quantity only. */
+  amountCents: number | null
+  /** On a Draft: why this is a blocked line, which has no value. */
+  blockedBy: LineBlock | null
+}
+
+export type ChargingReceiptView = {
+  id: string
+  state: 'draft' | 'issued'
+  number: string | null
+  /** The Receipt Period. */
+  period: Period
+  issuedOn: Day | null
+  issuedAt: string | null
+  /** The name of the User who issued it. */
+  issuedBy: string | null
+  pdfSha256: string | null
+  assignmentId: string
+  customerId: string
+  /** The document language of the Customer as of now on a Draft, as frozen on an issued one. */
+  language: Language
+  /** The Customer: as of now on a Draft, as frozen on an issued Charging Receipt. */
+  customer: FrozenRecipient
+  /** The Operator: as of now on a Draft, as frozen on an issued Charging Receipt. */
+  operator: FrozenIssuer
+  // Of the Assignment: as of now on a Draft, as frozen on an issued Charging Receipt.
+  vehicleReference: string
+  employerName: string
+  employerAddress: string
+  costBasis: FrozenCostBasis
+  lines: ChargingReceiptLineView[]
+  /** Per calendar month, where the Receipt Period covers several. */
+  subtotals: MonthlySubtotal[]
+  /** Absent with quantity only, which has no money total. */
+  totalCents: number | null
+  issueBlockedBy: ReceiptIssueBlocker[]
+  /** With the blocker `referenceValueMissing`: what is missing. */
+  missingReferenceValues: MissingStatutoryValue[]
+  /** On a Draft: how many Unreceipted Transactions of its Assignment and period a refresh would pull in. */
+  refreshable: number
+}
+
+/** The unit of every quantity: kWh, by UN/ECE Recommendation 20. */
+const UNIT_CODE = 'KWH'
+
+type ReceiptRow = Omit<typeof chargingReceipts.$inferSelect, 'pdf'>
+type AssignmentRow = typeof assignments.$inferSelect
+
+/** Every column of a Charging Receipt but the PDF, which only the download reads. */
+const { pdf: _pdf, ...withoutPdf } = getTableColumns(chargingReceipts)
+
+async function receiptRow(db: Db, id: string, lock = false): Promise<ReceiptRow> {
+  const query = db.select(withoutPdf).from(chargingReceipts).where(eq(chargingReceipts.id, id))
+  const [receipt] = await (lock ? query.for('update') : query)
+  return receipt ?? refuse('notFound')
+}
+
+/** The Stations of the lines in the order of the lines, each once. */
+function stationsOf(lines: readonly FrozenReceiptStation[]): FrozenReceiptStation[] {
+  const named = new Map<string, FrozenReceiptStation>()
+  for (const { name, meterSerialNumber, meteringStatement } of lines) {
+    // A Station whose meter serial number changed between two of its Transactions is named with both.
+    const station = { name, meterSerialNumber, meteringStatement }
+    const key = JSON.stringify(station)
+    if (!named.has(key)) named.set(key, station)
+  }
+  return [...named.values()]
+}
+
+/** What the Cost Basis block states for a Receipt Period, as the Cost Basis is now. */
+function costBasisOfPeriod(
+  costBasis: CostBasis,
+  period: Period,
+  statutoryCostBases: readonly StatutoryCostBasis[],
+  valuationOn: (costBasis: CostBasis, day: Day) => { unitPriceE4: number | null } | undefined,
+): FrozenCostBasis {
+  // One method per Receipt Period: a method changes only where a period ends.
+  const method = methodOn(costBasis, period.from)
+  const valueE4 = statutoryCostBases.some((each) => each.code === method)
+    ? valuationOn(costBasis, period.from)?.unitPriceE4
+    : undefined
+  return {
+    method,
+    statutory:
+      valueE4 === undefined || valueE4 === null
+        ? null
+        : { year: Number(period.from.slice(0, 4)), valueE4 },
+    householdPrices:
+      method === 'householdSupplierPrice'
+        ? householdPricesIn(period, costBasis.householdPrices).map(({ validFrom, priceE4 }) => ({
+            validFrom,
+            priceE4,
+          }))
+        : [],
+  }
+}
+
+/** A Draft as it stands now: valued lines, total, parties and what blocks Issue. */
+async function draftContent(db: Db, receipt: ReceiptRow, clock: Clock) {
+  const [found] = await db
+    .select({ assignment: assignments, customer: customers })
+    .from(assignments)
+    .innerJoin(customers, eq(customers.id, assignments.customerId))
+    .where(eq(assignments.id, receipt.assignmentId))
+  if (!found) throw new Error(`Charging Receipt ${receipt.id} has no Assignment`)
+  const { assignment, customer } = found
+  const sources = await db
+    .select({
+      lineId: chargingReceiptLines.id,
+      transactionId: transactions.id,
+      startedAt: transactions.startedAt,
+      endedAt: transactions.endedAt,
+      stationName: transactions.stationName,
+      meterSerialNumber: transactions.meterSerialNumber,
+      meteringStatement: stations.meteringStatement,
+      meterStartWh: transactions.meterStartWh,
+      meterStopWh: transactions.meterStopWh,
+      citrineosTotalKwh: transactions.citrineosTotalKwh,
+      released: releaseInForce,
+      rawToken: transactions.rawToken,
+      operatorLabel: authorizations.operatorLabel,
+      citrineosName: authorizations.citrineosName,
+      tokenValue: authorizations.tokenValue,
+    })
+    .from(chargingReceiptLines)
+    .innerJoin(transactions, eq(transactions.id, chargingReceiptLines.transactionId))
+    .leftJoin(authorizations, eq(authorizations.id, transactions.authorizationId))
+    .leftJoin(stations, eq(stations.citrineosId, transactions.citrineosStationId))
+    .where(eq(chargingReceiptLines.chargingReceiptId, receipt.id))
+  const { jurisdiction, timeZone } = clock
+  const costBases = await costBasisResolution(db, jurisdiction)
+  const costBasis = costBases.costBasisOf(assignment)
+  if (!costBasis) throw new Error(`Assignment ${assignment.id} has no Cost Basis`)
+  const period = { from: receipt.periodFrom, to: receipt.periodTo }
+
+  const lines = valueLines(
+    sources.map(
+      ({
+        operatorLabel,
+        citrineosName,
+        tokenValue,
+        rawToken,
+        stationName,
+        meteringStatement,
+        ...source
+      }) => ({
+        ...source,
+        stationName: stationName ?? '',
+        // A Station the sync never saw, or one CitrineOS has deleted, has no statement.
+        meteringStatement: meteringStatement ?? ('notStated' as const),
+        label:
+          tokenValue === null
+            ? (rawToken ?? '')
+            : labelOf({ operatorLabel, citrineosName, tokenValue }),
+      }),
+    ),
+    // The Cost Basis as it is now values the start day.
+    {
+      valuationOf: (source) => costBases.valuationOn(costBasis, dayOf(source.startedAt, timeZone)),
+    },
+  )
+  const valued = lines.flatMap((line) => (line.valued ? [{ ...line, valued: line.valued }] : []))
+  const frozenCostBasis = costBasisOfPeriod(
+    costBasis,
+    period,
+    jurisdiction.statutoryCostBases,
+    costBases.valuationOn,
+  )
+  const statutory = jurisdiction.statutoryCostBases.find(
+    (each) => each.code === frozenCostBasis.method,
+  )
+  // The years of the lines the statutory method has no value for: no other year stands in.
+  const missingReferenceValues: MissingStatutoryValue[] = statutory
+    ? [
+        ...new Set(
+          lines.flatMap((line) => {
+            const startDay = dayOf(line.startedAt, timeZone)
+            return costBases.valuationOn(costBasis, startDay) ? [] : [Number(startDay.slice(0, 4))]
+          }),
+        ),
+      ]
+        .sort()
+        .map((year) => ({ series: statutory.values.key, name: statutory.name, year }))
+    : []
+  // Which values came from an Override: recorded at Issue, printed nowhere.
+  const overridesUsed: OverrideUse[] = statutory
+    ? [
+        ...new Map(
+          valued.flatMap(({ valued: { overrideId, unitPriceE4 } }) =>
+            overrideId !== null && unitPriceE4 !== null
+              ? [
+                  [
+                    overrideId,
+                    { series: statutory.values.key, overrideId, value: unitPriceE4 },
+                  ] as const,
+                ]
+              : [],
+          ),
+        ).values(),
+      ]
+    : []
+
+  // A document issued now has the document language of its Customer.
+  const language = customer.documentLanguage
+  const { seller, logo } = await currentOperator(db, language)
+  // A Charging Receipt names the Operator without tax identifiers and bank details.
+  const { taxIdentifiers: _taxIdentifiers, bank: _bank, ...issuer } = seller
+  const recipient: FrozenRecipient = {
+    customerNumber: customer.customerNumber,
+    name: customer.name,
+    street: customer.street,
+    postalCode: customer.postalCode,
+    city: customer.city,
+    country: customer.country,
+  }
+  const issueBlockedBy: ReceiptIssueBlocker[] = [
+    // Customer address and employer are optional.
+    ...missingInvoiceFields(
+      ['operatorName', 'operatorAddress', 'customerName'] as const,
+      [],
+      { ...issuer, taxIdentifiers: [] },
+      recipient,
+    ).flatMap((field) =>
+      field === 'operatorName' || field === 'operatorAddress' || field === 'customerName'
+        ? [field]
+        : [],
+    ),
+    ...(assignment.vehicleReference.trim() === '' ? (['vehicleReference'] as const) : []),
+    ...(lines.some((line) => !line.valued) ? (['blockedLine'] as const) : []),
+    ...(missingReferenceValues.length > 0 ? (['referenceValueMissing'] as const) : []),
+  ]
+  return {
+    assignment,
+    customerId: customer.id,
+    lines,
+    // Of the lines a document prints: those that have a value.
+    stations: stationsOf(valued.map((line) => ({ ...line, name: line.stationName }))),
+    subtotals: monthlySubtotals(
+      period,
+      valued.map(({ startedAt, valued: { quantityWh, amountCents } }) => ({
+        startedAt,
+        quantityWh,
+        amountCents,
+      })),
+      timeZone,
+    ),
+    totalCents: frozenCostBasis.method === 'quantityOnly' ? null : receiptTotalCents(lines),
+    costBasis: frozenCostBasis,
+    language,
+    issuer,
+    logo,
+    recipient,
+    vehicleReference: assignment.vehicleReference,
+    employerName: assignment.employerName,
+    employerAddress: assignment.employerAddress,
+    missingReferenceValues,
+    overridesUsed,
+    issueBlockedBy,
+  }
+}
+
+type DraftContent = Awaited<ReturnType<typeof draftContent>>
+
+/** Why a line has no value: its Transaction is held, or the Cost Basis has no value for it. */
+function blockOf(line: ValuedLine): LineBlock {
+  const hold = billedQuantityWh(line) === undefined ? holdReasonOf(line) : undefined
+  return hold ? { reason: 'held', hold } : { reason: 'noPrice' }
+}
+
+const lineView = (line: ValuedLine): ChargingReceiptLineView => ({
+  transactionId: line.transactionId,
+  startedAt: line.startedAt.toISOString(),
+  endedAt: line.endedAt?.toISOString() ?? null,
+  stationName: line.stationName,
+  label: line.label,
+  meterStartWh: line.meterStartWh,
+  meterStopWh: line.meterStopWh,
+  quantity: line.valued ? formatKwh(line.valued.quantityWh) : null,
+  unitPrice:
+    line.valued && line.valued.unitPriceE4 !== null
+      ? formatUnitPrice(line.valued.unitPriceE4)
+      : null,
+  amountCents: line.valued?.amountCents ?? null,
+  blockedBy: line.valued ? null : blockOf(line),
+})
+
+/** What the layout prints of a Draft: the lines that have a value. */
+function documentOf(
+  receipt: ReceiptRow,
+  content: DraftContent,
+  issue: { number: string; issuedOn: Day } | undefined,
+  { timeZone, jurisdiction }: Clock,
+): ChargingReceiptDocument {
+  return {
+    language: content.language,
+    legal: chargingReceiptLegal(jurisdiction, content.language),
+    number: issue?.number ?? null,
+    issuedOn: issue?.issuedOn ?? null,
+    period: { from: receipt.periodFrom, to: receipt.periodTo },
+    timeZone,
+    issuer: content.issuer,
+    logo: content.logo,
+    recipient: content.recipient,
+    vehicleReference: content.vehicleReference,
+    employerName: content.employerName,
+    employerAddress: content.employerAddress,
+    stations: content.stations,
+    costBasis: content.costBasis,
+    subtotals: content.subtotals,
+    totalCents: content.totalCents,
+    lines: content.lines.flatMap((line) =>
+      line.valued && line.meterStartWh !== null && line.meterStopWh !== null
+        ? [
+            {
+              startedAt: line.startedAt,
+              endedAt: line.endedAt,
+              stationName: line.stationName,
+              label: line.label,
+              meterStartWh: line.meterStartWh,
+              meterStopWh: line.meterStopWh,
+              quantityWh: line.valued.quantityWh,
+              unitPriceE4: line.valued.unitPriceE4,
+              amountCents: line.valued.amountCents,
+            },
+          ]
+        : [],
+    ),
+  }
+}
+
+/**
+ * The Unreceipted Transactions of a receipt-only Assignment whose start day
+ * lies in a Receipt Period, in the order of their start times: what a new
+ * Draft holds, and what a refresh pulls in. A Transaction that is held, has
+ * no Cost Basis value or a quantity of zero, is dismissed, or is on a Draft
+ * or an issued document is never among them.
+ */
+async function unreceiptedOf(db: Db, assignment: AssignmentRow, period: Period, clock: Clock) {
+  // A day of the time zone lies within a day either side of the same day in UTC.
+  const dayMs = 24 * 60 * 60 * 1000
+  const earliest = new Date(new Date(`${period.from}T00:00:00Z`).getTime() - dayMs)
+  const latest = new Date(new Date(`${period.to}T00:00:00Z`).getTime() + 2 * dayMs)
+  const free = await db
+    .select({ ...getTableColumns(transactions), released: releaseInForce })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.authorizationId, assignment.authorizationId),
+        gte(transactions.startedAt, earliest),
+        lt(transactions.startedAt, latest),
+        // On no other Draft and no issued Charging Receipt.
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(chargingReceiptLines)
+            .where(
+              and(
+                eq(chargingReceiptLines.transactionId, transactions.id),
+                not(chargingReceiptLines.released),
+              ),
+            ),
+        ),
+        // On an Invoice or on a Charging Receipt, never both.
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(invoiceLines)
+            .where(
+              and(eq(invoiceLines.transactionId, transactions.id), not(invoiceLines.released)),
+            ),
+        ),
+        // A Dismissed Transaction reaches no Draft.
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(dismissals)
+            .where(
+              and(eq(dismissals.transactionId, transactions.id), isNull(dismissals.restoredAt)),
+            ),
+        ),
+      ),
+    )
+    .orderBy(asc(transactions.startedAt))
+  const costBases = await costBasisResolution(db, clock.jurisdiction)
+  const costBasis = costBases.costBasisOf(assignment)
+  if (!costBasis) return []
+  return free.filter((transaction) => {
+    const startDay = dayOf(transaction.startedAt, clock.timeZone)
+    if (startDay < period.from || startDay > period.to) return false
+    // The periods of an Authorization never overlap: no Exemption covers a day the Assignment covers.
+    if (!covers(assignment, startDay)) return false
+    // Nothing is valued at 0 by omission.
+    if (!costBases.valuationOn(costBasis, startDay)) return false
+    return (billedQuantityWh(transaction) ?? 0) > 0
+  })
+}
+
+export function chargingReceiptsOf(db: Database, clock: Clock) {
+  const service = {
+    /**
+     * Creates the Drafts of a receipt-only Assignment for a span of days: one
+     * per Receipt Period of the span that has Unreceipted Transactions, so two
+     * where the span crosses a boundary the Jurisdiction sets (Germany: the
+     * turn of a calendar year). Refuses when there are none at all, since a
+     * Draft never exists without lines.
+     */
+    async createDrafts(assignmentId: string, span: Period): Promise<{ ids: string[] }> {
+      return db.transaction(async (tx) => {
+        const [assignment] = await tx
+          .select()
+          .from(assignments)
+          .where(eq(assignments.id, assignmentId))
+        if (!assignment) return refuse('notFound')
+        if (assignment.billingMode !== 'receiptOnly') return refuse('assignmentNotReceiptOnly')
+        const ids: string[] = []
+        for (const period of receiptPeriods(
+          span,
+          clock.jurisdiction.chargingReceipt.lastDayOfReceiptPeriod,
+        )) {
+          const chosen = await unreceiptedOf(tx, assignment, period, clock)
+          if (chosen.length === 0) continue
+          const [draft] = await tx
+            .insert(chargingReceipts)
+            .values({
+              assignmentId,
+              periodFrom: period.from,
+              periodTo: period.to,
+              createdAt: clock.now(),
+            })
+            .returning({ id: chargingReceipts.id })
+          if (!draft) throw new Error('the Draft was not written')
+          await tx.insert(chargingReceiptLines).values(
+            chosen.map((transaction) => ({
+              chargingReceiptId: draft.id,
+              transactionId: transaction.id,
+            })),
+          )
+          ids.push(draft.id)
+        }
+        if (ids.length === 0) return refuse('noTransactionsForDraft')
+        return { ids }
+      })
+    },
+
+    /** A Draft valued as of now, or an issued Charging Receipt as frozen. */
+    async get(id: string): Promise<ChargingReceiptView> {
+      const receipt = await receiptRow(db, id)
+      const base = {
+        id: receipt.id,
+        state: receipt.state,
+        number: receipt.number,
+        period: { from: receipt.periodFrom, to: receipt.periodTo },
+        issuedOn: receipt.issuedOn,
+        issuedAt: receipt.issuedAt?.toISOString() ?? null,
+        pdfSha256: receipt.pdfSha256,
+        assignmentId: receipt.assignmentId,
+      }
+      if (receipt.state === 'draft') {
+        const content = await draftContent(db, receipt, clock)
+        return {
+          ...base,
+          issuedBy: null,
+          customerId: content.customerId,
+          language: content.language,
+          customer: content.recipient,
+          operator: content.issuer,
+          vehicleReference: content.vehicleReference,
+          employerName: content.employerName,
+          employerAddress: content.employerAddress,
+          costBasis: content.costBasis,
+          lines: content.lines.map(lineView),
+          subtotals: content.subtotals,
+          totalCents: content.totalCents,
+          issueBlockedBy: content.issueBlockedBy,
+          missingReferenceValues: content.missingReferenceValues,
+          refreshable: (await unreceiptedOf(db, content.assignment, base.period, clock)).length,
+        }
+      }
+
+      const frozen = await db
+        .select()
+        .from(chargingReceiptLines)
+        .where(eq(chargingReceiptLines.chargingReceiptId, id))
+        .orderBy(asc(chargingReceiptLines.position))
+      const [assignment] = await db
+        .select({ customerId: assignments.customerId })
+        .from(assignments)
+        .where(eq(assignments.id, receipt.assignmentId))
+      const [issuer] = receipt.issuedBy
+        ? await db
+            .select({ displayName: users.displayName })
+            .from(users)
+            .where(eq(users.id, receipt.issuedBy))
+        : []
+      const { recipient, issuer: operator, language, costBasis, timeZone } = receipt
+      if (!assignment || !recipient || !operator || !language || !costBasis || !timeZone)
+        throw new Error(`issued Charging Receipt ${id} is incomplete`)
+      return {
+        ...base,
+        issuedBy: issuer?.displayName ?? null,
+        customerId: assignment.customerId,
+        language,
+        customer: recipient,
+        operator,
+        vehicleReference: receipt.vehicleReference ?? '',
+        employerName: receipt.employerName ?? '',
+        employerAddress: receipt.employerAddress ?? '',
+        costBasis,
+        lines: frozen.map((line) => ({
+          transactionId: line.transactionId,
+          startedAt: line.startedAt?.toISOString() ?? '',
+          endedAt: line.endedAt?.toISOString() ?? null,
+          stationName: line.stationName ?? '',
+          label: line.label ?? '',
+          meterStartWh: line.meterStartWh,
+          meterStopWh: line.meterStopWh,
+          quantity: line.quantity,
+          unitPrice: line.unitPrice,
+          amountCents: line.amountCents,
+          blockedBy: null,
+        })),
+        subtotals: monthlySubtotals(
+          base.period,
+          frozen.flatMap((line) =>
+            line.startedAt && line.quantity !== null
+              ? [
+                  {
+                    startedAt: line.startedAt,
+                    quantityWh: Math.round(Number(line.quantity) * 1000),
+                    amountCents: line.amountCents,
+                  },
+                ]
+              : [],
+          ),
+          // The time zone that decided the days of the document.
+          timeZone,
+        ),
+        totalCents: receipt.totalCents,
+        issueBlockedBy: [],
+        missingReferenceValues: [],
+        refreshable: 0,
+      }
+    },
+
+    /** Drafts and issued Charging Receipts, the newest first, optionally of one Customer. */
+    async list(filter: { customerId?: string } = {}) {
+      const rows = await db
+        .select({
+          receipt: withoutPdf,
+          customer: customers,
+          vehicleReference: assignments.vehicleReference,
+        })
+        .from(chargingReceipts)
+        .innerJoin(assignments, eq(assignments.id, chargingReceipts.assignmentId))
+        .innerJoin(customers, eq(customers.id, assignments.customerId))
+        .where(filter.customerId ? eq(assignments.customerId, filter.customerId) : undefined)
+        .orderBy(desc(chargingReceipts.createdAt), desc(chargingReceipts.number))
+      return Promise.all(
+        rows.map(async ({ receipt, customer, vehicleReference }) => {
+          const draft =
+            receipt.state === 'draft' ? await draftContent(db, receipt, clock) : undefined
+          return {
+            id: receipt.id,
+            state: receipt.state,
+            number: receipt.number,
+            period: { from: receipt.periodFrom, to: receipt.periodTo },
+            issuedOn: receipt.issuedOn,
+            assignmentId: receipt.assignmentId,
+            customerId: customer.id,
+            customerName: receipt.recipient?.name ?? customer.name,
+            customerNumber: customer.customerNumber,
+            vehicleReference: receipt.vehicleReference ?? vehicleReference,
+            /** Absent with quantity only, which has no money total. */
+            totalCents: draft ? draft.totalCents : receipt.totalCents,
+            issueBlocked: draft ? draft.issueBlockedBy.length > 0 : false,
+            /** A Draft with a blocked line: it cannot be issued until the line is dealt with. */
+            blockedLine: draft ? draft.lines.some((line) => !line.valued) : false,
+          }
+        }),
+      )
+    },
+
+    /** Deletes a Draft; its Transactions can be on another Draft afterwards. */
+    async deleteDraft(id: string): Promise<void> {
+      await db.transaction(async (tx) => {
+        const receipt = await receiptRow(tx, id, true)
+        if (receipt.state !== 'draft') refuse('notADraft')
+        await tx.delete(chargingReceipts).where(eq(chargingReceipts.id, id))
+      })
+    },
+
+    /**
+     * Refreshes a Draft: pulls in the Unreceipted Transactions of its
+     * Assignment and period, those that came after it was created and those
+     * removed from it since, unless they are dismissed.
+     */
+    async refreshDraft(id: string): Promise<{ added: number }> {
+      return db.transaction(async (tx) => {
+        const receipt = await receiptRow(tx, id, true)
+        if (receipt.state !== 'draft') refuse('notADraft')
+        const [assignment] = await tx
+          .select()
+          .from(assignments)
+          .where(eq(assignments.id, receipt.assignmentId))
+        if (!assignment) throw new Error(`Charging Receipt ${id} has no Assignment`)
+        const found = await unreceiptedOf(
+          tx,
+          assignment,
+          { from: receipt.periodFrom, to: receipt.periodTo },
+          clock,
+        )
+        if (found.length > 0) {
+          await tx.insert(chargingReceiptLines).values(
+            found.map((transaction) => ({
+              chargingReceiptId: id,
+              transactionId: transaction.id,
+            })),
+          )
+        }
+        return { added: found.length }
+      })
+    },
+
+    /**
+     * Removes a Transaction from a Draft by hand, a blocked line included; it
+     * is whatever it is without the Draft again, an Unreceipted Transaction as
+     * a rule. A Draft that loses its last line this way is deleted at once.
+     */
+    async removeLine(id: string, transactionId: string): Promise<{ draftDeleted: boolean }> {
+      return db.transaction(async (tx) => {
+        const receipt = await receiptRow(tx, id, true)
+        if (receipt.state !== 'draft') refuse('notADraft')
+        const removed = await tx
+          .delete(chargingReceiptLines)
+          .where(
+            and(
+              eq(chargingReceiptLines.chargingReceiptId, id),
+              eq(chargingReceiptLines.transactionId, transactionId),
+            ),
+          )
+          .returning({ id: chargingReceiptLines.id })
+        if (removed.length === 0) refuse('notFound')
+        const [left] = await tx
+          .select({ id: chargingReceiptLines.id })
+          .from(chargingReceiptLines)
+          .where(eq(chargingReceiptLines.chargingReceiptId, id))
+          .limit(1)
+        if (left) return { draftDeleted: false }
+        await tx.delete(chargingReceipts).where(eq(chargingReceipts.id, id))
+        return { draftDeleted: true }
+      })
+    },
+
+    /**
+     * The preview of a Draft: the real rendering, made now and stored nowhere,
+     * in the document language of the Customer as of now.
+     */
+    async previewPdf(id: string): Promise<{ language: Language; pdf: Buffer }> {
+      const receipt = await receiptRow(db, id)
+      if (receipt.state !== 'draft') refuse('notADraft')
+      const content = await draftContent(db, receipt, clock)
+      return {
+        language: content.language,
+        pdf: await renderChargingReceiptPdf(documentOf(receipt, content, undefined, clock)),
+      }
+    },
+
+    /** The stored original of an issued Charging Receipt. */
+    async storedPdf(
+      id: string,
+    ): Promise<{ number: string; language: Language; pdf: Buffer } | undefined> {
+      const [stored] = await db
+        .select({
+          number: chargingReceipts.number,
+          language: chargingReceipts.language,
+          pdf: chargingReceipts.pdf,
+        })
+        .from(chargingReceipts)
+        .where(and(eq(chargingReceipts.id, id), eq(chargingReceipts.state, 'issued')))
+      return stored?.number && stored.language && stored.pdf
+        ? { number: stored.number, language: stored.language, pdf: stored.pdf }
+        : undefined
+    },
+
+    /**
+     * Issue: the irreversible act of a User. It assigns the next number of the
+     * Charging Receipt range, sets the document date to today, freezes lines,
+     * Customer, the Operator's master data, the Assignment's vehicle and
+     * employer, the Cost Basis block and the language, renders the PDF and
+     * stores it with its SHA-256 hash, all or nothing: a refused Issue uses up
+     * no number.
+     */
+    async issue(id: string, user: SessionUser): Promise<void> {
+      await db.transaction(async (tx) => {
+        // Nothing of the Assignment changes from here on, its Cost Basis and its
+        // household prices included: a change that waited finds the Charging
+        // Receipt issued. The Assignment is held before the Draft, as a change
+        // to an Assignment holds them.
+        const { assignmentId } = await receiptRow(tx, id)
+        await tx
+          .select({ id: assignments.id })
+          .from(assignments)
+          .where(eq(assignments.id, assignmentId))
+          .for('no key update')
+        const receipt = await receiptRow(tx, id, true)
+        if (receipt.state !== 'draft') refuse('notADraft')
+        const content = await draftContent(tx, receipt, clock)
+        if (content.issueBlockedBy.length > 0) refuse('issueBlocked')
+
+        const issuedAt = clock.now()
+        const issuedOn = dayOf(issuedAt, clock.timeZone)
+        const number = await assignNumber(tx, 'chargingReceipt', issuedOn)
+
+        for (const [index, line] of content.lines.entries()) {
+          if (!line.valued) throw new Error('a blocked line reached Issue')
+          const { quantityWh, unitPriceE4, amountCents } = line.valued
+          await tx
+            .update(chargingReceiptLines)
+            .set({
+              position: index + 1,
+              startedAt: line.startedAt,
+              endedAt: line.endedAt,
+              stationName: line.stationName,
+              label: line.label,
+              meterStartWh: line.meterStartWh,
+              meterStopWh: line.meterStopWh,
+              quantity: formatKwh(quantityWh),
+              unitCode: UNIT_CODE,
+              unitPrice: unitPriceE4 === null ? null : formatUnitPrice(unitPriceE4),
+              amountCents,
+            })
+            .where(eq(chargingReceiptLines.id, line.lineId))
+        }
+
+        const pdf = await renderChargingReceiptPdf(
+          documentOf(receipt, content, { number, issuedOn }, clock),
+        )
+        await tx
+          .update(chargingReceipts)
+          .set({
+            state: 'issued',
+            number,
+            issuedOn,
+            issuedAt,
+            issuedBy: user.id,
+            jurisdiction: clock.jurisdiction.code,
+            timeZone: clock.timeZone,
+            currency: clock.jurisdiction.currency,
+            language: content.language,
+            issuer: content.issuer,
+            logoId: content.logo?.id ?? null,
+            recipient: content.recipient,
+            vehicleReference: content.vehicleReference,
+            employerName: content.employerName,
+            employerAddress: content.employerAddress,
+            costBasis: content.costBasis,
+            stations: content.stations,
+            totalCents: content.totalCents,
+            overridesUsed: content.overridesUsed,
+            pdf,
+            pdfSha256: createHash('sha256').update(pdf).digest('hex'),
+          })
+          .where(eq(chargingReceipts.id, id))
+      })
+    },
+  }
+  return service
+}
+
+export type ChargingReceipts = ReturnType<typeof chargingReceiptsOf>

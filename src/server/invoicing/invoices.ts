@@ -187,7 +187,7 @@ const UNIT_CODE = 'KWH'
  * freeze it: the seller with the footer text of that language, the logo and
  * the payment term.
  */
-async function currentOperator(db: Db, language: Language) {
+export async function currentOperator(db: Db, language: Language) {
   const [found] = await db
     .select({ row: operator, logo: logos })
     .from(operator)

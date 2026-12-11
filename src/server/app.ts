@@ -16,6 +16,7 @@ import { registerDocumentFiles } from './documents/routes.ts'
 import { invoicing } from './invoicing/invoices.ts'
 import { jurisdictions } from './jurisdiction/index.ts'
 import type { Jurisdiction } from './jurisdiction/jurisdiction.ts'
+import { chargingReceiptsOf } from './receipts/charging-receipts.ts'
 import { startPoll } from './sync/poll.ts'
 import { syncOperation } from './sync/sync.ts'
 
@@ -65,6 +66,7 @@ export async function buildApp(options: AppOptions) {
   registerLogin(app, { config, db, sessions, now })
   registerDocumentFiles(app, {
     invoicing: invoicing(db, { timeZone: config.timeZone, now, jurisdiction }),
+    chargingReceipts: chargingReceiptsOf(db, { timeZone: config.timeZone, now, jurisdiction }),
     jurisdiction,
     userOf: async (request) => sessionUserOf(sessions, request),
   })

@@ -3,6 +3,7 @@ import { allEntries } from './layout/navigation.ts'
 import { Shell } from './layout/Shell.tsx'
 import { AuthorizationDetail } from './pages/AuthorizationDetail.tsx'
 import { Authorizations } from './pages/Authorizations.tsx'
+import { ChargingReceiptDetail } from './pages/ChargingReceiptDetail.tsx'
 import { CustomerDetail } from './pages/CustomerDetail.tsx'
 import { Customers } from './pages/Customers.tsx'
 import { Documents } from './pages/Documents.tsx'
@@ -50,6 +51,7 @@ export function App() {
           <Route path="/authorizations/:id" element={<AuthorizationDetail />} />
           <Route path="/invoicing-run/:id" element={<InvoicingRun />} />
           <Route path="/documents/:id" element={<InvoiceDetail />} />
+          <Route path="/charging-receipts/:id" element={<ChargingReceiptDetail />} />
           <Route path="/tariffs/:id" element={<TariffDetail />} />
           <Route path="/more" element={<More />} />
           <Route path="*" element={<NotFound />} />
