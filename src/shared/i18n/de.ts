@@ -457,6 +457,12 @@ export const de = {
     download: 'Export herunterladen',
     invalidSpan: 'Die Spanne endet vor ihrem Beginn.',
   },
+  customerDataExport: {
+    title: 'Kundendaten exportieren',
+    intro:
+      'Ein ZIP für die Auskunft an den Kunden über seine Daten: eine JSON-Datei mit den Stammdaten samt Kundennummer, den Zuordnungen, den Ladevorgängen und den Zustellungen sowie die Original-PDFs aller Dokumente, die diesem Kunden ausgestellt wurden. Der Export wird nicht gespeichert und nirgends vermerkt.',
+    download: 'Kundendaten exportieren',
+  },
   exemptions: {
     add: 'Befreiung hinzufügen',
     edit: 'Befreiung ändern',

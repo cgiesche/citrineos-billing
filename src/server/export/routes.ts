@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { SessionUser } from '../auth/sessions.ts'
 import { isDay } from '../billing/rules.ts'
 import type { BookkeepingExport } from './bookkeeping-export.ts'
+import type { CustomerDataExport } from './customer-data-export.ts'
 
 type Options = {
   bookkeepingExport: BookkeepingExport
@@ -32,5 +33,30 @@ export function registerBookkeepingExport(
       .header('content-disposition', `attachment; filename="${fileName}"`)
       .header('cache-control', 'private, no-store')
       .send(zip)
+  })
+}
+
+/**
+ * The per-Customer data export, served as a download to a browser with a
+ * session. It is built for each request and never stored; asking for it
+ * records nothing, not even who asked.
+ */
+export function registerCustomerDataExport(
+  app: FastifyInstance,
+  {
+    customerDataExport,
+    userOf,
+  }: { customerDataExport: CustomerDataExport; userOf: Options['userOf'] },
+) {
+  app.get('/files/customers/:id/customer-data.zip', async (request, reply) => {
+    if (!(await userOf(request))) return reply.code(401).send({ error: 'Unauthorized' })
+    const id = z.uuid().safeParse((request.params as { id?: string }).id)
+    const created = id.success ? await customerDataExport.create(id.data) : undefined
+    if (!created) return reply.code(404).send({ error: 'Not Found' })
+    return reply
+      .header('content-type', 'application/zip')
+      .header('content-disposition', `attachment; filename="${created.fileName}"`)
+      .header('cache-control', 'private, no-store')
+      .send(created.zip)
   })
 }
