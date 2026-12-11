@@ -66,15 +66,27 @@ export function draftPlans<T>(
   return [...plans.values()].sort((a, b) => order(a).localeCompare(order(b)))
 }
 
-/** The plan that is what a Draft holds: the same period and the same Price Kind. */
-export function planOf<T>(
-  plans: readonly DraftPlan<T>[],
-  draft: { period: Period; priceKind: PriceKind | null },
-): DraftPlan<T> | undefined {
-  return plans.find(
-    (plan) =>
-      plan.period.from === draft.period.from &&
-      plan.period.to === draft.period.to &&
-      plan.priceKind === draft.priceKind,
+/**
+ * What tells a Draft from the other Drafts: its Customer, the period it was
+ * requested for, its Billing Period and its Price Kind.
+ */
+export type DraftKey = {
+  customerId: string
+  requested: Period
+  period: Period
+  priceKind: PriceKind | null
+}
+
+/**
+ * Whether a Draft there is and a Draft to be are the same one: then the
+ * Transactions of the second belong on the first, whose refresh pulls them in.
+ */
+export function sameDraft(a: DraftKey, b: DraftKey): boolean {
+  const samePeriod = (one: Period, other: Period) => one.from === other.from && one.to === other.to
+  return (
+    a.customerId === b.customerId &&
+    samePeriod(a.requested, b.requested) &&
+    samePeriod(a.period, b.period) &&
+    a.priceKind === b.priceKind
   )
 }

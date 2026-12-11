@@ -12,6 +12,7 @@ import {
 } from './invoice-pdf.ts'
 
 const document: InvoiceDocument = {
+  language: 'de',
   number: 'RE-2027-0001',
   issuedOn: '2027-03-01',
   cancels: null,
@@ -92,7 +93,7 @@ const document: InvoiceDocument = {
     ],
   },
   priceKind: 'gross',
-  legal: invoiceLegal(germany, germany.taxRegimes[0]),
+  legal: invoiceLegal(germany, germany.taxRegimes[0], 'de'),
 }
 
 describe('the PDF of an issued Invoice', () => {
@@ -614,7 +615,7 @@ describe('the Invoice of a Kleinunternehmer', () => {
     ...document,
     lines: document.lines.map((line) => ({ ...line, flatFeeCents: 100 })),
     totals: { grossCents: 1231, vatCents: 0, netCents: 1231, vatBreakdown: [] },
-    legal: invoiceLegal(germany, kleinunternehmer),
+    legal: invoiceLegal(germany, kleinunternehmer, 'de'),
   }
   const rendered = async () => textOf(await renderInvoicePdf(withoutVat))
 
@@ -670,7 +671,7 @@ describe('an Invoice under the fictional Jurisdiction', () => {
         { category: 'S', rateBasisPoints: 1250, grossCents: 1231, vatCents: 137, netCents: 1094 },
       ],
     },
-    legal: invoiceLegal(fictional, standard),
+    legal: invoiceLegal(fictional, standard, 'de'),
   }
 
   it('is written in its currency, with its rate and its tax identifier', async () => {
@@ -691,7 +692,7 @@ describe('an Invoice under the fictional Jurisdiction', () => {
       await renderInvoicePdf({
         ...abroad,
         totals: { grossCents: 1231, vatCents: 0, netCents: 1231, vatBreakdown: [] },
-        legal: invoiceLegal(fictional, levyFree ?? standard),
+        legal: invoiceLegal(fictional, levyFree ?? standard, 'de'),
       }),
     )
 
@@ -909,12 +910,392 @@ describe('an Invoice with net prices', () => {
       await renderInvoicePdf({
         ...net,
         totals: { grossCents: 1231, vatCents: 0, netCents: 1231, vatBreakdown: [] },
-        legal: invoiceLegal(germany, kleinunternehmer),
+        legal: invoiceLegal(germany, kleinunternehmer, 'de'),
       }),
     )
 
     expect(text).toContain('Preis je kWh Pauschale Betrag')
     expect(text).toContain('Gesamtbetrag 12,31 €')
     expect(text).not.toMatch(/USt\.|brutto|netto/i)
+  })
+})
+
+/** What no English document holds: the German texts of the layout and of the law. */
+const germanTexts = [
+  'Rechnung',
+  'Kundennummer',
+  'Ihr Zeichen',
+  'Abrechnungszeitraum',
+  'Lieferung',
+  'Beginn',
+  'Ende',
+  'Ladestation',
+  'Autorisierung',
+  'Zähler',
+  'Menge',
+  'Preis',
+  'Pauschale',
+  'Betrag',
+  'Umsatzsteuer',
+  'USt.',
+  'Zahl',
+  'Kontoinhaber',
+  'Verwendungszweck',
+  'Seite',
+  'Telefon',
+  'E-Mail',
+  'ENTWURF',
+  'Österreich',
+]
+
+describe('an English Invoice', () => {
+  const english: InvoiceDocument = {
+    ...document,
+    language: 'en',
+    seller: {
+      ...document.seller,
+      email: 'billing@musterhof.example',
+      phone: '+49 30 1234567',
+      bank: {
+        accountHolder: 'Ladepark Musterhof GmbH',
+        iban: 'DE89370400440532013000',
+        bic: 'COBADEFFXXX',
+        bankName: 'Musterbank',
+      },
+      // The footer text of the language of the document, as Issue froze it.
+      footerText: 'Registered office: Musterstadt, register court Musterstadt HRB 1234',
+    },
+    buyer: {
+      ...document.buyer,
+      name: 'Alpenhof Betriebs GmbH',
+      country: 'AT',
+      customerReference: 'Kostenstelle 4711',
+    },
+    stations: [
+      {
+        name: 'SIM-16',
+        meterSerialNumber: 'M-0815',
+        meteringStatement: 'conformityAssessedMeter',
+        location: {
+          name: 'Musterhof',
+          street: 'Hofweg 3',
+          postalCode: '12345',
+          city: 'Musterstadt',
+          country: 'DE',
+        },
+      },
+    ],
+    payment: {
+      termDays: 14,
+      dueOn: '2027-03-15',
+      epcQrPayload:
+        'BCD\n002\n1\nSCT\nCOBADEFFXXX\nLadepark Musterhof GmbH\nDE89370400440532013000\nEUR12.31\n\n\nRE-2027-0001',
+    },
+    legal: invoiceLegal(germany, germany.taxRegimes[0], 'en'),
+  }
+  const rendered = async (invoice = english) => textOf(await renderInvoicePdf(invoice))
+
+  it('shows title, number, Invoice date, Billing Period, Customer Number and Customer Reference', async () => {
+    const pdf = await renderInvoicePdf(english)
+    const text = await textOf(pdf)
+
+    expect(text).toContain('Invoice number RE-2027-0001')
+    expect(text).toContain('Invoice date 1 Mar 2027')
+    expect(text).toContain('Customer Number 10001')
+    expect(text).toContain('Your reference Kostenstelle 4711')
+    expect(text).toContain('Billing Period 1 Dec 2026 – 31 Dec 2026')
+    expect(text).toContain(
+      'Supply of charging current. The Billing Period is the period of supply.',
+    )
+    const { info } = await getMeta(new Uint8Array(pdf))
+    expect(info.Title).toBe('Invoice RE-2027-0001')
+  })
+
+  it('heads the columns in English and states the Price Kind', async () => {
+    const text = await rendered({
+      ...english,
+      lines: english.lines.map((line) => ({ ...line, flatFeeCents: 150 })),
+    })
+
+    // A header wraps within its column: compared without the white space.
+    expect(text.replace(/ /g, '')).toContain(
+      [
+        'Start',
+        'End',
+        'Station',
+        'Authorization',
+        'Start reading (kWh)',
+        'End reading (kWh)',
+        'Quantity (kWh)',
+        'Price per kWh (incl. VAT)',
+        'Flat fee (incl. VAT)',
+        'Amount (incl. VAT)',
+      ]
+        .join('')
+        .replace(/ /g, ''),
+    )
+  })
+
+  it('writes times, quantities and money the English way, and the Label as it is', async () => {
+    const text = await rendered()
+
+    expect(text).toContain(
+      '11 Dec 2026, 04:13 11 Dec 2026, 05:43 SIM-16 Testkarte Blau 1,500.000 1,507.250 7.250 €0.4567 €3.31',
+    )
+    expect(text).toContain(
+      '31 Dec 2026, 23:30 1 Jan 2027, 01:10 SIM-16 04F6E5D4C3B2A1 1,507.250 1,527.250 20.000 €0.45 €9.00',
+    )
+  })
+
+  it('shows the totals: total (gross), included VAT, net', async () => {
+    const text = await rendered()
+
+    expect(text).toContain('Total (gross) €12.31')
+    expect(text).toContain('VAT included (19%) €1.97')
+    expect(text).toContain('Net amount €10.34')
+  })
+
+  it('shows one VAT block per rate where it has two', async () => {
+    const text = await rendered({
+      ...english,
+      totals: {
+        grossCents: 1231,
+        vatCents: 149,
+        netCents: 1082,
+        vatBreakdown: [
+          { category: 'S', rateBasisPoints: 1900, grossCents: 331, vatCents: 53, netCents: 278 },
+          { category: 'S', rateBasisPoints: 1200, grossCents: 900, vatCents: 96, netCents: 804 },
+        ],
+      },
+    })
+
+    expect(text).toContain('of which at 19% (gross) €3.31')
+    expect(text).toContain('VAT included (19%) €0.53')
+    expect(text).toContain('Net amount at 19% €2.78')
+    expect(text).toContain('of which at 12% (gross) €9.00')
+  })
+
+  it('has the payment block: due date, bank details, payment reference and QR code', async () => {
+    const pdf = await renderInvoicePdf(english)
+    const text = await textOf(pdf)
+
+    expect(text).toContain('Payment Payable by 15 Mar 2027 without deduction.')
+    expect(text).toContain('Account holder Ladepark Musterhof GmbH')
+    expect(text).toContain('IBAN DE89 3704 0044 0532 0130 00')
+    expect(text).toContain('BIC COBADEFFXXX')
+    expect(text).toContain('Bank Musterbank')
+    expect(text).toContain('Payment reference RE-2027-0001')
+    expect(text).toContain('Pay by QR code')
+    expect(showsQrCode(pdf)).toBe(true)
+  })
+
+  it('says "payable immediately" for a term of 0 days', async () => {
+    const text = await rendered({
+      ...english,
+      payment: { termDays: 0, dueOn: '2027-03-01', epcQrPayload: null },
+    })
+
+    expect(text).toContain('Payable immediately without deduction.')
+  })
+
+  it('labels the sender block and names a country abroad in English', async () => {
+    const text = await rendered()
+
+    expect(text).toContain('Phone: +49 30 1234567')
+    expect(text).toContain('Email: billing@musterhof.example')
+    expect(text).toContain('Steuernummer (tax number): 12/345/67890')
+    expect(text).toContain('51147 Köln Austria')
+  })
+
+  it('names the Stations with the English disclosure text of the Jurisdiction', async () => {
+    const text = await rendered()
+
+    expect(text).toContain(
+      'Stations SIM-16, meter number M-0815: Musterhof, Hofweg 3, 12345 Musterstadt',
+    )
+    expect(text).toContain(
+      'The energy quantities are the difference between the end and start readings of the conformity-assessed meter (MID) of Station SIM-16 (meter number M-0815). The readings were transmitted electronically by the Station and taken over without manual entry. Signed measurement records are not available.',
+    )
+  })
+
+  it('prints the footer text it was given and numbers its pages in English', async () => {
+    const text = await rendered()
+
+    expect(text).toContain(
+      'Registered office: Musterstadt, register court Musterstadt HRB 1234 Page 1 of 1',
+    )
+  })
+
+  it('holds no German text of the layout or of the law', async () => {
+    const text = await rendered({
+      ...english,
+      lines: english.lines.map((line) => ({ ...line, flatFeeCents: 150 })),
+    })
+
+    // The name of the tax identifier is the Jurisdiction's own, explained in English.
+    const withoutIdentifier = text.replace('Steuernummer (tax number)', '')
+    for (const german of germanTexts) expect(withoutIdentifier).not.toContain(german)
+  })
+
+  it('carries the § 19 notice in the English wording, and one total', async () => {
+    const kleinunternehmer = germany.taxRegimes.find(({ code }) => code === 'kleinunternehmer')
+    if (!kleinunternehmer) throw new Error('Germany has no Kleinunternehmer regime')
+    const text = await rendered({
+      ...english,
+      totals: { grossCents: 1231, vatCents: 0, netCents: 1231, vatBreakdown: [] },
+      legal: invoiceLegal(germany, kleinunternehmer, 'en'),
+    })
+
+    expect(text).toContain(
+      'No VAT is charged, in accordance with § 19 UStG (German small-business exemption).',
+    )
+    expect(text).toContain('Total €12.31')
+    expect(text).toContain('Price per kWh Amount')
+    expect(text).not.toContain('gross')
+    expect(text).not.toContain('incl. VAT')
+    expect(text).not.toContain('%')
+  })
+
+  it('is previewed as a Draft with an English watermark and the term in days', async () => {
+    const text = await rendered({
+      ...english,
+      number: null,
+      issuedOn: null,
+      payment: { termDays: 14, dueOn: null, epcQrPayload: null },
+    })
+
+    expect(text).toContain('DRAFT')
+    expect(text).toContain('Payable within 14 days of the Invoice date without deduction.')
+    expect(text).not.toContain('Invoice number')
+    expect(text).not.toContain('ENTWURF')
+  })
+
+  it('is written the same under the fictional Jurisdiction, in its currency', async () => {
+    const [standard] = fictional.taxRegimes
+    const text = await rendered({
+      ...english,
+      legal: invoiceLegal(fictional, standard, 'en'),
+    })
+
+    expect(text).toContain('Total (gross) XTS 12.31')
+    // Germany is abroad there.
+    expect(text).toContain('12345 Musterstadt Germany')
+    expect(text).not.toContain('€')
+  })
+})
+
+describe('an English Cancellation Invoice', () => {
+  const cancellation: InvoiceDocument = {
+    ...document,
+    language: 'en',
+    number: 'RE-2027-0002',
+    issuedOn: '2027-03-20',
+    cancels: { number: 'RE-2027-0001', issuedOn: '2027-03-01' },
+    seller: {
+      ...document.seller,
+      bank: {
+        accountHolder: 'Ladepark Musterhof GmbH',
+        iban: 'DE89370400440532013000',
+        bic: '',
+        bankName: '',
+      },
+    },
+    lines: document.lines.map((line) => ({
+      ...line,
+      flatFeeCents: -150,
+      amountCents: -line.amountCents,
+    })),
+    totals: {
+      grossCents: -1231,
+      vatCents: -197,
+      netCents: -1034,
+      vatBreakdown: [
+        {
+          category: 'S',
+          rateBasisPoints: 1900,
+          grossCents: -1231,
+          vatCents: -197,
+          netCents: -1034,
+        },
+      ],
+    },
+    legal: invoiceLegal(germany, germany.taxRegimes[0], 'en'),
+  }
+
+  it('is titled "Cancellation Invoice" and has its own number and date', async () => {
+    const pdf = await renderInvoicePdf(cancellation)
+    const text = await textOf(pdf)
+
+    expect(text).toContain('Cancellation Invoice Invoice number RE-2027-0002')
+    expect(text).toContain('Invoice date 20 Mar 2027')
+    const { info } = await getMeta(new Uint8Array(pdf))
+    expect(info.Title).toBe('Cancellation Invoice RE-2027-0002')
+  })
+
+  it('names number and date of the Invoice it cancels, in the English wording of the Jurisdiction', async () => {
+    expect(await textOf(await renderInvoicePdf(cancellation))).toContain(
+      'Cancellation Invoice for Invoice no. RE-2027-0001 of 1 Mar 2027. It cancels that Invoice in full.',
+    )
+  })
+
+  it('repeats the lines with negated amounts and the totals with theirs', async () => {
+    const text = await textOf(await renderInvoicePdf(cancellation))
+
+    expect(text).toContain('7.250 €0.4567 -€1.50 -€3.31')
+    expect(text).toContain('Total (gross) -€12.31')
+    expect(text).toContain('VAT included (19%) -€1.97')
+    expect(text).toContain('Net amount -€10.34')
+  })
+
+  it('prints no payment block and no German text', async () => {
+    const pdf = await renderInvoicePdf(cancellation)
+    const text = (await textOf(pdf)).replace('Steuernummer (tax number)', '')
+
+    expect(text).not.toContain('Payment')
+    expect(text).not.toContain('Payable')
+    expect(text).not.toContain('IBAN')
+    expect(showsQrCode(pdf)).toBe(false)
+    for (const german of ['Storno', ...germanTexts]) expect(text).not.toContain(german)
+  })
+})
+
+describe('an English Invoice with net prices', () => {
+  const net: InvoiceDocument = {
+    ...document,
+    language: 'en',
+    priceKind: 'net',
+    lines: document.lines.map((line) => ({ ...line, flatFeeCents: 100 })),
+    totals: {
+      grossCents: 1425,
+      vatCents: 194,
+      netCents: 1231,
+      vatBreakdown: [
+        { category: 'S', rateBasisPoints: 700, grossCents: 354, vatCents: 23, netCents: 331 },
+        { category: 'S', rateBasisPoints: 1900, grossCents: 1071, vatCents: 171, netCents: 900 },
+      ],
+    },
+    legal: invoiceLegal(germany, germany.taxRegimes[0], 'en'),
+  }
+
+  it('states the Price Kind in the column headers', async () => {
+    const text = await textOf(await renderInvoicePdf(net))
+
+    // A header wraps within its column: compared without the white space.
+    expect(text.replace(/ /g, '')).toContain(
+      'Price per kWh (excl. VAT)Flat fee (excl. VAT)Amount (excl. VAT)'.replace(/ /g, ''),
+    )
+    expect(text).not.toContain('incl. VAT')
+  })
+
+  it('shows the totals in the order of derivation: net sum, plus VAT per rate, total (gross)', async () => {
+    const text = await textOf(await renderInvoicePdf(net))
+
+    expect(text).toContain(
+      'Net sum €12.31 ' +
+        'of which at 7% (net) €3.31 plus VAT (7%) €0.23 ' +
+        'of which at 19% (net) €9.00 plus VAT (19%) €1.71 ' +
+        'Total (gross) €14.25',
+    )
+    expect(text).not.toContain('VAT included')
   })
 })

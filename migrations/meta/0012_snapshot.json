@@ -1,5 +1,5 @@
 {
-  "id": "6475d5df-b049-402c-bb2b-28554a93971e",
+  "id": "9ed1f24f-eca4-4418-92d8-2b12802b9ad0",
   "prevId": "2ba9395c-c4b1-4c3a-b9ec-7c7e454aeb43",
   "version": "7",
   "dialect": "postgresql",
@@ -300,6 +300,13 @@
           "notNull": true,
           "default": "''"
         },
+        "document_language": {
+          "name": "document_language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'de'"
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -321,6 +328,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "customers_document_language_check": {
+          "name": "customers_document_language_check",
+          "value": "\"customers\".\"document_language\" IN ('de', 'en')"
+        },
         "customers_business_only_check": {
           "name": "customers_business_only_check",
           "value": "\"customers\".\"kind\" = 'business' OR (\"customers\".\"contact_person\" = '' AND \"customers\".\"tax_identifiers\" = '[]'::jsonb)"
@@ -780,18 +791,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "requested_from": {
-          "name": "requested_from",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "requested_to": {
-          "name": "requested_to",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -861,6 +860,12 @@
         },
         "currency": {
           "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "language": {
+          "name": "language",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -1051,13 +1056,13 @@
           "name": "invoices_period_check",
           "value": "\"invoices\".\"period_to\" >= \"invoices\".\"period_from\""
         },
-        "invoices_requested_period_check": {
-          "name": "invoices_requested_period_check",
-          "value": "(\"invoices\".\"requested_from\" IS NULL) = (\"invoices\".\"requested_to\" IS NULL) AND \"invoices\".\"requested_to\" >= \"invoices\".\"requested_from\""
+        "invoices_language_check": {
+          "name": "invoices_language_check",
+          "value": "\"invoices\".\"language\" IN ('de', 'en')"
         },
         "invoices_state_check": {
           "name": "invoices_state_check",
-          "value": "CASE \"invoices\".\"state\"\n        WHEN 'draft' THEN num_nonnulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"tax_regime\", \"invoices\".\"seller\", \"invoices\".\"logo_id\", \"invoices\".\"payment_term_days\", \"invoices\".\"due_on\", \"invoices\".\"stations\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"overrides_used\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n        ELSE num_nulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n      END"
+          "value": "CASE \"invoices\".\"state\"\n        WHEN 'draft' THEN num_nonnulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"language\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"logo_id\", \"invoices\".\"payment_term_days\", \"invoices\".\"due_on\", \"invoices\".\"stations\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"overrides_used\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n        ELSE num_nulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"language\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n      END"
         },
         "invoices_cancellation_check": {
           "name": "invoices_cancellation_check",
@@ -2314,8 +2319,7 @@
       "name": "price_kind",
       "schema": "public",
       "values": [
-        "gross",
-        "net"
+        "gross"
       ]
     }
   },

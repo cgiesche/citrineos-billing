@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { TRPCError } from '@trpc/server'
 import {
   and,
   asc,
@@ -15,8 +16,9 @@ import {
 } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { LineBlock } from '../../shared/conditions.ts'
+import type { Language } from '../../shared/i18n/index.ts'
 import type { MeteringStatement } from '../../shared/metering-statement.ts'
-import { refuse } from '../api/trpc.ts'
+import { postgresErrorCode, refuse } from '../api/trpc.ts'
 import type { SessionUser } from '../auth/sessions.ts'
 import { releaseInForce } from '../billing/releases.ts'
 import {
@@ -30,9 +32,14 @@ import {
   labelOf,
   type Period,
   parseUnitPrice,
-  transactionsForDraft,
 } from '../billing/rules.ts'
-import { lineTaxOn, missingInvoiceFields, regimeSpanOn, taxRegimeOn } from '../billing/tax.ts'
+import {
+  lineTaxOn,
+  missingInvoiceFields,
+  regimeSpanOn,
+  type TaxRules,
+  taxRegimeOn,
+} from '../billing/tax.ts'
 import type { Database, Db } from '../db/client.ts'
 import {
   assignments,
@@ -59,10 +66,9 @@ import {
   type Logo,
   renderInvoicePdf,
 } from '../documents/invoice-pdf.ts'
-import { DOCUMENT_LANGUAGE } from '../documents/invoice-texts.ts'
 import type { InvoiceField, Jurisdiction, TaxRegime } from '../jurisdiction/jurisdiction.ts'
 import { negatedLine, negatedTotals } from './cancellation.ts'
-import { draftPlans, planOf } from './draft-split.ts'
+import { type DraftKey, draftPlans, sameDraft } from './draft-split.ts'
 import { assignNumber } from './number-ranges.ts'
 import { dueDate, epcQrPayload, type PaymentStatus, paymentStatus } from './payment.ts'
 import {
@@ -72,6 +78,7 @@ import {
   type PriceKind,
   priceLines,
 } from './pricing.ts'
+import { draftsForPeriod, issueAllCovers } from './run.ts'
 import { tariffResolution } from './tariffs.ts'
 import { taxRules } from './taxation.ts'
 
@@ -90,10 +97,8 @@ type Clock = { timeZone: string; now: () => Date; jurisdiction: Jurisdiction }
  * Why a Draft cannot be issued: master data the Tax Regime makes mandatory
  * is missing, there is no payment term, the Draft has a blocked line, which
  * has no amount, a Reference Value the Draft needs has neither a shipped
- * value nor an Override for the period, or the Tax Regime settings were
- * changed under it, so that its Transactions now fall under two Tax Regimes
- * or, under a regime with VAT, under both Price Kinds (spec sections 5.1,
- * 5.2, 5.4).
+ * value nor an Override for the period, or its Transactions fall under two
+ * Tax Regimes (spec sections 5.1, 5.2, 5.4).
  */
 export type IssueBlocker =
   | InvoiceField
@@ -154,6 +159,12 @@ export type InvoiceView = {
   pdfSha256: string | null
   customerId: string
   /**
+   * The one language of the document: the document language of the Customer
+   * as of now on a Draft, as frozen on an issued Invoice. A Cancellation
+   * Invoice has the language of the Invoice it cancels.
+   */
+  language: Language
+  /**
    * The payment term in whole days: as of now on a Draft, as frozen on an
    * issued Invoice. Absent where the Operator has set none.
    */
@@ -190,10 +201,11 @@ export type InvoiceView = {
 const UNIT_CODE = 'KWH'
 
 /**
- * The Operator's master data as a document issued now would freeze it: the
- * seller, the logo and the payment term.
+ * The Operator's master data as a document issued now in a language would
+ * freeze it: the seller with the footer text of that language, the logo and
+ * the payment term.
  */
-async function currentOperator(db: Db) {
+async function currentOperator(db: Db, language: Language) {
   const [found] = await db
     .select({ row: operator, logo: logos })
     .from(operator)
@@ -220,7 +232,7 @@ async function currentOperator(db: Db) {
           bankName: row.bankName,
         }
       : null,
-    footerText: row?.footerTexts[DOCUMENT_LANGUAGE] ?? '',
+    footerText: row?.footerTexts[language] ?? '',
   }
   const logo: (Logo & { id: string }) | null = found?.logo ?? null
   return { seller, logo, paymentTermDays: row ? row.paymentTermDays : null }
@@ -323,7 +335,10 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
   const ofCustomer = await db
     .select()
     .from(assignments)
-    .where(eq(assignments.customerId, invoice.customerId))
+    // A receipt-only Assignment prices no line of an Invoice (ADR 0002).
+    .where(
+      and(eq(assignments.customerId, invoice.customerId), eq(assignments.billingMode, 'invoiced')),
+    )
   const tariffs = await tariffResolution(db)
   const { jurisdiction } = clock
   const tax = await taxRules(db, jurisdiction)
@@ -363,7 +378,9 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
       taxOn: (endDay) => lineTaxOn(endDay, tax),
     },
   )
-  const { seller, logo, paymentTermDays } = await currentOperator(db)
+  // A document issued now has the document language of its Customer.
+  const language = customer.documentLanguage
+  const { seller, logo, paymentTermDays } = await currentOperator(db, language)
   const buyer = buyerOf(customer)
   const priced = lines.flatMap((line) => (line.priced ? [line.priced] : []))
   // An Invoice lies within one Tax Regime: the one of the day its Transactions
@@ -434,6 +451,7 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
     stations: stationsOf(lines.filter((line) => line.priced)),
     totals: invoiceTotals(lines, priceKind),
     priceKind,
+    language,
     seller,
     logo,
     paymentTermDays,
@@ -489,7 +507,8 @@ function documentOf(
   { timeZone, jurisdiction }: Clock,
 ): InvoiceDocument {
   return {
-    legal: invoiceLegal(jurisdiction, content.taxRegime),
+    language: content.language,
+    legal: invoiceLegal(jurisdiction, content.taxRegime, content.language),
     number: issue?.number ?? null,
     issuedOn: issue?.issuedOn ?? null,
     cancels: null,
@@ -547,22 +566,32 @@ async function invoiceRow(db: Db, id: string, lock = false): Promise<InvoiceRow>
 }
 
 /**
- * The Uninvoiced Transactions of a Customer whose start day lies in a
- * requested period, in the order of their start times, as the Drafts they
- * make: one per Tax Regime they ended under, with the period cut at the
- * switch day, and under a regime with VAT one per Price Kind (spec sections
- * 5.4 and 7.1). It is what new Drafts hold, and what a refresh pulls in. A
- * Transaction that is held, has no price, is dismissed or exempt, or is on a
- * Draft or an issued Invoice is never among them.
+ * The Uninvoiced Transactions whose start day lies in a requested period, as
+ * the Drafts they make, in the order of the Customer Numbers: per Customer
+ * one Draft per Tax Regime its Transactions ended under, with the period cut
+ * at the switch day, and under a regime with VAT one per Price Kind (spec
+ * sections 5.4 and 7.1). It is what new Drafts hold and what a refresh pulls
+ * in, whatever Drafts there are. A Transaction that is held, has no price,
+ * is dismissed or exempt, or is on a Draft or an issued Invoice is never
+ * among them. Asked for one Customer, it holds the Drafts of that Customer.
  */
-async function uninvoicedOf(db: Db, customerId: string, period: Period, clock: Clock) {
+async function uninvoiced(db: Db, period: Period, clock: Clock, customerId?: string) {
   const { timeZone, jurisdiction } = clock
-  const ofCustomer = await db
-    .select()
+  const assigned = await db
+    .select(getTableColumns(assignments))
     .from(assignments)
-    .where(eq(assignments.customerId, customerId))
-  if (ofCustomer.length === 0) return []
-  const ofAuthorizations = ofCustomer.map((assignment) => assignment.authorizationId)
+    .innerJoin(customers, eq(customers.id, assignments.customerId))
+    // Only an invoiced Assignment brings a Transaction onto an Invoice: a
+    // receipt-only one is valued by its Cost Basis, never by a Tariff (ADR 0002).
+    .where(
+      and(
+        eq(assignments.billingMode, 'invoiced'),
+        customerId ? eq(assignments.customerId, customerId) : undefined,
+      ),
+    )
+    .orderBy(asc(customers.customerNumber))
+  if (assigned.length === 0) return []
+  const ofAuthorizations = [...new Set(assigned.map((assignment) => assignment.authorizationId))]
 
   // A day of the time zone lies within a day either side of the same day in UTC.
   const dayMs = 24 * 60 * 60 * 1000
@@ -596,38 +625,71 @@ async function uninvoicedOf(db: Db, customerId: string, period: Period, clock: C
         ),
       ),
     )
-  const tariffs = await tariffResolution(db)
-  const uninvoiced = transactionsForDraft({
+  const { priceVersionsOf, priceKindOf } = await tariffResolution(db)
+  const tax = await taxRules(db, jurisdiction)
+  return draftsForPeriod({
     transactions: free,
-    assignments: ofCustomer,
+    assignments: assigned,
     exemptions: await db
       .select()
       .from(exemptions)
       .where(inArray(exemptions.authorizationId, ofAuthorizations)),
-    priceVersionsOf: tariffs.priceVersionsOf,
+    priceVersionsOf,
     period,
     timeZone,
+  }).flatMap(({ customerId: ofCustomer, transactions: free }) => {
+    const assignmentsOf = assigned.filter((assignment) => assignment.customerId === ofCustomer)
+    return draftPlans(free, {
+      requested: period,
+      // The end day decides the Tax Regime (spec section 4.1).
+      regimeSpanOf: (transaction) =>
+        regimeSpanOn(
+          jurisdiction,
+          tax.taxRegimes,
+          dayOf(transaction.endedAt ?? transaction.startedAt, timeZone),
+        ),
+      priceKindOf: (transaction) => {
+        const assignment = assignmentCovering(
+          assignmentsOf,
+          transaction.authorizationId,
+          dayOf(transaction.startedAt, timeZone),
+        )
+        if (!assignment) throw new Error('an Uninvoiced Transaction has an Assignment')
+        return priceKindOf(assignment)
+      },
+    }).map((plan) => ({
+      ...plan,
+      customerId: ofCustomer,
+      requested: period,
+      /** The Customer's Assignments and the Price Versions that price their Transactions. */
+      assignments: assignmentsOf,
+      priceVersionsOf,
+    }))
   })
-  const tax = await taxRules(db, jurisdiction)
-  return draftPlans(uninvoiced, {
-    requested: period,
-    // The end day decides the Tax Regime (spec section 4.1).
-    regimeSpanOf: (transaction) =>
-      regimeSpanOn(
-        jurisdiction,
-        tax.taxRegimes,
-        dayOf(transaction.endedAt ?? transaction.startedAt, timeZone),
-      ),
-    priceKindOf: (transaction) => {
-      const assignment = assignmentCovering(
-        ofCustomer,
-        transaction.authorizationId,
-        dayOf(transaction.startedAt, timeZone),
-      )
-      if (!assignment) throw new Error('an Uninvoiced Transaction has an Assignment')
-      return tariffs.priceKindOf(assignment)
-    },
-  })
+}
+
+type DraftColumns = Pick<
+  InvoiceRow,
+  'customerId' | 'periodFrom' | 'periodTo' | 'requestedFrom' | 'requestedTo' | 'priceKind'
+>
+
+/**
+ * What tells a Draft from the other Drafts of its Customer: the period it
+ * was requested for, its Billing Period and, where the Tax Regime of that
+ * period has VAT, its Price Kind.
+ */
+function draftKeyOf(invoice: DraftColumns, tax: TaxRules): DraftKey {
+  const period = { from: invoice.periodFrom, to: invoice.periodTo }
+  const { regime } = regimeSpanOn(tax.jurisdiction, tax.taxRegimes, invoice.periodFrom)
+  return {
+    customerId: invoice.customerId,
+    period,
+    requested:
+      invoice.requestedFrom && invoice.requestedTo
+        ? { from: invoice.requestedFrom, to: invoice.requestedTo }
+        : period,
+    priceKind: priceKindUnder(regime, invoice.priceKind),
+  }
 }
 
 /**
@@ -636,16 +698,34 @@ async function uninvoicedOf(db: Db, customerId: string, period: Period, clock: C
  * and, where that has VAT, are priced by a Tariff of its Price Kind.
  */
 async function uninvoicedFor(db: Db, invoice: InvoiceRow, clock: Clock) {
-  const period = { from: invoice.periodFrom, to: invoice.periodTo }
-  const requested =
-    invoice.requestedFrom && invoice.requestedTo
-      ? { from: invoice.requestedFrom, to: invoice.requestedTo }
-      : period
-  const plans = await uninvoicedOf(db, invoice.customerId, requested, clock)
+  const key = draftKeyOf(invoice, await taxRules(db, clock.jurisdiction))
+  const plans = await uninvoiced(db, key.requested, clock, invoice.customerId)
+  return plans.find((plan) => sameDraft(plan, key))?.transactions ?? []
+}
+
+/**
+ * The Drafts "Create Drafts for a period" has to create: those no Draft
+ * stands for yet. Where a Customer has the very Draft already, its refresh
+ * pulls the Transactions in (spec section 5.1).
+ */
+async function draftsToCreate(db: Db, period: Period, clock: Clock, customerId?: string) {
   const tax = await taxRules(db, clock.jurisdiction)
-  const { regime } = regimeSpanOn(clock.jurisdiction, tax.taxRegimes, invoice.periodFrom)
-  const plan = planOf(plans, { period, priceKind: priceKindUnder(regime, invoice.priceKind) })
-  return plan?.transactions ?? []
+  const drafts = (
+    await db
+      .select({
+        customerId: invoices.customerId,
+        periodFrom: invoices.periodFrom,
+        periodTo: invoices.periodTo,
+        requestedFrom: invoices.requestedFrom,
+        requestedTo: invoices.requestedTo,
+        priceKind: invoices.priceKind,
+      })
+      .from(invoices)
+      .where(eq(invoices.state, 'draft'))
+  ).map((draft) => draftKeyOf(draft, tax))
+  return (await uninvoiced(db, period, clock, customerId)).filter(
+    (plan) => !drafts.some((draft) => sameDraft(draft, plan)),
+  )
 }
 
 /** What one document shows of another it cancels or is cancelled by. */
@@ -685,21 +765,28 @@ export function invoicing(db: Database, clock: Clock) {
     if (invoice.cancelsInvoiceId !== null || cancellation) refuse('noPaymentStatus')
   }
 
-  return {
+  const service = {
     /**
      * Creates the Drafts of a Customer for a requested period with the
      * Uninvoiced Transactions that belong on them: one Draft as a rule, one
      * per Tax Regime where the Transactions fall under two, each with the
      * period cut at the switch day, and under a regime with VAT one per Price
-     * Kind. They come in the order of their periods, gross before net.
+     * Kind. They come in the order of their periods, gross before net. Asked
+     * for those that are `missing`, it leaves out a Draft there is already.
      * Refuses when there are no Transactions, since a Draft never exists
      * without lines.
      */
-    async createDrafts(customerId: string, period: Period): Promise<{ id: string }[]> {
+    async createDraftsFor(
+      customerId: string,
+      period: Period,
+      missing = false,
+    ): Promise<{ id: string }[]> {
       return db.transaction(async (tx) => {
         const [customer] = await tx.select().from(customers).where(eq(customers.id, customerId))
         if (!customer) refuse('notFound')
-        const plans = await uninvoicedOf(tx, customerId, period, clock)
+        const plans = missing
+          ? await draftsToCreate(tx, period, clock, customerId)
+          : await uninvoiced(tx, period, clock, customerId)
         if (plans.length === 0) refuse('noTransactionsForDraft')
 
         const drafts: { id: string }[] = []
@@ -775,6 +862,7 @@ export function invoicing(db: Database, clock: Clock) {
         return {
           ...base,
           issuedBy: null,
+          language: content.language,
           paymentTermDays: content.paymentTermDays,
           dueOn: null,
           customer: content.buyer,
@@ -800,11 +888,13 @@ export function invoicing(db: Database, clock: Clock) {
             .from(users)
             .where(eq(users.id, invoice.issuedBy))
         : []
-      if (!invoice.buyer || !invoice.seller) throw new Error(`issued Invoice ${id} is incomplete`)
+      if (!invoice.buyer || !invoice.seller || !invoice.language)
+        throw new Error(`issued Invoice ${id} is incomplete`)
       const regime = frozenRegime(clock.jurisdiction, invoice.taxRegime)
       return {
         ...base,
         issuedBy: issuer?.displayName ?? null,
+        language: invoice.language,
         paymentTermDays: invoice.paymentTermDays,
         dueOn: invoice.dueOn,
         customer: invoice.buyer,
@@ -937,35 +1027,49 @@ export function invoicing(db: Database, clock: Clock) {
       })
     },
 
-    /** The preview of a Draft: the real rendering, made now and stored nowhere. */
-    async previewPdf(id: string): Promise<Buffer> {
+    /**
+     * The preview of a Draft: the real rendering, made now and stored nowhere,
+     * in the document language of the Customer as of now.
+     */
+    async previewPdf(id: string): Promise<{ language: Language; pdf: Buffer }> {
       const invoice = await invoiceRow(db, id)
       if (invoice.state !== 'draft') refuse('notADraft')
       const content = await draftContent(db, invoice, clock)
-      return renderInvoicePdf(documentOf(invoice, content, undefined, clock))
+      return {
+        language: content.language,
+        pdf: await renderInvoicePdf(documentOf(invoice, content, undefined, clock)),
+      }
     },
 
     /** The stored original of an issued Invoice or Cancellation Invoice. */
     async storedPdf(
       id: string,
-    ): Promise<{ number: string; kind: InvoiceView['kind']; pdf: Buffer } | undefined> {
+    ): Promise<
+      { number: string; kind: InvoiceView['kind']; language: Language; pdf: Buffer } | undefined
+    > {
       const [stored] = await db
         .select({
           number: invoices.number,
+          language: invoices.language,
           cancelsInvoiceId: invoices.cancelsInvoiceId,
           pdf: invoices.pdf,
         })
         .from(invoices)
         .where(and(eq(invoices.id, id), eq(invoices.state, 'issued')))
-      return stored?.number && stored.pdf
-        ? { number: stored.number, kind: kindOf(stored), pdf: stored.pdf }
+      return stored?.number && stored.language && stored.pdf
+        ? {
+            number: stored.number,
+            kind: kindOf(stored),
+            language: stored.language,
+            pdf: stored.pdf,
+          }
         : undefined
     },
 
     /**
      * Issue: the irreversible act of a User. It assigns the next number of the
-     * Invoice range, sets the document date to today, freezes lines, Customer
-     * and the Operator's master data, renders the PDF and stores it with its
+     * Invoice range, sets the document date to today, freezes lines, Customer,
+     * the Operator's master data and the language, renders the PDF and stores it with its
      * SHA-256 hash, all or nothing: a refused Issue uses up no number.
      */
     async issue(id: string, user: SessionUser): Promise<void> {
@@ -1019,6 +1123,7 @@ export function invoicing(db: Database, clock: Clock) {
             jurisdiction: clock.jurisdiction.code,
             timeZone: clock.timeZone,
             currency: clock.jurisdiction.currency,
+            language: content.language,
             taxRegime: content.taxRegime.code,
             overridesUsed: content.overridesUsed,
             priceKind: content.priceKind,
@@ -1043,7 +1148,7 @@ export function invoicing(db: Database, clock: Clock) {
      * Cancels an issued Invoice: the act of a User, with a reason. There is no
      * Draft. The Cancellation Invoice is issued at once with the next number
      * of the Invoice range and today's date; it repeats what the original
-     * froze, with negated amounts, and releases the Transactions of the
+     * froze, its language included, with negated amounts, and releases the Transactions of the
      * original, which is not touched. All or nothing: a refused cancellation
      * uses up no number.
      */
@@ -1057,8 +1162,23 @@ export function invoicing(db: Database, clock: Clock) {
           .from(invoices)
           .where(eq(invoices.cancelsInvoiceId, id))
         if (already) refuse('invoiceAlreadyCancelled')
-        const { number: originalNumber, issuedOn: originalIssuedOn, seller, buyer } = original
-        if (!originalNumber || !originalIssuedOn || !seller || !buyer || !original.timeZone)
+        const {
+          number: originalNumber,
+          issuedOn: originalIssuedOn,
+          seller,
+          buyer,
+          // Whatever the document language of the Customer is by now. The seller
+          // it froze holds the footer text of this language.
+          language,
+        } = original
+        if (
+          !originalNumber ||
+          !originalIssuedOn ||
+          !seller ||
+          !buyer ||
+          !language ||
+          !original.timeZone
+        )
           throw new Error(`issued Invoice ${id} is incomplete`)
 
         const lines = (
@@ -1105,10 +1225,12 @@ export function invoicing(db: Database, clock: Clock) {
           ? await tx.select().from(logos).where(eq(logos.id, original.logoId))
           : []
         const pdf = await renderInvoicePdf({
+          language,
           // It is taxed as the Invoice it cancels was, whatever the Tax Regime is today.
           legal: invoiceLegal(
             clock.jurisdiction,
             frozenRegime(clock.jurisdiction, original.taxRegime),
+            language,
           ),
           number,
           issuedOn,
@@ -1159,6 +1281,7 @@ export function invoicing(db: Database, clock: Clock) {
             jurisdiction: original.jurisdiction,
             timeZone: original.timeZone,
             currency: original.currency,
+            language,
             taxRegime: original.taxRegime,
             priceKind: original.priceKind,
             seller,
@@ -1192,7 +1315,106 @@ export function invoicing(db: Database, clock: Clock) {
         await tx.update(invoices).set({ paidOn: null, paymentNote: '' }).where(eq(invoices.id, id))
       })
     },
+
+    /**
+     * The Drafts "Create Drafts for a period" would create now, each with the
+     * total it would have: one per Customer with Uninvoiced Transactions in
+     * the period as a rule, one per Tax Regime where its Transactions fall
+     * under two, each with the period cut at the switch day, and under a
+     * regime with VAT one per Price Kind (spec section 7.1).
+     */
+    async draftsDue(period: Period): Promise<{
+      /** The switch days at which a Draft of the run begins. */
+      switchDays: Day[]
+      drafts: { customerId: string; period: Period; totalGrossCents: number }[]
+    }> {
+      const tax = await taxRules(db, clock.jurisdiction)
+      const drafts = (await draftsToCreate(db, period, clock)).map((draft) => {
+        const lines = priceLines(
+          draft.transactions.map((transaction) => ({
+            ...transaction,
+            transactionId: transaction.id,
+            stationName: transaction.stationName ?? '',
+            label: '',
+          })),
+          {
+            priceVersionsOf: (source) => {
+              const assignment = assignmentCovering(
+                draft.assignments,
+                source.authorizationId,
+                dayOf(source.startedAt, clock.timeZone),
+              )
+              return assignment ? draft.priceVersionsOf(assignment) : []
+            },
+            timeZone: clock.timeZone,
+            taxOn: (endDay) => lineTaxOn(endDay, tax),
+          },
+        )
+        return {
+          customerId: draft.customerId,
+          period: draft.period,
+          totalGrossCents: invoiceTotals(lines, draft.priceKind ?? 'gross').grossCents,
+        }
+      })
+      const switchDays = new Set(
+        drafts.map((draft) => draft.period.from).filter((from) => from > period.from),
+      )
+      return { switchDays: [...switchDays].sort(), drafts }
+    },
+
+    /**
+     * "Create Drafts for a period": the Drafts of every Customer with
+     * Uninvoiced Transactions in the period, in the order of the Customer
+     * Numbers. A Customer whose Transactions another Draft took in the same
+     * moment gets none.
+     */
+    async createDrafts(period: Period): Promise<{ created: number }> {
+      let created = 0
+      const due = await draftsToCreate(db, period, clock)
+      for (const customerId of new Set(due.map((draft) => draft.customerId))) {
+        try {
+          created += (await service.createDraftsFor(customerId, period, true)).length
+        } catch (error) {
+          if (!(error instanceof TRPCError) && postgresErrorCode(error) !== '23505') throw error
+        }
+      }
+      return { created }
+    },
+
+    /**
+     * "Issue all": issues every Draft without missing data, one after
+     * another in the order of the Customer Numbers, each as its own Issue by
+     * the User. A Draft with missing data, a blocked line included, is
+     * skipped, and so is one that can no longer be issued when its turn comes.
+     */
+    async issueAll(user: SessionUser): Promise<{ issued: string[]; skipped: string[] }> {
+      const rows = await db
+        .select({ invoice: withoutPdf })
+        .from(invoices)
+        .innerJoin(customers, eq(customers.id, invoices.customerId))
+        .where(eq(invoices.state, 'draft'))
+        .orderBy(asc(customers.customerNumber), asc(invoices.periodFrom), asc(invoices.createdAt))
+      const drafts: { id: string; issueBlockedBy: IssueBlocker[] }[] = []
+      for (const { invoice } of rows) {
+        const { issueBlockedBy } = await draftContent(db, invoice, clock)
+        drafts.push({ id: invoice.id, issueBlockedBy })
+      }
+      const { covered, skipped } = issueAllCovers(drafts)
+      const issued: string[] = []
+      for (const id of covered) {
+        try {
+          await service.issue(id, user)
+          issued.push(id)
+        } catch (error) {
+          // Refused after all: it changed, or went, since it was looked at.
+          if (!(error instanceof TRPCError)) throw error
+          skipped.push(id)
+        }
+      }
+      return { issued, skipped }
+    },
   }
+  return service
 }
 
 export type Invoicing = ReturnType<typeof invoicing>

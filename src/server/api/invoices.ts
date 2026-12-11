@@ -28,7 +28,7 @@ export const invoicesRouter = router({
     .input(z.object({ customerId: z.uuid(), period }))
     .mutation(async ({ ctx, input }) => {
       try {
-        const drafts = await ctx.invoicing.createDrafts(input.customerId, input.period)
+        const drafts = await ctx.invoicing.createDraftsFor(input.customerId, input.period)
         const [first] = drafts
         if (!first) return refuse('noTransactionsForDraft')
         return { id: first.id, drafts }

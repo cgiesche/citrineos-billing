@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { type PeriodConflict, type Refusal, refusals } from '../../shared/refusals.ts'
 import { usePeriodText } from './format.ts'
+import { useCancellationInvoiceName } from './jurisdiction.ts'
 
 /** The entry the API named when it refused a period for overlapping it. */
 function conflictIn(error: unknown): PeriodConflict | undefined {
@@ -12,6 +13,7 @@ function conflictIn(error: unknown): PeriodConflict | undefined {
 export function useFailureText() {
   const { t } = useTranslation()
   const periodText = usePeriodText()
+  const cancellationInvoice = useCancellationInvoiceName()
   return (error: unknown): string => {
     const message = error instanceof Error ? error.message : ''
     const conflict = conflictIn(error)
@@ -23,7 +25,7 @@ export function useFailureText() {
       })
     }
     if ((refusals as readonly string[]).includes(message))
-      return t(`refusals.${message as Refusal}`)
+      return t(`refusals.${message as Refusal}`, { cancellationInvoice })
     // Refused input comes back as a list of what was wrong with which field.
     return message.startsWith('[') ? t('common.invalidInput') : t('common.failed')
   }

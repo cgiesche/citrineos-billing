@@ -819,18 +819,19 @@ describe('before the first document is issued', () => {
     const the10th = { from: '2026-12-10', to: '2026-12-10' }
     const the11th = { from: '2026-12-11', to: '2026-12-11' }
 
-    await expect(inBerlin.createDrafts(i.customerId, the10th)).rejects.toThrow(
+    await expect(inBerlin.createDraftsFor(i.customerId, the10th)).rejects.toThrow(
       'noTransactionsForDraft',
     )
-    await expect(inPagoPago.createDrafts(i.customerId, the11th)).rejects.toThrow(
+    await expect(inPagoPago.createDraftsFor(i.customerId, the11th)).rejects.toThrow(
       'noTransactionsForDraft',
     )
-    const [{ id } = { id: '' }] = await inPagoPago.createDrafts(i.customerId, the10th)
+    const [{ id } = { id: '' }] = await inPagoPago.createDraftsFor(i.customerId, the10th)
     expect((await inPagoPago.get(id)).lines).toHaveLength(1)
     await inPagoPago.deleteDraft(id)
     // The Assignment and the Price Version are calendar dates and did not move.
     expect(
-      (await inBerlin.get((await inBerlin.createDrafts(i.customerId, the11th))[0]?.id ?? '')).lines,
+      (await inBerlin.get((await inBerlin.createDraftsFor(i.customerId, the11th))[0]?.id ?? ''))
+        .lines,
     ).toHaveLength(1)
   })
 })

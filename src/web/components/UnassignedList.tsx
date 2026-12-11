@@ -2,8 +2,9 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { BillingModeField } from '@/components/BillingModeField'
+import { type BillingMode, BillingModeField } from '@/components/BillingModeField'
 import { Card, Notice } from '@/components/Card'
+import { blankReceiptOnly, ReceiptOnlyFields, receiptOnlyPayload } from '@/components/CostBasis'
 import { DataTable } from '@/components/DataTable'
 import { Dialog } from '@/components/Dialog'
 import { Field } from '@/components/Field'
@@ -260,7 +261,8 @@ function AssignDialog({
   const { t } = useTranslation()
   const customers = useQuery(api.customers.list.queryOptions())
   const [customerId, setCustomerId] = useState('')
-  const [billingMode, setBillingMode] = useState<'invoiced'>('invoiced')
+  const [billingMode, setBillingMode] = useState<BillingMode>('invoiced')
+  const [receiptOnly, setReceiptOnly] = useState(blankReceiptOnly)
   const [label, setLabel] = useState(authorization.label)
   const [period, setPeriod] = useState({
     validFrom: authorization.firstTransactionDay ?? '',
@@ -297,6 +299,7 @@ function AssignDialog({
               billingMode,
               // The Label as shown is only written when it was changed.
               label: label.trim() === authorization.label ? undefined : label,
+              ...(billingMode === 'receiptOnly' ? receiptOnlyPayload(receiptOnly) : {}),
             })
           }}
         >
@@ -318,6 +321,9 @@ function AssignDialog({
             )}
           </Field>
           <BillingModeField value={billingMode} onChange={setBillingMode} fixedAfterwards />
+          {billingMode === 'receiptOnly' && (
+            <ReceiptOnlyFields value={receiptOnly} onChange={setReceiptOnly} />
+          )}
           <Field label={t('assignments.label')} className="sm:col-span-2">
             {(id) => (
               <Input

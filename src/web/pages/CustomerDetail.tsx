@@ -2,8 +2,16 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
-import { BillingModeField } from '@/components/BillingModeField'
+import { type BillingMode, BillingModeField } from '@/components/BillingModeField'
 import { Card, Notice } from '@/components/Card'
+import {
+  blankReceiptOnly,
+  CostBasisDialog,
+  CostBasisSummary,
+  type CostBasisView,
+  ReceiptOnlyFields,
+  receiptOnlyPayload,
+} from '@/components/CostBasis'
 import { DataTable } from '@/components/DataTable'
 import { Field } from '@/components/Field'
 import { InvoiceList } from '@/components/InvoiceList'
@@ -63,10 +71,15 @@ type Assignment = {
   id: string
   validFrom: string
   validTo: string | null
-  billingMode: 'invoiced'
+  billingMode: BillingMode
   tariff: { id: string; name: string; archived: boolean } | null
   /** A net Tariff prices it, and the Customer is a private person. */
   netTariffForPrivateCustomer: boolean
+  vehicleReference: string
+  employerName: string
+  employerAddress: string
+  /** Of a receipt-only Assignment. */
+  costBasis: CostBasisView | null
   ended: boolean
   deletable: boolean
   lastIssuedDay: string | null
@@ -76,7 +89,8 @@ type Assignment = {
 /**
  * The Assignments of the Customer as a table, ended ones greyed. An
  * Assignment gets another period, which is also how it is ended, and is
- * deleted while none of its Transactions is on an issued Invoice.
+ * deleted while none of its Transactions is on an issued Invoice. An invoiced
+ * one shows its Tariff, a receipt-only one its Cost Basis.
  */
 function Assignments({
   customerId,
@@ -85,7 +99,7 @@ function Assignments({
   assignments,
 }: {
   customerId: string
-  defaultBillingMode: 'invoiced'
+  defaultBillingMode: BillingMode
   /** Its current Assignments resolve to both Price Kinds. */
   bothPriceKinds: boolean
   assignments: Assignment[]
@@ -111,8 +125,13 @@ function Assignments({
   const [billingMode, setBillingMode] = useState(defaultBillingMode)
   const [validFrom, setValidFrom] = useState('')
   const [validTo, setValidTo] = useState('')
+  const [receiptOnly, setReceiptOnly] = useState(blankReceiptOnly)
+  /** The receipt-only Assignment whose Cost Basis the dialog shows, by its id. */
+  const [costBasisOf, setCostBasisOf] = useState<string>()
+  const shown = assignments.find((assignment) => assignment.id === costBasisOf)
   const reset = () => {
     setEditing(undefined)
+    setReceiptOnly(blankReceiptOnly)
     setAuthorizationId('')
     setValidFrom('')
     setValidTo('')
@@ -158,7 +177,7 @@ function Assignments({
           { label: t('assignments.token') },
           { label: t('assignments.period') },
           { label: t('assignments.billingMode') },
-          { label: t('assignments.tariff') },
+          { label: t('assignments.tariffOrCostBasis') },
           { label: '' },
         ]}
         rows={assignments.map((assignment) => ({
@@ -175,25 +194,39 @@ function Assignments({
             assignment.authorization.tokenValue,
             periodText(assignment),
             t(`assignments.billingModes.${assignment.billingMode}`),
-            <Select
-              key="tariff"
-              aria-label={t('assignments.tariff')}
-              className="h-8 w-auto max-w-56"
-              disabled={pending}
-              value={assignment.tariff?.id ?? ''}
-              onChange={(event) => {
-                forget()
-                setTariff.mutate({ id: assignment.id, tariffId: event.target.value || null })
-              }}
-            >
-              <option value="">{defaultLabel}</option>
-              {offered(assignment.tariff).map((tariff) => (
-                <option key={tariff.id} value={tariff.id}>
-                  {tariffName(tariff)}
-                </option>
-              ))}
-            </Select>,
+            assignment.costBasis ? (
+              <CostBasisSummary key="costBasis" costBasis={assignment.costBasis} />
+            ) : (
+              <Select
+                key="tariff"
+                aria-label={t('assignments.tariff')}
+                className="h-8 w-auto max-w-56"
+                disabled={pending}
+                value={assignment.tariff?.id ?? ''}
+                onChange={(event) => {
+                  forget()
+                  setTariff.mutate({ id: assignment.id, tariffId: event.target.value || null })
+                }}
+              >
+                <option value="">{defaultLabel}</option>
+                {offered(assignment.tariff).map((tariff) => (
+                  <option key={tariff.id} value={tariff.id}>
+                    {tariffName(tariff)}
+                  </option>
+                ))}
+              </Select>
+            ),
             <span key="actions" className="inline-flex gap-2">
+              {assignment.costBasis && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => setCostBasisOf(assignment.id)}
+                >
+                  {t('costBasis.change')}
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="sm"
@@ -267,7 +300,9 @@ function Assignments({
                 billingMode,
                 validFrom: validFrom || undefined,
                 validTo: validTo || null,
-                tariffId: tariffId || null,
+                ...(billingMode === 'receiptOnly'
+                  ? receiptOnlyPayload(receiptOnly)
+                  : { tariffId: tariffId || null }),
               })
             }
           }}
@@ -321,7 +356,10 @@ function Assignments({
               />
             )}
           </Field>
-          {!editing && (
+          {!editing && billingMode === 'receiptOnly' && (
+            <ReceiptOnlyFields value={receiptOnly} onChange={setReceiptOnly} />
+          )}
+          {!editing && billingMode === 'invoiced' && (
             <Field label={t('assignments.tariff')}>
               {(id) => (
                 <Select
@@ -355,6 +393,14 @@ function Assignments({
             </div>
           )}
         </form>
+      )}
+      {shown?.costBasis && (
+        <CostBasisDialog
+          // The dialog starts over with what a change left behind.
+          key={JSON.stringify(shown.costBasis.methods)}
+          assignment={{ ...shown, costBasis: shown.costBasis }}
+          onClose={() => setCostBasisOf(undefined)}
+        />
       )}
     </Card>
   )

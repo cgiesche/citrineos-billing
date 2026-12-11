@@ -480,3 +480,41 @@ describe('a Customer with both Price Kinds over a Tax Regime switch', () => {
     })
   })
 })
+
+describe('"Create Drafts for a period" for a Customer with both Price Kinds', () => {
+  let i: Instance
+  const run = () =>
+    i.api.mutate<{ created: number }>('invoicingRun.createDrafts', { period: december })
+  beforeAll(async () => {
+    i = await instance()
+  })
+  afterAll(() => i.t.stop())
+
+  it('has no pre-check item for the two Drafts', async () => {
+    const preCheck = await i.api.query<{ items: { kind: string }[]; drafts: number }>(
+      'invoicingRun.preCheck',
+      { period: december },
+    )
+
+    expect(preCheck.drafts).toBe(2)
+    expect(preCheck.items.map((item) => item.kind)).not.toContain('taxRegimeSwitch')
+  })
+
+  it('creates one Draft per Price Kind, and none when it is started again', async () => {
+    expect(await run()).toEqual({ created: 2 })
+    expect(await i.draftKinds()).toEqual(['gross', 'net'])
+
+    expect(await run()).toEqual({ created: 0 })
+  })
+
+  it('creates the Draft that is missing after a Tariff change, beside the one there is', async () => {
+    // To the default Tariff and back: the Draft with net prices goes, and the
+    // line finds none when its Tariff is net again.
+    await i.api.mutate('assignments.setTariff', { id: i.lateId, tariffId: null })
+    await i.api.mutate('assignments.setTariff', { id: i.lateId, tariffId: i.netTariffId })
+    expect(await i.draftKinds()).toEqual(['gross'])
+
+    expect(await run()).toEqual({ created: 1 })
+    expect(await i.draftKinds()).toEqual(['gross', 'net'])
+  })
+})

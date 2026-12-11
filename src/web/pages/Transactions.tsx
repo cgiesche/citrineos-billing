@@ -28,6 +28,7 @@ const dismissable: readonly TransactionCondition[] = [
   'exempt',
   'notPriceable',
   'uninvoiced',
+  'unreceipted',
 ]
 
 /**

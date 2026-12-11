@@ -10,6 +10,8 @@ export const transactionConditions = [
   'exempt',
   'notPriceable',
   'uninvoiced',
+  /** The counterpart of `uninvoiced` for a receipt-only Assignment. */
+  'unreceipted',
   'onDraft',
   'onIssuedDocument',
 ] as const

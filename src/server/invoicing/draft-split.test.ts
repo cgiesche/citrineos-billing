@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { fictional } from '../../../test/support/fictional-jurisdiction.ts'
 import { dayOf } from '../billing/rules.ts'
 import { regimeSpanOn, type TaxRegimeSetting } from '../billing/tax.ts'
-import { draftPlans, planOf } from './draft-split.ts'
+import { draftPlans, sameDraft } from './draft-split.ts'
 import type { PriceKind } from './pricing.ts'
 
 const berlin = 'Europe/Berlin'
@@ -141,14 +141,26 @@ describe('the Drafts of one Customer for a requested period', () => {
       ['2027-03-15 to 2027-03-31', 'levyFree', null, ['gross-after', 'net-after']],
     ])
   })
+})
 
-  it('are found again by period and Price Kind, which is how a Draft knows its Transactions', () => {
-    const plans = plansOf([ended('net', '2027-03-02T10:00:00Z', 'net')], march, [])
-    const cut = { from: '2027-03-01', to: '2027-03-14' }
+describe('a Draft there is already', () => {
+  const draft = { customerId: 'anna', requested: march, period: march, priceKind: 'gross' as const }
+  const cut = { from: '2027-03-01', to: '2027-03-14' }
 
-    expect(planOf(plans, { period: march, priceKind: 'net' })?.transactions).toHaveLength(1)
-    expect(planOf(plans, { period: march, priceKind: 'gross' })).toBeUndefined()
-    expect(planOf(plans, { period: cut, priceKind: 'net' })).toBeUndefined()
+  it('is the Draft Transactions belong on when Customer, both periods and Price Kind agree', () => {
+    expect(sameDraft(draft, { ...draft })).toBe(true)
+  })
+
+  it('is another Draft for another Customer, period or Price Kind', () => {
+    expect(sameDraft(draft, { ...draft, customerId: 'bert' })).toBe(false)
+    expect(sameDraft(draft, { ...draft, priceKind: 'net' })).toBe(false)
+    expect(sameDraft(draft, { ...draft, priceKind: null })).toBe(false)
+    // Cut at a Tax Regime switch.
+    expect(sameDraft(draft, { ...draft, period: cut })).toBe(false)
+    // Requested for another period that was cut to the same days.
+    expect(sameDraft({ ...draft, period: cut }, { ...draft, period: cut, requested: cut })).toBe(
+      false,
+    )
   })
 })
 
