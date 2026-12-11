@@ -15,8 +15,8 @@ export function useFormat() {
   // The shell has loaded the session before any page shows.
   const session = useQuery(api.session.me.queryOptions()).data
   const timeZone = session?.timeZone
-  // The one currency of the instance: the Jurisdiction's.
-  const currency = session?.jurisdiction.currency ?? 'EUR'
+  // The one currency of the instance: the Jurisdiction's. Without it, money has no unit.
+  const currency = session?.jurisdiction.currency
   return useMemo(() => formatters({ language, timeZone, currency }), [language, timeZone, currency])
 }
 

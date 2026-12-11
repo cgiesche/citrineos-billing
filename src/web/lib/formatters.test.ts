@@ -19,6 +19,15 @@ describe('how the UI writes values', () => {
     expect(plain(english.price('0.45'))).toBe('€0.45')
   })
 
+  it('writes money in the currency of the Jurisdiction, and names none of its own while that is unknown', () => {
+    const elsewhere = formatters({ language: 'en', timeZone: 'Europe/Berlin', currency: 'CHF' })
+    const unknown = formatters({ language: 'en', timeZone: 'Europe/Berlin', currency: undefined })
+
+    expect(plain(elsewhere.money(123456))).toBe('CHF 1,234.56')
+    expect(unknown.money(123456)).toBe('1,234.56')
+    expect(unknown.price('0.4567')).toBe('0.4567')
+  })
+
   it('writes quantities and readings with 3 decimals', () => {
     expect(german.kwh('1234.5')).toBe('1.234,500')
     expect(english.kwh('1234.5')).toBe('1,234.500')

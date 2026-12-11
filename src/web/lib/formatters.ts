@@ -10,13 +10,13 @@ export function formatters({
 }: {
   language: string | undefined
   timeZone: string | undefined
-  /** ISO 4217. */
-  currency: string
+  /** ISO 4217; while it is not known, money is written as a bare number. */
+  currency: string | undefined
 }) {
-  const money = new Intl.NumberFormat(language, { style: 'currency', currency })
+  const unit = currency === undefined ? {} : ({ style: 'currency', currency } as const)
+  const money = new Intl.NumberFormat(language, { ...unit, minimumFractionDigits: 2 })
   const price = new Intl.NumberFormat(language, {
-    style: 'currency',
-    currency,
+    ...unit,
     minimumFractionDigits: 2,
     maximumFractionDigits: 4,
   })

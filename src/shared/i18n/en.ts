@@ -106,7 +106,7 @@ export const en: Messages = {
     customerWithoutIssuedDocuments:
       'This Customer never received a document. It is deleted, not archived.',
     customerArchiveBlocked:
-      'The Customer still has Drafts or open Transactions. Bill or dismiss them first.',
+      'The Customer still has Drafts, or Uninvoiced or Unreceipted Transactions. Put them on an issued document or dismiss them first.',
     notFound: 'This entry no longer exists.',
     noTransactionsForDraft: 'The period has no Transactions that can go onto a Draft.',
     issueBlocked: 'The Draft cannot be issued yet. Details are missing.',
@@ -115,7 +115,7 @@ export const en: Messages = {
     assignmentOnIssuedInvoice:
       'Transactions of this Assignment are on an issued document. It can no longer be deleted.',
     discrepancyNotOpen:
-      'This Discrepancy is no longer open: it was acknowledged already or has ended.',
+      'This Discrepancy has ended already: it was acknowledged, or it ended by itself.',
     assignmentLeavesIssuedTransaction:
       'Transactions of this Assignment are on an issued document. The Assignment must keep covering them: it can end no earlier than the day of the last of them.',
     assignmentEndsBeforeItStarts: 'The Assignment ends before it starts.',
@@ -146,7 +146,7 @@ export const en: Messages = {
     costBasisMissing: 'A receipt-only Assignment needs a Cost Basis.',
     costBasisMethodUnknown: 'This Cost Basis is not available here.',
     costBasisMethodStart:
-      'A Cost Basis is valid from the start of the Assignment or from the first day of a later year.',
+      'A Cost Basis is valid from the start of the Assignment, or from a later day on which a new Receipt Period has to begin.',
     periodEndsBeforeItStarts: 'The period ends before it starts.',
     periodOverlap: 'The period overlaps another Assignment or Exemption of this Authorization.',
     ibanInvalid: 'The IBAN is not valid. Please check what you entered.',
@@ -167,7 +167,7 @@ export const en: Messages = {
     notAnIssuedChargingReceipt: 'This Charging Receipt has not been issued yet.',
     chargingReceiptAlreadyWithdrawn: 'This Charging Receipt has already been withdrawn.',
     costBasisMethodBlocked:
-      'A Charging Receipt is issued for this year. The Cost Basis of the year can only change once every Charging Receipt of the year is withdrawn.',
+      'A Charging Receipt is issued that was valued by the Cost Basis you are changing. It can only change once every such Charging Receipt is withdrawn.',
     invoiceAlreadyCancelled: 'This Invoice has already been cancelled.',
     cancellationInvoiceCannotBeCancelled:
       'This document itself cancels an Invoice ({{cancellationInvoice}}). It cannot be cancelled.',
@@ -319,7 +319,7 @@ export const en: Messages = {
     intro:
       'An Assignment says that an Authorization belongs to this Customer for a period. Its Transactions are invoiced to this Customer.',
     authorization: 'Authorization',
-    token: 'Token',
+    token: 'Token value',
     validFrom: 'Valid from',
     validTo: 'Valid until (optional)',
     period: 'Period',
@@ -385,10 +385,11 @@ export const en: Messages = {
     methodsTitle: 'Cost Basis by period',
     validFrom: 'Valid from',
     fromStart: '{{day}} (start of the Assignment)',
-    methodStartHint: 'The start of the Assignment or the first day of a later year (1 January).',
+    methodStartHint:
+      'The start of the Assignment, or a later day on which a new Receipt Period has to begin.',
     setMethod: 'Save Cost Basis',
     changeWithinYear:
-      'You are changing the Cost Basis within a year that has begun. The Transactions of that year will be valued differently from before. A change usually takes effect on a 1 January. Once a Charging Receipt is issued for the year, the change is blocked.',
+      'This change takes effect on a day that has begun already. The Transactions from that day on will be valued differently from before. Once a Charging Receipt is issued for them, the change is blocked.',
     close: 'Close',
   },
   periodConflict: {
@@ -400,7 +401,7 @@ export const en: Messages = {
     intro:
       'Every Authorization a sync has seen in CitrineOS. It stays here even when it is changed or deleted in CitrineOS.',
     label: 'Label',
-    token: 'Token',
+    token: 'Token value',
     status: 'Status in CitrineOS',
     current: 'Today',
     assignedTo: 'assigned: {{customer}}',
@@ -434,7 +435,7 @@ export const en: Messages = {
       conformityAssessedMeter: 'Conformity-assessed meter',
       notStated: 'Not stated',
     },
-    notStatedMark: 'Metering Statement open',
+    notStatedMark: 'Metering Statement not stated',
     changed: 'changed by {{user}}, {{time}}',
     empty: 'No Stations yet. Run a sync under “Transactions” first.',
   },
@@ -628,7 +629,7 @@ export const en: Messages = {
   },
   tariffs: {
     intro:
-      'A Tariff is a price list. The default Tariff applies to every Assignment that names no other Tariff. Every Tariff has a Price Kind: its prices are gross prices, which include VAT, or net prices, to which VAT is added.',
+      'A Tariff holds the prices at which Transactions are invoiced. The default Tariff applies to every Assignment that names no other Tariff. Every Tariff has a Price Kind: its prices are gross prices, which include VAT, or net prices, to which VAT is added.',
     priceKind: 'Price Kind',
     priceKinds: { gross: 'Gross prices', net: 'Net prices' },
     priceKindWords: { gross: 'gross', net: 'net' },
@@ -664,10 +665,10 @@ export const en: Messages = {
     manage: 'Default Tariff, archive and delete',
     priceVersions: 'Prices',
     validFrom: 'Valid from',
-    energyPrice: 'Price per kWh ({{kind}}, in EUR)',
+    energyPrice: 'Price per kWh ({{kind}}, in {{currency}})',
     energyPriceHint: 'Up to 4 decimals, for example 0.45 or 0.4567. 0 is allowed.',
-    flatFee: 'Flat fee per Transaction ({{kind}}, in EUR)',
-    flatFeeHint: 'Optional, in whole cents, for example 1.50. Empty means no flat fee.',
+    flatFee: 'Flat fee per Transaction ({{kind}}, in {{currency}})',
+    flatFeeHint: 'Optional, with up to 2 decimals, for example 1.50. Empty means no flat fee.',
     noFlatFee: 'none',
     add: 'Add price',
     editPriceVersion: 'Change price',
@@ -841,11 +842,11 @@ export const en: Messages = {
     create: 'Create Charging Receipt',
     createFor: 'Charging Receipt Draft for {{label}}',
     createIntro:
-      'A Draft holds the Transactions of this Assignment that started in the Receipt Period, have a Cost Basis value and are on no other Charging Receipt. A period across the turn of a year gives two Drafts.',
+      'A Draft holds the Transactions of this Assignment that started in the Receipt Period, have a Cost Basis value and are on no other Charging Receipt. A period across a boundary that no Receipt Period may cross gives one Draft for each part.',
     createDraft: 'Create Draft',
     draftsCreated_one: 'One Draft was created.',
     draftsCreated_other:
-      '{{count}} Drafts were created: a Receipt Period never crosses the turn of a year.',
+      '{{count}} Drafts were created: the period crosses a boundary that no Receipt Period may cross.',
     receiptPeriod: 'Receipt Period',
     draftOf: 'Charging Receipt Draft for {{name}}',
     number: 'Receipt number',

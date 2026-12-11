@@ -92,7 +92,7 @@ export const de = {
     customerWithoutIssuedDocuments:
       'Dieser Kunde hat nie ein Dokument erhalten. Er wird nicht archiviert, sondern gelöscht.',
     customerArchiveBlocked:
-      'Der Kunde hat noch Entwürfe oder offene Ladevorgänge. Rechnen Sie diese zuerst ab oder verwerfen Sie sie.',
+      'Der Kunde hat noch Entwürfe oder Ladevorgänge, die nicht abgerechnet oder noch ohne Ladebeleg sind. Bringen Sie diese zuerst auf ein ausgestelltes Dokument oder verwerfen Sie sie.',
     notFound: 'Diesen Eintrag gibt es nicht mehr.',
     syncFailed:
       'CitrineOS konnte nicht gelesen werden. Es wurde nichts übernommen. Versuchen Sie es später noch einmal.',
@@ -117,7 +117,7 @@ export const de = {
     assignmentOnIssuedInvoice:
       'Ladevorgänge dieser Zuordnung stehen auf einem ausgestellten Dokument. Sie kann nicht mehr gelöscht werden.',
     discrepancyNotOpen:
-      'Diese Abweichung ist nicht mehr offen: Sie wurde bereits bestätigt oder hat sich erledigt.',
+      'Diese Abweichung ist bereits beendet: Sie wurde bestätigt oder hat sich von selbst erledigt.',
     assignmentLeavesIssuedTransaction:
       'Ladevorgänge dieser Zuordnung stehen auf einem ausgestellten Dokument. Die Zuordnung muss diese Ladevorgänge weiter abdecken: Sie kann frühestens am Tag des letzten von ihnen enden.',
     assignmentEndsBeforeItStarts: 'Das Ende der Zuordnung liegt vor ihrem Beginn.',
@@ -129,7 +129,7 @@ export const de = {
       'Eine Zuordnung mit der Abrechnungsart „Nur Ladebeleg“ braucht eine Kostenbasis.',
     costBasisMethodUnknown: 'Diese Kostenbasis gibt es hier nicht.',
     costBasisMethodStart:
-      'Eine Kostenbasis gilt ab dem Beginn der Zuordnung oder ab dem ersten Tag eines späteren Jahres.',
+      'Eine Kostenbasis gilt ab dem Beginn der Zuordnung oder ab einem späteren Tag, an dem ein neuer Belegzeitraum beginnen muss.',
     periodEndsBeforeItStarts: 'Das Ende des Zeitraums liegt vor seinem Beginn.',
     periodOverlap:
       'Der Zeitraum überschneidet sich mit einer anderen Zuordnung oder Befreiung dieser Autorisierung.',
@@ -159,7 +159,7 @@ export const de = {
     notAnIssuedChargingReceipt: 'Dieser Ladebeleg ist noch nicht ausgestellt.',
     chargingReceiptAlreadyWithdrawn: 'Dieser Ladebeleg ist bereits zurückgezogen.',
     costBasisMethodBlocked:
-      'Für dieses Jahr ist ein Ladebeleg ausgestellt. Die Kostenbasis des Jahres lässt sich erst ändern, wenn alle Ladebelege des Jahres zurückgezogen sind.',
+      'Es ist ein Ladebeleg ausgestellt, der mit der Kostenbasis bewertet wurde, die Sie ändern. Sie lässt sich erst ändern, wenn alle diese Ladebelege zurückgezogen sind.',
     invoiceAlreadyCancelled: 'Diese Rechnung ist bereits storniert.',
     cancellationInvoiceCannotBeCancelled:
       'Dieses Dokument storniert selbst eine Rechnung ({{cancellationInvoice}}). Es kann nicht storniert werden.',
@@ -399,10 +399,10 @@ export const de = {
     validFrom: 'Gültig ab',
     fromStart: '{{day}} (Beginn der Zuordnung)',
     methodStartHint:
-      'Der Beginn der Zuordnung oder der erste Tag eines späteren Jahres (1. Januar).',
+      'Der Beginn der Zuordnung oder ein späterer Tag, an dem ein neuer Belegzeitraum beginnen muss.',
     setMethod: 'Kostenbasis speichern',
     changeWithinYear:
-      'Sie ändern die Kostenbasis innerhalb eines laufenden Jahres. Die Ladevorgänge dieses Jahres werden dann anders bewertet als bisher. Üblich ist ein Wechsel zum 1. Januar. Ist für das Jahr ein Ladebeleg ausgestellt, ist die Änderung gesperrt.',
+      'Diese Änderung gilt ab einem Tag, der schon begonnen hat. Die Ladevorgänge ab diesem Tag werden dann anders bewertet als bisher. Ist für sie ein Ladebeleg ausgestellt, ist die Änderung gesperrt.',
     close: 'Schließen',
   },
   periodConflict: {
@@ -449,7 +449,7 @@ export const de = {
       conformityAssessedMeter: 'Konformitätsbewerteter Zähler',
       notStated: 'Keine Angabe',
     },
-    notStatedMark: 'Messangabe offen',
+    notStatedMark: 'Messangabe: keine Angabe',
     changed: 'geändert von {{user}}, {{time}}',
     empty: 'Noch keine Ladestationen. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
   },
@@ -544,7 +544,7 @@ export const de = {
   },
   tariffs: {
     intro:
-      'Ein Tarif ist eine Preisliste. Der Standardtarif gilt für jede Zuordnung, die keinen anderen Tarif nennt. Jeder Tarif hat eine Preisart: Seine Preise sind Bruttopreise, enthalten also die Umsatzsteuer, oder Nettopreise, zu denen die Umsatzsteuer hinzukommt.',
+      'Ein Tarif enthält die Preise, zu denen Ladevorgänge abgerechnet werden. Der Standardtarif gilt für jede Zuordnung, die keinen anderen Tarif nennt. Jeder Tarif hat eine Preisart: Seine Preise sind Bruttopreise, enthalten also die Umsatzsteuer, oder Nettopreise, zu denen die Umsatzsteuer hinzukommt.',
     priceKind: 'Preisart',
     priceKinds: { gross: 'Bruttopreise', net: 'Nettopreise' },
     priceKindWords: { gross: 'brutto', net: 'netto' },
@@ -580,10 +580,11 @@ export const de = {
     manage: 'Standardtarif, Archiv und Löschen',
     priceVersions: 'Preise',
     validFrom: 'Gültig ab',
-    energyPrice: 'Preis je kWh ({{kind}}, in EUR)',
+    energyPrice: 'Preis je kWh ({{kind}}, in {{currency}})',
     energyPriceHint: 'Bis zu 4 Nachkommastellen, zum Beispiel 0,45 oder 0,4567. 0 ist erlaubt.',
-    flatFee: 'Pauschale je Ladevorgang ({{kind}}, in EUR)',
-    flatFeeHint: 'Optional, in ganzen Cent, zum Beispiel 1,50. Leer bedeutet: keine Pauschale.',
+    flatFee: 'Pauschale je Ladevorgang ({{kind}}, in {{currency}})',
+    flatFeeHint:
+      'Optional, mit bis zu 2 Nachkommastellen, zum Beispiel 1,50. Leer bedeutet: keine Pauschale.',
     noFlatFee: 'keine',
     add: 'Preis hinzufügen',
     editPriceVersion: 'Preis ändern',
@@ -861,11 +862,11 @@ export const de = {
     create: 'Ladebeleg erstellen',
     createFor: 'Ladebeleg-Entwurf für {{label}}',
     createIntro:
-      'Ein Entwurf enthält die Ladevorgänge dieser Zuordnung, die im Belegzeitraum begonnen haben, einen Wert der Kostenbasis haben und auf keinem anderen Ladebeleg stehen. Ein Zeitraum über den Jahreswechsel ergibt zwei Entwürfe.',
+      'Ein Entwurf enthält die Ladevorgänge dieser Zuordnung, die im Belegzeitraum begonnen haben, einen Wert der Kostenbasis haben und auf keinem anderen Ladebeleg stehen. Ein Zeitraum über eine Grenze, die kein Belegzeitraum überschreiten darf, ergibt einen Entwurf je Teil.',
     createDraft: 'Entwurf erstellen',
     draftsCreated_one: 'Ein Entwurf wurde erstellt.',
     draftsCreated_other:
-      '{{count}} Entwürfe wurden erstellt: Ein Belegzeitraum reicht nie über den Jahreswechsel.',
+      '{{count}} Entwürfe wurden erstellt: Der Zeitraum reicht über eine Grenze, die kein Belegzeitraum überschreiten darf.',
     receiptPeriod: 'Belegzeitraum',
     draftOf: 'Ladebeleg-Entwurf für {{name}}',
     number: 'Belegnummer',
@@ -1036,7 +1037,7 @@ export const de = {
   delivery: {
     title: 'Zustellung',
     intro:
-      'Jeder Versand per E-Mail und jeder Download wird festgehalten. Bekannt ist nur, was der Mailserver beim Versand antwortet: ob die E-Mail ankommt, erfährt die Anwendung nicht.',
+      'Jede Zustellung, per E-Mail oder als Download, wird festgehalten. Bekannt ist nur, was der Mailserver beim Senden antwortet: ob die E-Mail ankommt, erfährt die Anwendung nicht.',
     notYetSent: 'Noch nicht versendet',
     download: 'Herunterladen',
     send: 'Per E-Mail senden',
@@ -1063,7 +1064,7 @@ export const de = {
       title: '{{number}} per E-Mail senden',
       recipients: 'Empfänger',
       recipientsHint:
-        'Mehrere Adressen mit Komma trennen. Die Angabe gilt nur für diesen Versand; die Adresse des Kunden bleibt, wie sie ist.',
+        'Mehrere Adressen mit Komma trennen. Die Angabe gilt nur für diese Zustellung; die Adresse des Kunden bleibt, wie sie ist.',
       noCustomerEmail: 'Beim Kunden ist keine E-Mail-Adresse hinterlegt.',
       bccNote: 'Eine Blindkopie geht an {{address}}.',
       attachment:
@@ -1073,7 +1074,7 @@ export const de = {
     },
     result: {
       accepted: 'An den Mailserver übergeben.',
-      failed: 'Der Versand ist fehlgeschlagen. Antwort des Mailservers: {{response}}',
+      failed: 'Die Zustellung ist fehlgeschlagen. Antwort des Mailservers: {{response}}',
     },
     sendAll: {
       title: 'Alle senden',
@@ -1095,7 +1096,7 @@ export const de = {
       intro:
         'Dokumente gehen als PDF-Anhang einer E-Mail mit festem Text an den Kunden. Absender ist {{from}} mit dem Firmennamen als Anzeigenamen.',
       downloadOnly:
-        'Für diese Instanz sind keine SMTP-Einstellungen hinterlegt: Dokumente lassen sich nur herunterladen. Die Angaben hier gelten, sobald der E-Mail-Versand eingerichtet ist.',
+        'Für diese Instanz sind keine SMTP-Einstellungen hinterlegt: Dokumente lassen sich nur herunterladen. Die Angaben hier gelten, sobald das Senden von E-Mails eingerichtet ist.',
       replyTo: 'Antwortadresse (Reply-To, optional)',
       replyToHint: 'Leer: Antworten gehen an die Absenderadresse.',
       bcc: 'BCC-Adresse (optional)',

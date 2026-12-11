@@ -10,6 +10,16 @@ export function useLanguage(): Language {
 }
 
 /**
+ * The one currency of the instance, the Jurisdiction's, as its ISO 4217 code.
+ * The message catalogues name none; a text that states the currency takes it
+ * as `currency`.
+ */
+export function useCurrency(): string {
+  // The shell has loaded the session before any page shows.
+  return useQuery(api.session.me.queryOptions()).data?.jurisdiction.currency ?? ''
+}
+
+/**
  * The name the Jurisdiction gives the correction document of an Invoice, in
  * the language of the User: "Stornorechnung" in Germany. The message
  * catalogues do not hold it; a text that names the document takes it as
