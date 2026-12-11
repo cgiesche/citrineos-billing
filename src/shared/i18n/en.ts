@@ -424,6 +424,20 @@ export const en: Messages = {
     changed: 'changed by {{user}}, {{time}}',
     empty: 'No Stations yet. Run a sync under “Transactions” first.',
   },
+  bookkeepingExport: {
+    title: 'Bookkeeping Export',
+    intro:
+      'One ZIP for the tax advisor or a tax audit: tables (CSV) of every document issued in the span, with the original PDFs and a description. The export is not stored and recorded nowhere.',
+    from: 'Issued from',
+    to: 'Issued to',
+    presets: {
+      previousMonth: 'Previous month',
+      previousQuarter: 'Previous quarter',
+      previousYear: 'Previous year',
+    },
+    download: 'Download export',
+    invalidSpan: 'The span ends before it starts.',
+  },
   exemptions: {
     add: 'Add Exemption',
     edit: 'Change Exemption',

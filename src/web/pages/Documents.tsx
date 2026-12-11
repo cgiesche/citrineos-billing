@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import { BookkeepingExport } from '@/components/BookkeepingExport'
 import { Card } from '@/components/Card'
 import { ChargingReceiptList } from '@/components/ChargingReceiptList'
 import { InvoiceList } from '@/components/InvoiceList'
@@ -26,6 +27,7 @@ export function Documents() {
           empty={receipts.isPending ? t('app.loading') : t('chargingReceipts.noIssued')}
         />
       </Card>
+      <BookkeepingExport />
     </>
   )
 }

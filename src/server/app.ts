@@ -13,6 +13,8 @@ import type { CitrineosReader } from './citrineos/adapter.ts'
 import type { Config } from './config.ts'
 import type { Database } from './db/client.ts'
 import { registerDocumentFiles } from './documents/routes.ts'
+import { bookkeepingExport } from './export/bookkeeping-export.ts'
+import { registerBookkeepingExport } from './export/routes.ts'
 import { invoicing } from './invoicing/invoices.ts'
 import { jurisdictions } from './jurisdiction/index.ts'
 import type { Jurisdiction } from './jurisdiction/jurisdiction.ts'
@@ -73,6 +75,10 @@ export async function buildApp(options: AppOptions) {
     invoicing: invoicing(db, { timeZone: config.timeZone, now, jurisdiction }),
     chargingReceipts: chargingReceiptsOf(db, { timeZone: config.timeZone, now, jurisdiction }),
     jurisdiction,
+    userOf: async (request) => sessionUserOf(sessions, request),
+  })
+  registerBookkeepingExport(app, {
+    bookkeepingExport: bookkeepingExport(db, { now }),
     userOf: async (request) => sessionUserOf(sessions, request),
   })
 
