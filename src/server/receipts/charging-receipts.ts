@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { TRPCError } from '@trpc/server'
 import {
   and,
   asc,
@@ -14,7 +15,7 @@ import {
 } from 'drizzle-orm'
 import type { LineBlock } from '../../shared/conditions.ts'
 import type { Language } from '../../shared/i18n/index.ts'
-import { refuse } from '../api/trpc.ts'
+import { postgresErrorCode, refuse } from '../api/trpc.ts'
 import type { SessionUser } from '../auth/sessions.ts'
 import { type CostBasis, methodOn } from '../billing/cost-basis.ts'
 import { costBasisResolution } from '../billing/cost-basis-resolution.ts'
@@ -56,6 +57,7 @@ import {
 } from '../documents/charging-receipt-pdf.ts'
 import { currentOperator } from '../invoicing/invoices.ts'
 import { assignNumber } from '../invoicing/number-ranges.ts'
+import { issueAllCovers } from '../invoicing/run.ts'
 import type { Jurisdiction, StatutoryCostBasis } from '../jurisdiction/jurisdiction.ts'
 import {
   householdPricesIn,
@@ -508,16 +510,57 @@ async function unreceiptedOf(db: Db, assignment: AssignmentRow, period: Period, 
   })
 }
 
+/**
+ * The Drafts a span of days gives a receipt-only Assignment: one per Receipt
+ * Period of the span that has Unreceipted Transactions. Asked for those that
+ * are `missing`, it leaves out a Receipt Period the Assignment has a Draft
+ * for already.
+ */
+async function draftPlans(
+  db: Db,
+  assignment: AssignmentRow,
+  span: Period,
+  clock: Clock,
+  missing: boolean,
+) {
+  const existing = missing
+    ? await db
+        .select({ from: chargingReceipts.periodFrom, to: chargingReceipts.periodTo })
+        .from(chargingReceipts)
+        .where(
+          and(
+            eq(chargingReceipts.assignmentId, assignment.id),
+            eq(chargingReceipts.state, 'draft'),
+          ),
+        )
+    : []
+  const plans: { period: Period; transactions: Awaited<ReturnType<typeof unreceiptedOf>> }[] = []
+  for (const period of receiptPeriods(
+    span,
+    clock.jurisdiction.chargingReceipt.lastDayOfReceiptPeriod,
+  )) {
+    if (existing.some((draft) => draft.from === period.from && draft.to === period.to)) continue
+    const transactions = await unreceiptedOf(db, assignment, period, clock)
+    if (transactions.length > 0) plans.push({ period, transactions })
+  }
+  return plans
+}
+
 export function chargingReceiptsOf(db: Database, clock: Clock) {
   const service = {
     /**
      * Creates the Drafts of a receipt-only Assignment for a span of days: one
      * per Receipt Period of the span that has Unreceipted Transactions, so two
      * where the span crosses a boundary the Jurisdiction sets (Germany: the
-     * turn of a calendar year). Refuses when there are none at all, since a
-     * Draft never exists without lines.
+     * turn of a calendar year). Asked for those that are `missing`, it leaves
+     * out a Draft there is already. Refuses when there are none at all, since
+     * a Draft never exists without lines.
      */
-    async createDrafts(assignmentId: string, span: Period): Promise<{ ids: string[] }> {
+    async createDrafts(
+      assignmentId: string,
+      span: Period,
+      missing = false,
+    ): Promise<{ ids: string[] }> {
       return db.transaction(async (tx) => {
         const [assignment] = await tx
           .select()
@@ -526,12 +569,13 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
         if (!assignment) return refuse('notFound')
         if (assignment.billingMode !== 'receiptOnly') return refuse('assignmentNotReceiptOnly')
         const ids: string[] = []
-        for (const period of receiptPeriods(
+        for (const { period, transactions: chosen } of await draftPlans(
+          tx,
+          assignment,
           span,
-          clock.jurisdiction.chargingReceipt.lastDayOfReceiptPeriod,
+          clock,
+          missing,
         )) {
-          const chosen = await unreceiptedOf(tx, assignment, period, clock)
-          if (chosen.length === 0) continue
           const [draft] = await tx
             .insert(chargingReceipts)
             .values({
@@ -553,6 +597,93 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
         if (ids.length === 0) return refuse('noTransactionsForDraft')
         return { ids }
       })
+    },
+
+    /**
+     * The Charging Receipt Drafts "Create Drafts for a period" would create
+     * now: one per receipt-only Assignment with Unreceipted Transactions in
+     * the period, two where the period crosses a boundary the Jurisdiction
+     * sets, in the order of the Customer Numbers (spec section 7.1). An
+     * Assignment that has the very Draft already gets no second one; the
+     * refresh of that Draft pulls the Transactions in.
+     */
+    async draftsDue(
+      period: Period,
+    ): Promise<{ assignmentId: string; customerId: string; period: Period }[]> {
+      const receiptOnly = await db
+        .select({ assignment: assignments })
+        .from(assignments)
+        .innerJoin(customers, eq(customers.id, assignments.customerId))
+        .where(eq(assignments.billingMode, 'receiptOnly'))
+        .orderBy(asc(customers.customerNumber), asc(assignments.validFrom), asc(assignments.id))
+      const due: { assignmentId: string; customerId: string; period: Period }[] = []
+      for (const { assignment } of receiptOnly) {
+        for (const plan of await draftPlans(db, assignment, period, clock, true)) {
+          due.push({
+            assignmentId: assignment.id,
+            customerId: assignment.customerId,
+            period: plan.period,
+          })
+        }
+      }
+      return due
+    },
+
+    /**
+     * "Create Drafts for a period": the Drafts of every receipt-only
+     * Assignment with Unreceipted Transactions in the period. An Assignment
+     * whose Transactions another Draft took in the same moment gets none.
+     */
+    async createDraftsForPeriod(period: Period): Promise<{ created: number }> {
+      let created = 0
+      const due = await service.draftsDue(period)
+      for (const assignmentId of new Set(due.map((draft) => draft.assignmentId))) {
+        try {
+          created += (await service.createDrafts(assignmentId, period, true)).ids.length
+        } catch (error) {
+          if (!(error instanceof TRPCError) && postgresErrorCode(error) !== '23505') throw error
+        }
+      }
+      return { created }
+    },
+
+    /**
+     * "Issue all": issues every Draft without missing data, one after
+     * another in the order of the Customer Numbers, each as its own Issue by
+     * the User. A Draft with missing data, a blocked line included, is
+     * skipped, and so is one that can no longer be issued when its turn comes.
+     */
+    async issueAll(user: SessionUser): Promise<{ issued: string[]; skipped: string[] }> {
+      const rows = await db
+        .select({ receipt: withoutPdf })
+        .from(chargingReceipts)
+        .innerJoin(assignments, eq(assignments.id, chargingReceipts.assignmentId))
+        .innerJoin(customers, eq(customers.id, assignments.customerId))
+        .where(eq(chargingReceipts.state, 'draft'))
+        .orderBy(
+          asc(customers.customerNumber),
+          asc(chargingReceipts.periodFrom),
+          asc(chargingReceipts.createdAt),
+          asc(chargingReceipts.id),
+        )
+      const drafts: { id: string; issueBlockedBy: ReceiptIssueBlocker[] }[] = []
+      for (const { receipt } of rows) {
+        const { issueBlockedBy } = await draftContent(db, receipt, clock)
+        drafts.push({ id: receipt.id, issueBlockedBy })
+      }
+      const { covered, skipped } = issueAllCovers(drafts)
+      const issued: string[] = []
+      for (const id of covered) {
+        try {
+          await service.issue(id, user)
+          issued.push(id)
+        } catch (error) {
+          // Refused after all: it changed, or went, since it was looked at.
+          if (!(error instanceof TRPCError)) throw error
+          skipped.push(id)
+        }
+      }
+      return { issued, skipped }
     },
 
     /** A Draft valued as of now, or an issued Charging Receipt as frozen. */

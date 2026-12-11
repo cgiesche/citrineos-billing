@@ -542,7 +542,7 @@ export const en: Messages = {
   run: {
     title: 'Create Drafts for a period',
     intro:
-      'The Invoicing run first syncs with CitrineOS, shows what should be fixed beforehand, and then creates one Draft per Customer with the Uninvoiced Transactions of the period. None of it runs by itself: only you start it.',
+      'The Invoicing run first syncs with CitrineOS, shows what should be fixed beforehand, and then creates one Invoice Draft per Customer with the Uninvoiced Transactions of the period and one Charging Receipt Draft per receipt-only Assignment with its Unreceipted Transactions. None of it runs by itself: only you start it.',
     start: 'Start the Invoicing run',
     syncing: 'Syncing with CitrineOS …',
     syncNotDone:
@@ -563,11 +563,17 @@ export const en: Messages = {
       held_other: '{{count}} Held Transactions.',
       noPriceVersion_one: '{{count}} Transaction without a price for its start day.',
       noPriceVersion_other: '{{count}} Transactions without a price for their start day.',
-      bareTokenLabel: 'Authorizations without a Label: the Invoice prints the bare token value.',
-      noIban_one: '{{count}} Draft has a positive total, but no IBAN is stored.',
-      noIban_other: '{{count}} Drafts have a positive total, but no IBAN is stored.',
+      noCostBasisValue_one:
+        '{{count}} Transaction without a Cost Basis value: it reaches no Charging Receipt.',
+      noCostBasisValue_other:
+        '{{count}} Transactions without a Cost Basis value: they reach no Charging Receipt.',
+      bareTokenLabel: 'Authorizations without a Label: the document prints the bare token value.',
+      noIban_one: '{{count}} Invoice Draft has a positive total, but no IBAN is stored.',
+      noIban_other: '{{count}} Invoice Drafts have a positive total, but no IBAN is stored.',
       meteringStatement:
-        'Stations with kWh lines whose Metering Statement is not "signed records":',
+        'Stations with kWh lines on Invoice Drafts whose Metering Statement is not "signed records":',
+      receiptMeteringStatement:
+        'Stations with lines on Charging Receipt Drafts whose Metering Statement is not stated:',
       taxRegimeSwitch:
         'The Tax Regime switches on {{days}}. These Customers therefore get two Drafts, one up to the day before and one from that day on:',
     },
@@ -575,12 +581,13 @@ export const en: Messages = {
       unassigned: 'Assign or exempt',
       held: 'Show Transactions',
       noPriceVersion: 'Show Tariffs',
+      noCostBasisValue: 'Show Reference Values',
       noIban: 'Enter bank details',
       meteringStatement: 'Set the Metering Statement',
     },
     draftsDue_one: '{{count}} Draft will be created.',
     draftsDue_other: '{{count}} Drafts will be created.',
-    nothingDue: 'This period has no Uninvoiced Transactions that lack a Draft.',
+    nothingDue: 'This period has no Uninvoiced or Unreceipted Transactions that lack a Draft.',
     createDrafts: 'Create Drafts',
     createDraftsAnyway: 'Create Drafts anyway',
     created_one: '{{count}} Draft created.',
@@ -589,11 +596,12 @@ export const en: Messages = {
     reviewTitle: 'Review and issue Drafts',
     selectDraft: 'Choose a Draft to review it with its preview.',
     missingData: 'data missing',
+    kinds: { invoice: 'Invoice', chargingReceipt: 'Charging Receipt' },
     issueAll: 'Issue all',
     issueAllConfirm_one:
-      '{{count}} Draft without missing data will be issued. This cannot be undone: each Invoice gets its number and today’s date, and the PDF is stored unchangeably.',
+      '{{count}} Draft without missing data will be issued. This cannot be undone: each document gets its number and today’s date, and the PDF is stored unchangeably.',
     issueAllConfirm_other:
-      '{{count}} Drafts without missing data will be issued. This cannot be undone: each Invoice gets its number and today’s date, and the PDF is stored unchangeably.',
+      '{{count}} Drafts without missing data will be issued, Invoices and Charging Receipts alike. This cannot be undone: each document gets its number and today’s date, and the PDF is stored unchangeably.',
     issueAllSkips_one: '{{count}} Draft with missing data is skipped.',
     issueAllSkips_other: '{{count}} Drafts with missing data are skipped.',
     issueAllNow: 'Issue all for good',
