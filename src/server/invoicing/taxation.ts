@@ -14,6 +14,7 @@ import {
 } from '../jurisdiction/jurisdiction.ts'
 import { holdRetentionSettings, retentionHorizonYears } from '../retention/horizon.ts'
 import { shortestRetentionPeriod } from '../retention/retention.ts'
+import { settleDraftsToTaxRegimes } from './draft-regimes.ts'
 
 /**
  * The Tax Regime as the Operator's dated setting, and the Overrides of
@@ -47,6 +48,9 @@ export async function taxRules(db: Db, jurisdiction: Jurisdiction): Promise<TaxR
 export function taxRegimeSettingsOf(db: Database, { jurisdiction, timeZone, now }: Instance) {
   const known = (code: string) =>
     jurisdiction.taxRegimes.some((regime) => regime.code === code) || refuse('notFound')
+  /** Every Invoice Draft lies within one Tax Regime again, with its period cut to it. */
+  const settleDrafts = async (tx: Db) =>
+    settleDraftsToTaxRegimes(tx, await taxRules(tx, jurisdiction), { timeZone, now })
   return {
     /**
      * The Tax Regimes of the Jurisdiction, the Operator's dated choices, and
@@ -73,22 +77,28 @@ export function taxRegimeSettingsOf(db: Database, { jurisdiction, timeZone, now 
     /** Chooses the Tax Regime from a day on; a choice for the same day is replaced. */
     async set(input: { validFrom: Day; taxRegime: string }): Promise<void> {
       known(input.taxRegime)
-      await db
-        .insert(taxRegimeSettings)
-        .values(input)
-        .onConflictDoUpdate({
-          target: taxRegimeSettings.validFrom,
-          set: { taxRegime: input.taxRegime },
-        })
+      await db.transaction(async (tx) => {
+        await tx
+          .insert(taxRegimeSettings)
+          .values(input)
+          .onConflictDoUpdate({
+            target: taxRegimeSettings.validFrom,
+            set: { taxRegime: input.taxRegime },
+          })
+        await settleDrafts(tx)
+      })
     },
 
     /** Takes a choice back: the regime before it holds on. */
     async remove(validFrom: Day): Promise<void> {
-      const removed = await db
-        .delete(taxRegimeSettings)
-        .where(eq(taxRegimeSettings.validFrom, validFrom))
-        .returning()
-      if (removed.length === 0) refuse('notFound')
+      await db.transaction(async (tx) => {
+        const removed = await tx
+          .delete(taxRegimeSettings)
+          .where(eq(taxRegimeSettings.validFrom, validFrom))
+          .returning()
+        if (removed.length === 0) refuse('notFound')
+        await settleDrafts(tx)
+      })
     },
   }
 }

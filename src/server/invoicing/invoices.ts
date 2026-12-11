@@ -34,13 +34,7 @@ import {
   type Period,
   parseUnitPrice,
 } from '../billing/rules.ts'
-import {
-  lineTaxOn,
-  missingInvoiceFields,
-  regimeSpanOn,
-  type TaxRules,
-  taxRegimeOn,
-} from '../billing/tax.ts'
+import { lineTaxOn, missingInvoiceFields, regimeSpanOn, taxRegimeOn } from '../billing/tax.ts'
 import type { Database, Db } from '../db/client.ts'
 import { holdCopyForIssue, holdTransactions } from '../db/locks.ts'
 import {
@@ -77,7 +71,7 @@ import {
 import type { InvoiceField, Jurisdiction, TaxRegime } from '../jurisdiction/jurisdiction.ts'
 import { purgedDocument } from '../retention/stubs.ts'
 import { negatedLine, negatedTotals } from './cancellation.ts'
-import { type DraftKey, draftPlans, sameDraft } from './draft-split.ts'
+import { draftKeyOf, draftPlans, priceKindUnder, sameDraft } from './draft-split.ts'
 import { assignNumber } from './number-ranges.ts'
 import { dueDate, epcQrPayload, type PaymentStatus, paymentStatus } from './payment.ts'
 import {
@@ -481,10 +475,6 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
 
 const regimeView = ({ code, name, chargesVat }: TaxRegime) => ({ code, name, chargesVat })
 
-/** The Price Kind as shown: there is none under a Tax Regime without VAT. */
-const priceKindUnder = (regime: TaxRegime, priceKind: PriceKind | null): PriceKind | null =>
-  regime.chargesVat ? priceKind : null
-
 /** The Tax Regime frozen on an issued Invoice; the Jurisdiction of an instance never changes. */
 function frozenRegime(jurisdiction: Jurisdiction, code: string | null): TaxRegime {
   const regime = jurisdiction.taxRegimes.find((each) => each.code === code)
@@ -686,30 +676,6 @@ async function uninvoiced(db: Db, period: Period, clock: Clock, customerId?: str
       priceVersionsOf,
     }))
   })
-}
-
-type DraftColumns = Pick<
-  InvoiceRow,
-  'customerId' | 'periodFrom' | 'periodTo' | 'requestedFrom' | 'requestedTo' | 'priceKind'
->
-
-/**
- * What tells a Draft from the other Drafts of its Customer: the period it
- * was requested for, its Billing Period and, where the Tax Regime of that
- * period has VAT, its Price Kind.
- */
-function draftKeyOf(invoice: DraftColumns, tax: TaxRules): DraftKey {
-  const period = { from: invoice.periodFrom, to: invoice.periodTo }
-  const { regime } = regimeSpanOn(tax.jurisdiction, tax.taxRegimes, invoice.periodFrom)
-  return {
-    customerId: invoice.customerId,
-    period,
-    requested:
-      invoice.requestedFrom && invoice.requestedTo
-        ? { from: invoice.requestedFrom, to: invoice.requestedTo }
-        : period,
-    priceKind: priceKindUnder(regime, invoice.priceKind),
-  }
 }
 
 /**
