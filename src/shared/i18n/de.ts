@@ -558,7 +558,7 @@ export const de = {
   run: {
     title: 'Entwürfe für einen Zeitraum erstellen',
     intro:
-      'Die Abrechnung synchronisiert zuerst mit CitrineOS, zeigt, was vorher behoben werden sollte, und erstellt dann je Kunde einen Entwurf mit den nicht abgerechneten Ladevorgängen des Zeitraums. Nichts davon läuft von selbst: Nur Sie starten sie.',
+      'Die Abrechnung synchronisiert zuerst mit CitrineOS, zeigt, was vorher behoben werden sollte, und erstellt dann je Kunde einen Rechnungsentwurf mit den nicht abgerechneten Ladevorgängen des Zeitraums und je Zuordnung mit der Abrechnungsart „Nur Ladebeleg“ einen Ladebeleg-Entwurf mit den Ladevorgängen, die noch ohne Ladebeleg sind. Nichts davon läuft von selbst: Nur Sie starten sie.',
     start: 'Abrechnung starten',
     syncing: 'Synchronisiere mit CitrineOS …',
     syncNotDone:
@@ -580,14 +580,20 @@ export const de = {
       held_other: '{{count}} zurückgehaltene Ladevorgänge.',
       noPriceVersion_one: '{{count}} Ladevorgang ohne Preis für seinen Starttag.',
       noPriceVersion_other: '{{count}} Ladevorgänge ohne Preis für ihren Starttag.',
+      noCostBasisValue_one:
+        '{{count}} Ladevorgang ohne Wert der Kostenbasis: Er kommt auf keinen Ladebeleg.',
+      noCostBasisValue_other:
+        '{{count}} Ladevorgänge ohne Wert der Kostenbasis: Sie kommen auf keinen Ladebeleg.',
       bareTokenLabel:
-        'Autorisierungen ohne Bezeichnung: Auf der Rechnung steht der bloße Token-Wert.',
+        'Autorisierungen ohne Bezeichnung: Auf dem Dokument steht der bloße Token-Wert.',
       noIban_one:
-        '{{count}} Entwurf hat einen positiven Gesamtbetrag, aber es ist keine IBAN hinterlegt.',
+        '{{count}} Rechnungsentwurf hat einen positiven Gesamtbetrag, aber es ist keine IBAN hinterlegt.',
       noIban_other:
-        '{{count}} Entwürfe haben einen positiven Gesamtbetrag, aber es ist keine IBAN hinterlegt.',
+        '{{count}} Rechnungsentwürfe haben einen positiven Gesamtbetrag, aber es ist keine IBAN hinterlegt.',
       meteringStatement:
-        'Ladestationen mit kWh-Zeilen, deren Messangabe nicht „Signierte Messdatensätze“ ist:',
+        'Ladestationen mit kWh-Zeilen auf Rechnungsentwürfen, deren Messangabe nicht „Signierte Messdatensätze“ ist:',
+      receiptMeteringStatement:
+        'Ladestationen mit Zeilen auf Ladebeleg-Entwürfen, für die keine Messangabe festgelegt ist:',
       taxRegimeSwitch:
         'Die Besteuerungsart wechselt am {{days}}. Diese Kunden erhalten deshalb zwei Entwürfe, einen bis zum Tag davor und einen ab diesem Tag:',
     },
@@ -595,13 +601,14 @@ export const de = {
       unassigned: 'Zuordnen oder befreien',
       held: 'Ladevorgänge ansehen',
       noPriceVersion: 'Tarife ansehen',
+      noCostBasisValue: 'Referenzwerte ansehen',
       noIban: 'Bankverbindung eintragen',
       meteringStatement: 'Messangabe festlegen',
     },
     draftsDue_one: 'Es wird {{count}} Entwurf erstellt.',
     draftsDue_other: 'Es werden {{count}} Entwürfe erstellt.',
     nothingDue:
-      'In diesem Zeitraum gibt es keine nicht abgerechneten Ladevorgänge, für die ein Entwurf fehlt.',
+      'In diesem Zeitraum gibt es keine Ladevorgänge, die nicht abgerechnet oder noch ohne Ladebeleg sind und für die ein Entwurf fehlt.',
     createDrafts: 'Entwürfe erstellen',
     createDraftsAnyway: 'Entwürfe trotzdem erstellen',
     created_one: '{{count}} Entwurf erstellt.',
@@ -610,11 +617,12 @@ export const de = {
     reviewTitle: 'Entwürfe prüfen und ausstellen',
     selectDraft: 'Wählen Sie einen Entwurf, um ihn mit seiner Vorschau zu prüfen.',
     missingData: 'Angaben fehlen',
+    kinds: { invoice: 'Rechnung', chargingReceipt: 'Ladebeleg' },
     issueAll: 'Alle ausstellen',
     issueAllConfirm_one:
-      '{{count}} Entwurf ohne fehlende Angaben wird ausgestellt. Das lässt sich nicht rückgängig machen: Jede Rechnung erhält ihre Nummer und das heutige Datum, und das PDF wird unveränderlich gespeichert.',
+      '{{count}} Entwurf ohne fehlende Angaben wird ausgestellt. Das lässt sich nicht rückgängig machen: Jedes Dokument erhält seine Nummer und das heutige Datum, und das PDF wird unveränderlich gespeichert.',
     issueAllConfirm_other:
-      '{{count}} Entwürfe ohne fehlende Angaben werden ausgestellt. Das lässt sich nicht rückgängig machen: Jede Rechnung erhält ihre Nummer und das heutige Datum, und das PDF wird unveränderlich gespeichert.',
+      '{{count}} Entwürfe ohne fehlende Angaben werden ausgestellt, Rechnungen wie Ladebelege. Das lässt sich nicht rückgängig machen: Jedes Dokument erhält seine Nummer und das heutige Datum, und das PDF wird unveränderlich gespeichert.',
     issueAllSkips_one: '{{count}} Entwurf mit fehlenden Angaben wird übersprungen.',
     issueAllSkips_other: '{{count}} Entwürfe mit fehlenden Angaben werden übersprungen.',
     issueAllNow: 'Alle endgültig ausstellen',

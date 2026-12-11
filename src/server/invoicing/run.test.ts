@@ -144,8 +144,15 @@ describe('the pre-check for a period', () => {
   type Fact = Parameters<typeof preCheckOf>[0]['transactions'][number]
   const transaction = (
     condition: Fact['condition'],
-    change: Partial<Pick<Fact, 'authorization' | 'station'>> = {},
-  ): Fact => ({ condition, authorization: named, station: signed, ...change })
+    change: Partial<Omit<Fact, 'condition'>> = {},
+  ): Fact => ({
+    condition,
+    authorization: named,
+    station: signed,
+    receiptOnly: false,
+    customer: null,
+    ...change,
+  })
   const facts = {
     transactions: [],
     ibanStored: true,
@@ -235,6 +242,70 @@ describe('the pre-check for a period', () => {
         ],
       },
     ])
+  })
+
+  it('counts Transactions without a Cost Basis value apart from those without a Price Version, with their Customers', () => {
+    const erika = { id: 'erika', name: 'Erika Mustermann' }
+    const receiptOnly = { receiptOnly: true, customer: erika }
+    expect(
+      preCheckOf({
+        ...facts,
+        transactions: [
+          transaction('notPriceable'),
+          transaction('notPriceable', receiptOnly),
+          transaction('notPriceable', receiptOnly),
+          transaction('notPriceable', {
+            receiptOnly: true,
+            customer: { id: 'anna', name: 'Anna Beispiel' },
+          }),
+        ],
+      }),
+    ).toEqual([
+      { kind: 'noPriceVersion', transactions: 1 },
+      {
+        kind: 'noCostBasisValue',
+        transactions: 3,
+        customers: [{ id: 'anna', name: 'Anna Beispiel' }, erika],
+      },
+    ])
+  })
+
+  it('names each Station of a Charging Receipt line whose Metering Statement is "not stated", once', () => {
+    const receiptOnly = { receiptOnly: true }
+    expect(
+      preCheckOf({
+        ...facts,
+        transactions: [
+          transaction('unreceipted', { ...receiptOnly, station: unstated }),
+          transaction('onDraft', { ...receiptOnly, station: unstated }),
+          transaction('onDraft', { ...receiptOnly, station: { ...unstated, name: 'Hof 0' } }),
+          // A conformity-assessed meter is enough for a Charging Receipt.
+          transaction('unreceipted', { ...receiptOnly, station: assessed }),
+          transaction('unreceipted', { ...receiptOnly, station: signed }),
+          // On no Draft of the period.
+          transaction('notPriceable', { ...receiptOnly, customer: null, station: unstated }),
+          transaction('onIssuedDocument', { ...receiptOnly, station: unstated }),
+        ],
+      }),
+    ).toEqual([
+      { kind: 'noCostBasisValue', transactions: 1, customers: [] },
+      {
+        kind: 'receiptMeteringStatement',
+        stations: [
+          { name: 'Hof 0', meteringStatement: 'notStated' },
+          { name: 'Hof 3', meteringStatement: 'notStated' },
+        ],
+      },
+    ])
+  })
+
+  it('names the Authorization of a Charging Receipt line whose Label is the bare token value', () => {
+    expect(
+      preCheckOf({
+        ...facts,
+        transactions: [transaction('unreceipted', { receiptOnly: true, authorization: bare })],
+      }),
+    ).toEqual([{ kind: 'bareTokenLabel', authorizations: [{ id: 'card-b', tokenValue: '04B2' }] }])
   })
 
   it('names the Customers who get two Drafts because of a Tax Regime switch, with the day', () => {

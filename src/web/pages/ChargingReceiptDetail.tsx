@@ -21,8 +21,14 @@ import { NotFound } from './NotFound.tsx'
  * its only correction. Withdrawn: the same, marked as withdrawn. There is no
  * payment status, no VAT and nothing to edit (spec sections 5.1 and 5.6).
  */
-export function ChargingReceiptDetail() {
-  const { id = '' } = useParams()
+export function ChargingReceiptDetail({
+  pane,
+}: {
+  /** As the pane beside the list of Drafts of the Invoicing run, which is where it leads back to. */
+  pane?: { id: string; list: string }
+} = {}) {
+  const params = useParams()
+  const id = pane?.id ?? params.id ?? ''
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage === 'de' ? 'de' : 'en'
   const format = useFormat()
@@ -32,21 +38,27 @@ export function ChargingReceiptDetail() {
   const receipt = useQuery(api.chargingReceipts.get.queryOptions({ id }, { retry: false }))
   const [confirming, setConfirming] = useState(false)
   const customerPage = `/customers/${receipt.data?.customerId ?? ''}`
-  const issue = useMutation(api.chargingReceipts.issue.mutationOptions())
+  // Where the Draft is left for once it is gone.
+  const after = pane?.list ?? customerPage
+  const issue = useMutation(
+    api.chargingReceipts.issue.mutationOptions({ onSuccess: () => pane && navigate(pane.list) }),
+  )
   const remove = useMutation(
-    api.chargingReceipts.deleteDraft.mutationOptions({ onSuccess: () => navigate(customerPage) }),
+    api.chargingReceipts.deleteDraft.mutationOptions({ onSuccess: () => navigate(after) }),
   )
   const removeLine = useMutation(
     api.chargingReceipts.removeLine.mutationOptions({
       // The Draft went with its last line.
-      onSuccess: ({ draftDeleted }) => draftDeleted && navigate(customerPage),
+      onSuccess: ({ draftDeleted }) => draftDeleted && navigate(after),
     }),
   )
   const refresh = useMutation(api.chargingReceipts.refresh.mutationOptions())
 
   // Once deleted, the Draft is gone before the browser has left this page.
-  if (remove.isSuccess || removeLine.data?.draftDeleted) return null
-  if (receipt.isError) return <NotFound />
+  if (remove.isSuccess || removeLine.data?.draftDeleted || (pane && issue.isSuccess)) return null
+  if (receipt.isError) {
+    return pane ? <Notice tone="warning">{t('refusals.notFound')}</Notice> : <NotFound />
+  }
   if (!receipt.data) return <p className="text-sm text-muted-foreground">{t('app.loading')}</p>
   const { data } = receipt
   const isDraft = data.state === 'draft'
@@ -66,13 +78,17 @@ export function ChargingReceiptDetail() {
     0,
   )
 
+  const title = isDraft
+    ? t('chargingReceipts.draftOf', { name: data.customer.name })
+    : `${t('chargingReceipts.chargingReceipt')} ${data.number}`
+
   return (
     <>
-      <PageTitle>
-        {isDraft
-          ? t('chargingReceipts.draftOf', { name: data.customer.name })
-          : `${t('chargingReceipts.chargingReceipt')} ${data.number}`}
-      </PageTitle>
+      {pane ? (
+        <h2 className="mb-4 text-lg font-semibold tracking-tight">{title}</h2>
+      ) : (
+        <PageTitle>{title}</PageTitle>
+      )}
       <p className="-mt-3 mb-5 text-sm text-muted-foreground">
         <Link to={customerPage} className="underline">
           {data.customer.name}

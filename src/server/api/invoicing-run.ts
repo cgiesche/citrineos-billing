@@ -1,12 +1,15 @@
 import { z } from 'zod'
 import { invoicing } from '../invoicing/invoices.ts'
 import { preCheck } from '../invoicing/pre-check.ts'
+import { chargingReceiptsOf } from '../receipts/charging-receipts.ts'
 import { logSyncOutcome } from '../sync/poll.ts'
 import { day } from './inputs.ts'
 import { procedure, router } from './trpc.ts'
 
 const service = procedure.use(({ ctx, next }) =>
-  next({ ctx: { invoicing: invoicing(ctx.db, ctx) } }),
+  next({
+    ctx: { invoicing: invoicing(ctx.db, ctx), chargingReceipts: chargingReceiptsOf(ctx.db, ctx) },
+  }),
 )
 
 /** The period of a run: whole days, first and last included. */
@@ -35,13 +38,79 @@ export const invoicingRunRouter = router({
   /** What should be fixed before the Drafts of the period are created, and how many there would be. */
   preCheck: service
     .input(z.object({ period }))
-    .query(({ ctx, input }) => preCheck(ctx.db, ctx.invoicing, input.period, ctx)),
+    .query(({ ctx, input }) =>
+      preCheck(ctx.db, ctx.invoicing, ctx.chargingReceipts, input.period, ctx),
+    ),
 
-  /** One Draft per Customer with Uninvoiced Transactions in the period. */
-  createDrafts: service
-    .input(z.object({ period }))
-    .mutation(({ ctx, input }) => ctx.invoicing.createDrafts(input.period)),
+  /**
+   * One Invoice Draft per Customer with Uninvoiced Transactions in the
+   * period, and one Charging Receipt Draft per receipt-only Assignment with
+   * Unreceipted Transactions.
+   */
+  createDrafts: service.input(z.object({ period })).mutation(async ({ ctx, input }) => {
+    const invoices = await ctx.invoicing.createDrafts(input.period)
+    const receipts = await ctx.chargingReceipts.createDraftsForPeriod(input.period)
+    return { created: invoices.created + receipts.created }
+  }),
 
-  /** Issues every Draft without missing data; each Issue names the User who did it. */
-  issueAll: service.mutation(({ ctx }) => ctx.invoicing.issueAll(ctx.user)),
+  /**
+   * The one review list: the Drafts of both document types, in the order of
+   * the Customer Numbers, which is the order "Issue all" goes through each
+   * type in (spec section 7.2).
+   */
+  drafts: service.query(async ({ ctx }) => {
+    const invoices = (await ctx.invoicing.list())
+      .filter((invoice) => invoice.state === 'draft')
+      .map((draft) => ({
+        kind: 'invoice' as const,
+        id: draft.id,
+        customerId: draft.customerId,
+        customerName: draft.customerName,
+        customerNumber: draft.customerNumber,
+        period: draft.period,
+        /** Gross on an Invoice Draft; absent on a Charging Receipt Draft with quantity only. */
+        totalCents: draft.totalGrossCents as number | null,
+        priceKind: draft.priceKind,
+        /** Of a Charging Receipt Draft: the vehicle of its Assignment. */
+        vehicleReference: null as string | null,
+        issueBlocked: draft.issueBlocked,
+        blockedLine: draft.blockedLine,
+      }))
+    const receipts = (await ctx.chargingReceipts.list())
+      .filter((receipt) => receipt.state === 'draft')
+      .map((draft) => ({
+        kind: 'chargingReceipt' as const,
+        id: draft.id,
+        customerId: draft.customerId,
+        customerName: draft.customerName,
+        customerNumber: draft.customerNumber,
+        period: draft.period,
+        totalCents: draft.totalCents,
+        priceKind: null,
+        vehicleReference: draft.vehicleReference as string | null,
+        issueBlocked: draft.issueBlocked,
+        blockedLine: draft.blockedLine,
+      }))
+    return [...invoices, ...receipts].sort(
+      (a, b) =>
+        a.customerNumber - b.customerNumber ||
+        // An Invoice Draft before a Charging Receipt Draft.
+        b.kind.localeCompare(a.kind) ||
+        a.period.from.localeCompare(b.period.from) ||
+        a.id.localeCompare(b.id),
+    )
+  }),
+
+  /**
+   * Issues every Draft of either document type without missing data, the
+   * Invoices first; each Issue names the User who did it.
+   */
+  issueAll: service.mutation(async ({ ctx }) => {
+    const invoices = await ctx.invoicing.issueAll(ctx.user)
+    const receipts = await ctx.chargingReceipts.issueAll(ctx.user)
+    return {
+      issued: [...invoices.issued, ...receipts.issued],
+      skipped: [...invoices.skipped, ...receipts.skipped],
+    }
+  }),
 })

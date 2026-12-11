@@ -64,20 +64,37 @@ export function issueAllCovers(
  */
 export type PreCheckItem =
   | { kind: 'unassigned' | 'held' | 'noPriceVersion'; transactions: number }
+  | { kind: 'noCostBasisValue'; transactions: number; customers: { id: string; name: string }[] }
   | { kind: 'bareTokenLabel'; authorizations: { id: string; tokenValue: string }[] }
   | { kind: 'noIban'; drafts: number }
   | { kind: 'meteringStatement'; stations: PreCheckStation[] }
+  | { kind: 'receiptMeteringStatement'; stations: PreCheckStation[] }
   | { kind: 'taxRegimeSwitch'; switchDays: Day[]; customers: { id: string; name: string }[] }
 
 type PreCheckStation = { name: string; meteringStatement: MeteringStatement }
 
-/** The conditions that put a Transaction on a Draft of the period, or leave it on one. */
-const onDraftOfPeriod: readonly TransactionCondition[] = ['uninvoiced', 'onDraft']
+/** The Stations among these whose Metering Statement warns, each once, in the order of their names. */
+function stationsWhere(
+  lines: readonly { station: PreCheckStation }[],
+  warns: (statement: MeteringStatement) => boolean,
+): PreCheckStation[] {
+  const stations = new Map<string, PreCheckStation>()
+  for (const { station } of lines) {
+    if (warns(station.meteringStatement)) {
+      stations.set(station.name, {
+        name: station.name,
+        meteringStatement: station.meteringStatement,
+      })
+    }
+  }
+  return [...stations.values()].sort((a, b) => a.name.localeCompare(b.name))
+}
 
 /**
  * The pre-check for a period, in the order of spec section 7.1. The Labels
  * and Metering Statements looked at are those of the Transactions the Drafts
- * of the period hold or will hold; nothing is said of a Transaction that
+ * of the period hold or will hold, Invoice Drafts and Charging Receipt Drafts
+ * each with their own threshold; nothing is said of a Transaction that
  * reaches no Draft anyway.
  */
 export function preCheckOf(facts: {
@@ -86,10 +103,14 @@ export function preCheckOf(facts: {
     condition: TransactionCondition
     authorization: { id: string; tokenValue: string; label: string } | null
     station: PreCheckStation
+    /** A receipt-only Assignment covers its start day: it belongs on a Charging Receipt. */
+    receiptOnly: boolean
+    /** The Customer whose Assignment covers its start day. */
+    customer: { id: string; name: string } | null
   }[]
   /** The Operator has stored an IBAN. */
   ibanStored: boolean
-  /** How many Drafts of the period, existing or about to be created, have a positive total. */
+  /** How many Invoice Drafts of the period, existing or about to be created, have a positive total. */
   draftsWithPositiveTotal: number
   /**
    * The days in the period on which the Tax Regime switches, and the
@@ -98,20 +119,34 @@ export function preCheckOf(facts: {
   taxRegimeSwitch: { switchDays: Day[]; customers: { id: string; name: string }[] }
 }): PreCheckItem[] {
   const items: PreCheckItem[] = []
-  const count = (
-    kind: 'unassigned' | 'held' | 'noPriceVersion',
-    condition: TransactionCondition,
-  ) => {
-    const transactions = facts.transactions.filter((t) => t.condition === condition).length
+  const where = (condition: TransactionCondition, receiptOnly?: boolean) =>
+    facts.transactions.filter(
+      (t) =>
+        t.condition === condition && (receiptOnly === undefined || t.receiptOnly === receiptOnly),
+    )
+  const count = (kind: 'unassigned' | 'held' | 'noPriceVersion', transactions: number) => {
     if (transactions > 0) items.push({ kind, transactions })
   }
-  count('unassigned', 'unassigned')
-  count('held', 'held')
-  count('noPriceVersion', 'notPriceable')
+  count('unassigned', where('unassigned').length)
+  count('held', where('held').length)
+  count('noPriceVersion', where('notPriceable', false).length)
+  const unvalued = where('notPriceable', true)
+  if (unvalued.length > 0) {
+    const customers = new Map(
+      unvalued.flatMap(({ customer }) => (customer ? [[customer.id, customer] as const] : [])),
+    )
+    items.push({
+      kind: 'noCostBasisValue',
+      transactions: unvalued.length,
+      customers: [...customers.values()].sort((a, b) => a.name.localeCompare(b.name)),
+    })
+  }
 
-  const lines = facts.transactions.filter((t) => onDraftOfPeriod.includes(t.condition))
+  // What the Drafts of the period hold or will hold, by the kind of document.
+  const invoiceLines = [...where('uninvoiced'), ...where('onDraft', false)]
+  const receiptLines = [...where('unreceipted'), ...where('onDraft', true)]
   const bare = new Map<string, { id: string; tokenValue: string }>()
-  for (const { authorization } of lines) {
+  for (const { authorization } of [...invoiceLines, ...receiptLines]) {
     if (authorization && authorization.label === authorization.tokenValue) {
       bare.set(authorization.id, { id: authorization.id, tokenValue: authorization.tokenValue })
     }
@@ -122,21 +157,10 @@ export function preCheckOf(facts: {
     items.push({ kind: 'noIban', drafts: facts.draftsWithPositiveTotal })
   }
 
-  const stations = new Map<string, PreCheckStation>()
-  for (const { station } of lines) {
-    if (station.meteringStatement !== 'signedRecords') {
-      stations.set(station.name, {
-        name: station.name,
-        meteringStatement: station.meteringStatement,
-      })
-    }
-  }
-  if (stations.size > 0) {
-    items.push({
-      kind: 'meteringStatement',
-      stations: [...stations.values()].sort((a, b) => a.name.localeCompare(b.name)),
-    })
-  }
+  const unsigned = stationsWhere(invoiceLines, (statement) => statement !== 'signedRecords')
+  if (unsigned.length > 0) items.push({ kind: 'meteringStatement', stations: unsigned })
+  const unstated = stationsWhere(receiptLines, (statement) => statement === 'notStated')
+  if (unstated.length > 0) items.push({ kind: 'receiptMeteringStatement', stations: unstated })
   if (facts.taxRegimeSwitch.customers.length > 0) {
     items.push({ kind: 'taxRegimeSwitch', ...facts.taxRegimeSwitch })
   }
