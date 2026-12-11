@@ -1,9 +1,10 @@
-import { eq, isNotNull } from 'drizzle-orm'
+import { eq, isNotNull, ne } from 'drizzle-orm'
 import { refuse } from '../api/trpc.ts'
 import { type Day, dayOf } from '../billing/rules.ts'
 import type { Database } from '../db/client.ts'
 import {
   chargingReceipts,
+  documentStubs,
   invoices,
   numberCounters,
   numberRanges as rangeRows,
@@ -67,14 +68,26 @@ async function setCounter(tx: Tx, range: NumberRange, series: number, lastCounte
     })
 }
 
-/** Every number a range has handed out. */
+/**
+ * Every number a range has handed out: those of the documents there are, and
+ * those of the purged ones, whose stubs keep them for good (spec sections
+ * 2.10 and 12.4).
+ */
 async function existingNumbers(tx: Tx, range: NumberRange): Promise<string[]> {
   const documents = range === 'invoice' ? invoices : chargingReceipts
   const rows = await tx
     .select({ number: documents.number })
     .from(documents)
     .where(isNotNull(documents.number))
-  return rows.flatMap(({ number }) => (number === null ? [] : [number]))
+  const purged = await tx
+    .select({ number: documentStubs.number })
+    .from(documentStubs)
+    .where(
+      range === 'invoice'
+        ? ne(documentStubs.kind, 'chargingReceipt')
+        : eq(documentStubs.kind, 'chargingReceipt'),
+    )
+  return [...rows, ...purged].flatMap(({ number }) => (number === null ? [] : [number]))
 }
 
 /**
