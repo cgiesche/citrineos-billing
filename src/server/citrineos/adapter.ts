@@ -1,5 +1,6 @@
 import * as oidc from 'openid-client'
 import { z } from 'zod'
+import { registerReadings } from './register-readings.ts'
 
 /**
  * The one place that talks to CitrineOS (ADR 0007). It reads through
@@ -79,9 +80,9 @@ type Selection = { [field: string]: true | Selection }
 /**
  * Every table and field the adapter reads: the one source of the queries and
  * of the schema check. `Transactions.meterStart` is not read:
- * CitrineOS keeps it in kWh, while the start and stop records hold the
- * Station's readings in Wh. `timeSpentCharging`, CitrineOS tariffs and
- * `totalCost` are not read either.
+ * CitrineOS keeps it in kWh, while the start and stop records and the meter
+ * values hold the Station's readings in the unit the Station sent.
+ * `timeSpentCharging`, CitrineOS tariffs and `totalCost` are not read either.
  */
 const selections: Record<string, Selection> = {
   Transactions: {
@@ -96,6 +97,8 @@ const selections: Record<string, Selection> = {
     stoppedReason: true,
     StartTransaction: { meterStart: true },
     StopTransaction: { meterStop: true, idTokenValue: true },
+    // The readings of an OCPP 2.0.1 Transaction (UA-2).
+    MeterValues: { timestamp: true, transactionEventId: true, sampledValue: true },
   },
   Authorizations: {
     id: true,
@@ -199,6 +202,13 @@ const snapshotShape = z.object({
       stoppedReason: text,
       StartTransaction: z.object({ meterStart: z.number() }).nullable(),
       StopTransaction: z.object({ meterStop: z.number(), idTokenValue: text }).nullable(),
+      MeterValues: z.array(
+        z.object({
+          timestamp: instant.nullable(),
+          transactionEventId: z.number().nullable(),
+          sampledValue: z.unknown(),
+        }),
+      ),
     }),
   ),
   Authorizations: z.array(
@@ -245,6 +255,7 @@ const tokenOfMessage = z.object({
 })
 
 const OCPP_1_6 = 'ocpp1.6'
+const OCPP_2_0_1 = 'ocpp2.0.1'
 
 export function citrineosAdapter(transport: GraphqlTransport): CitrineosReader {
   const ask = async <T>(query: string, shape: z.ZodType<T>): Promise<T> => {
@@ -318,13 +329,25 @@ export function citrineosAdapter(transport: GraphqlTransport): CitrineosReader {
         transactions: Transactions.map((row) => {
           const station = row.stationId === null ? undefined : stations.get(row.stationId)
           const location = row.locationId === null ? undefined : locations.get(row.locationId)
-          // OCPP 1.6: the readings are on the Station's start and stop records. Those of
-          // OCPP 2.0.1 come from its meter values, which this adapter does not read yet.
+          // OCPP 1.6: the readings are on the Station's start and stop records.
           // CitrineOS blanks the Station of a Transaction when the Station is deleted;
           // a start record then still says that it was an OCPP 1.6 one.
           const hasStartAndStopRecords = station
             ? station.protocol === OCPP_1_6
             : row.StartTransaction != null
+          // OCPP 2.0.1: the readings are the first and the last energy register value
+          // among the meter values the Station sent with the events of the Transaction.
+          // The meter values of an OCPP 1.6 Transaction came with no event: they are
+          // samples in between and never its readings.
+          const hasEvents = station ? station.protocol === OCPP_2_0_1 : !hasStartAndStopRecords
+          const readings = hasStartAndStopRecords
+            ? {
+                meterStartWh: wholeWh(row.StartTransaction?.meterStart),
+                meterStopWh: wholeWh(row.StopTransaction?.meterStop),
+              }
+            : hasEvents
+              ? registerReadings(row.MeterValues.filter((sent) => sent.transactionEventId !== null))
+              : { meterStartWh: null, meterStopWh: null }
           return {
             citrineosId: row.id,
             transactionId: row.transactionId,
@@ -337,8 +360,8 @@ export function citrineosAdapter(transport: GraphqlTransport): CitrineosReader {
                 : null),
             startedAt: row.startTime,
             endedAt: row.endTime,
-            meterStartWh: hasStartAndStopRecords ? wholeWh(row.StartTransaction?.meterStart) : null,
-            meterStopWh: hasStartAndStopRecords ? wholeWh(row.StopTransaction?.meterStop) : null,
+            meterStartWh: readings.meterStartWh,
+            meterStopWh: readings.meterStopWh,
             totalKwh: row.totalKwh,
             stopReason: row.stoppedReason,
             stationName: station?.ocppConnectionName ?? null,

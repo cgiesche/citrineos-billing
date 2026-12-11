@@ -3,7 +3,7 @@ import { dayOf } from '../../src/server/billing/rules.ts'
 import { citrineosAdapter } from '../../src/server/citrineos/adapter.ts'
 import { type Api, ApiRefusal, apiOf } from '../support/api.ts'
 import { accessClaim, startTestApp, type TestApp, timeZone } from '../support/app.ts'
-import { fakeHasura, recordedTables } from '../support/fake-hasura.ts'
+import { fakeHasura, recordedTables, withoutRegisterValues } from '../support/fake-hasura.ts'
 import { operatorMasterData } from '../support/operator.ts'
 
 const claims = { [accessClaim.name]: [accessClaim.value] }
@@ -23,13 +23,14 @@ const recordedWithoutAuthorization = '3f1c2a50-0000-4000-8000-000000000002'
 
 /**
  * The recorded CitrineOS: one finished OCPP 1.6 Transaction of the card named
- * "Testkarte Blau" (7.25 kWh), and two OCPP 2.0.1 Transactions whose readings
- * are not copied yet, one of them started with a token unknown to CitrineOS.
+ * "Testkarte Blau" (7.25 kWh), and two OCPP 2.0.1 Transactions, here without
+ * their register values and so without readings, one of them started with a
+ * token unknown to CitrineOS.
  * `charge` adds a finished OCPP 1.6 Transaction of the card some days later
  * and returns its row, which a test changes as CitrineOS would.
  */
 function testCitrineos() {
-  const tables = recordedTables('2.1.0')
+  const tables = withoutRegisterValues(recordedTables('2.1.0'))
   const recorded = tables.Transactions.find((row) => row.transactionId === '1') as Row & {
     startTime: string
     endTime: string
@@ -336,7 +337,7 @@ describe('Held Transactions, zero quantity and Transactions without an Authoriza
       expect(await transaction(recordedWithoutAuthorization)).toMatchObject({
         label: null,
         rawToken: 'DEADBEEF000001',
-        // Its OCPP 2.0.1 readings are not copied yet.
+        // CitrineOS holds no register values for it here.
         condition: 'held',
       })
       expect(await transaction('90')).toMatchObject({
