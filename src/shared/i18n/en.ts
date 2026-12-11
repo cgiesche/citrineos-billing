@@ -448,6 +448,12 @@ export const en: Messages = {
     download: 'Download export',
     invalidSpan: 'The span ends before it starts.',
   },
+  customerDataExport: {
+    title: 'Export Customer data',
+    intro:
+      'One ZIP to answer the Customer’s request for their data: a JSON file with the master data including the Customer Number, the Assignments, the Transactions and the Deliveries, and the original PDFs of every document issued to this Customer. The export is not stored and recorded nowhere.',
+    download: 'Export Customer data',
+  },
   exemptions: {
     add: 'Add Exemption',
     edit: 'Change Exemption',

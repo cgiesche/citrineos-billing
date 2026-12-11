@@ -8,6 +8,9 @@ import { crc32, deflateRawSync } from 'node:zlib'
 
 export type ZipFile = { name: string; content: Buffer }
 
+/** A document number as the name of its PDF: whatever a file system could trip over becomes `_`. */
+export const pdfFileNameOf = (number: string) => `${number.replaceAll(/[^A-Za-z0-9._-]/g, '_')}.pdf`
+
 /** What the format holds without ZIP64. */
 const MAX_ENTRIES = 0xffff
 const MAX_BYTES = 0xffffffff

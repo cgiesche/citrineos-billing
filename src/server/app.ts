@@ -16,7 +16,8 @@ import { deliveriesOf } from './delivery/deliveries.ts'
 import { type Mailer, smtpMailer } from './delivery/mailer.ts'
 import { registerDocumentFiles } from './documents/routes.ts'
 import { bookkeepingExport } from './export/bookkeeping-export.ts'
-import { registerBookkeepingExport } from './export/routes.ts'
+import { customerDataExport } from './export/customer-data-export.ts'
+import { registerBookkeepingExport, registerCustomerDataExport } from './export/routes.ts'
 import { invoicing } from './invoicing/invoices.ts'
 import { jurisdictions } from './jurisdiction/index.ts'
 import type { Jurisdiction } from './jurisdiction/jurisdiction.ts'
@@ -88,6 +89,10 @@ export async function buildApp(options: AppOptions) {
   })
   registerBookkeepingExport(app, {
     bookkeepingExport: bookkeepingExport(db, { now }),
+    userOf: async (request) => sessionUserOf(sessions, request),
+  })
+  registerCustomerDataExport(app, {
+    customerDataExport: customerDataExport(db, { now, timeZone: config.timeZone, jurisdiction }),
     userOf: async (request) => sessionUserOf(sessions, request),
   })
 

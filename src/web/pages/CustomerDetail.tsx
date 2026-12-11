@@ -14,6 +14,7 @@ import {
   receiptOnlyPayload,
 } from '@/components/CostBasis'
 import { CreateChargingReceipt } from '@/components/CreateChargingReceipt'
+import { CustomerDataExport } from '@/components/CustomerDataExport'
 import { ArchivedCustomerNotice, CustomerRemoval } from '@/components/CustomerRemoval'
 import { DataTable } from '@/components/DataTable'
 import { Field } from '@/components/Field'
@@ -75,6 +76,7 @@ export function CustomerDetail() {
           <ChargingReceiptList receipts={receipts.data ?? []} empty={t('common.none')} />
         </Card>
       )}
+      <CustomerDataExport customerId={id} />
       <CustomerRemoval customer={data} />
     </>
   )

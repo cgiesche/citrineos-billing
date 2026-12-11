@@ -16,7 +16,7 @@ import {
   tables,
   tablesOf,
 } from './tables.ts'
-import { type ZipFile, zip } from './zip.ts'
+import { pdfFileNameOf, type ZipFile, zip } from './zip.ts'
 
 /**
  * The Bookkeeping Export (spec section 9): one ZIP with tables of every
@@ -26,9 +26,6 @@ import { type ZipFile, zip } from './zip.ts'
  * documents froze, with the payment status and the Withdrawals as of now, and
  * no internal database id. The same in every Jurisdiction.
  */
-
-/** A document number as a file name: whatever a file system could trip over becomes `_`. */
-const fileNameOf = (number: string) => `${number.replaceAll(/[^A-Za-z0-9._-]/g, '_')}.pdf`
 
 /** How many documents one query asks for the PDFs of, so no answer grows without bound. */
 const PDF_BATCH = 50
@@ -195,7 +192,7 @@ export function bookkeepingExport(database: Database, { now }: { now: () => Date
             vatRateBasisPoints: line.vatRateBasisPoints,
             amountCents: frozen(line.amountCents),
           })),
-        pdfFile: `invoices/${fileNameOf(number)}`,
+        pdfFile: `invoices/${pdfFileNameOf(number)}`,
       }
     })
 
@@ -315,7 +312,7 @@ export function bookkeepingExport(database: Database, { now }: { now: () => Date
             unitPrice: line.unitPrice,
             amountCents: line.amountCents,
           })),
-        pdfFile: `charging-receipts/${fileNameOf(number)}`,
+        pdfFile: `charging-receipts/${pdfFileNameOf(number)}`,
       }
     })
 
