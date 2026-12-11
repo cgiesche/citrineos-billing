@@ -111,6 +111,10 @@ export const en: Partially<Messages> = {
       'With this format and start value a number that was already assigned could come up again. Choose a higher start value or another prefix.',
     numberFormatOfOtherRange:
       'The other number range already has this format. Choose another prefix.',
+    notAnIssuedInvoice: 'This Invoice has not been issued yet.',
+    invoiceAlreadyCancelled: 'This Invoice has already been cancelled.',
+    cancellationInvoiceCannotBeCancelled: 'A Cancellation Invoice cannot be cancelled.',
+    noPaymentStatus: 'A cancelled Invoice and a Cancellation Invoice have no payment status.',
   },
   transactions: {
     emptyFilter: 'No Transaction is in this condition.',
@@ -372,5 +376,45 @@ export const en: Partially<Messages> = {
       paymentTerm: 'The payment term is missing.',
     },
     flatFee: 'Flat fee (gross)',
+    invoice: 'Invoice',
+    cancellationInvoice: 'Cancellation Invoice',
+    issuedByUser: 'Issued by',
+    cancelledByUser: 'Cancelled by',
+    dueOn: 'Due on',
+    cancels: 'Cancels Invoice',
+    cancelledBy: 'This Invoice was cancelled by Cancellation Invoice {{number}} of {{date}}.',
+    showCancellationInvoice: 'Show the Cancellation Invoice',
+    cancellationReason: 'Reason for the cancellation',
+    status: {
+      label: 'Status',
+      open: 'open',
+      overdue: 'open, overdue',
+      paid: 'paid',
+      cancelled: 'cancelled',
+    },
+    payment: {
+      title: 'Payment status',
+      intro:
+        'The payment status is set by hand and can be taken back at any time. There are no partial payments and no amounts.',
+      paidDate: 'Paid on',
+      note: 'Note',
+      noteOptional: 'Note (optional)',
+      markPaid: 'Mark as paid',
+      markOpen: 'Mark as open again',
+      paidOn: 'Paid on {{date}}.',
+      overdueHint: 'The due date has passed.',
+    },
+    cancel: {
+      title: 'Cancel',
+      intro:
+        'An issued Invoice is never changed. To correct it, it is cancelled in full; its Transactions can then be invoiced anew.',
+      action: 'Cancel this Invoice …',
+      confirm:
+        'A cancellation cannot be undone: the Cancellation Invoice is issued at once with the next Invoice number and today’s date, and the Transactions of this Invoice are uninvoiced again.',
+      paidWarning:
+        'This Invoice is marked as paid. A refund has to be made outside this application.',
+      reasonHint: 'The reason is stored and is not printed on the Cancellation Invoice.',
+      now: 'Cancel for good',
+    },
   },
 }

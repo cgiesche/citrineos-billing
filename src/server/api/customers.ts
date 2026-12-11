@@ -1,4 +1,4 @@
-import { and, asc, eq, ilike, min, or, sql } from 'drizzle-orm'
+import { and, asc, eq, ilike, min, not, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { claimPeriod } from '../billing/authorization-entries.ts'
 import {
@@ -81,6 +81,8 @@ async function invoicedDays(
       and(
         eq(invoices.customerId, assignment.customerId),
         eq(transactions.authorizationId, assignment.authorizationId),
+        // A cancellation released the lines of the Invoice: the Assignment is free to be corrected.
+        not(invoiceLines.released),
       ),
     )
   return lines

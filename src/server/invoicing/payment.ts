@@ -14,6 +14,34 @@ export function dueDate(issuedOn: Day, paymentTermDays: number): Day {
   return date.toISOString().slice(0, 10)
 }
 
+/**
+ * The payment status of an issued Invoice: open or paid. "Overdue" is a hint
+ * on an open Invoice whose due date has passed, not a status of its own.
+ */
+export type PaymentStatus = { status: 'open' | 'paid'; overdue: boolean }
+
+/**
+ * The payment status of an issued Invoice as of `today`. A cancelled Invoice
+ * is neither open nor overdue and a Cancellation Invoice has no payment
+ * status (spec section 21): for both there is none.
+ */
+export function paymentStatus(
+  invoice: {
+    /** Whether the document is a Cancellation Invoice. */
+    cancellationInvoice: boolean
+    /** Whether a Cancellation Invoice has cancelled it. */
+    cancelled: boolean
+    paidOn: Day | null
+    /** Absent on an Invoice issued before the payment term existed. */
+    dueOn: Day | null
+  },
+  today: Day,
+): PaymentStatus | null {
+  if (invoice.cancellationInvoice || invoice.cancelled) return null
+  if (invoice.paidOn !== null) return { status: 'paid', overdue: false }
+  return { status: 'open', overdue: invoice.dueOn !== null && invoice.dueOn < today }
+}
+
 /** The largest amount an EPC QR code can hold: 999,999,999.99. */
 const EPC_MAX_CENTS = 99_999_999_999
 /** How many characters of the account holder's name the format allows. */
