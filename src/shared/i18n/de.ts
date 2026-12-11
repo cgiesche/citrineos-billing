@@ -394,6 +394,20 @@ export const de = {
     changed: 'geändert von {{user}}, {{time}}',
     empty: 'Noch keine Ladestationen. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
   },
+  bookkeepingExport: {
+    title: 'Buchhaltungsexport',
+    intro:
+      'Ein ZIP für die Steuerberatung oder eine Betriebsprüfung: Tabellen (CSV) aller Dokumente, die in der Spanne ausgestellt wurden, mit den Original-PDFs und einer Beschreibung. Der Export wird nicht gespeichert und nirgends vermerkt.',
+    from: 'Ausgestellt von',
+    to: 'Ausgestellt bis',
+    presets: {
+      previousMonth: 'Letzter Monat',
+      previousQuarter: 'Letztes Quartal',
+      previousYear: 'Letztes Jahr',
+    },
+    download: 'Export herunterladen',
+    invalidSpan: 'Die Spanne endet vor ihrem Beginn.',
+  },
   exemptions: {
     add: 'Befreiung hinzufügen',
     edit: 'Befreiung ändern',
