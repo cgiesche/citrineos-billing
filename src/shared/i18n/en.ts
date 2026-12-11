@@ -195,6 +195,11 @@ export const en: Partially<Messages> = {
     notPriceableHint:
       'Not priceable: the Tariff of the Assignment has no price for the start day. Such Transactions reach no Draft until a price is added under “Tariffs”.',
   },
+  customers: {
+    customerReference: 'Customer Reference',
+    customerReferenceHint:
+      'Optional, for example a cost centre or an order number. Printed on Invoices as "Ihr Zeichen".',
+  },
   assignments: {
     tariff: 'Tariff',
     tariffHint:

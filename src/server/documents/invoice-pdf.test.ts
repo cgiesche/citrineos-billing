@@ -1,5 +1,6 @@
 import { extractText } from 'unpdf'
 import { describe, expect, it } from 'vitest'
+import { showsQrCode, textOf } from '../../../test/support/pdf.ts'
 import { type InvoiceDocument, imageTypeOf, printsLogo, renderInvoicePdf } from './invoice-pdf.ts'
 
 const document: InvoiceDocument = {
@@ -30,7 +31,21 @@ const document: InvoiceDocument = {
     postalCode: '51147',
     city: 'Köln',
     country: 'DE',
+    customerReference: '',
   },
+  stations: [
+    {
+      name: 'SIM-16',
+      location: {
+        name: 'Musterhof',
+        street: 'Hofweg 3',
+        postalCode: '12345',
+        city: 'Musterstadt',
+        country: 'DE',
+      },
+    },
+  ],
+  payment: { termDays: 14, dueOn: '2027-03-15', epcQrPayload: null },
   lines: [
     {
       startedAt: new Date('2026-12-11T03:13:16Z'),
@@ -65,12 +80,6 @@ const document: InvoiceDocument = {
       { category: 'S', rateBasisPoints: 1900, grossCents: 1231, vatCents: 197, netCents: 1034 },
     ],
   },
-}
-
-/** The text of a rendered PDF, with every run of white space as one space. */
-async function textOf(pdf: Buffer) {
-  const { text } = await extractText(new Uint8Array(pdf), { mergePages: true })
-  return text.replace(/\s+/g, ' ')
 }
 
 describe('the PDF of an issued Invoice', () => {
@@ -308,5 +317,224 @@ describe('the footer text', () => {
 
   it('leaves the page number alone when there is none', async () => {
     expect(await textOf(await renderInvoicePdf(document))).toContain('Seite 1 von 1')
+  })
+})
+
+describe('the header block', () => {
+  it('shows the Customer Reference as "Ihr Zeichen" where the Customer has one', async () => {
+    const withReference = {
+      ...document,
+      buyer: { ...document.buyer, customerReference: 'Kostenstelle 4711' },
+    }
+
+    expect(await textOf(await renderInvoicePdf(withReference))).toContain(
+      'Ihr Zeichen Kostenstelle 4711',
+    )
+  })
+
+  it('has no such row for a Customer without one', async () => {
+    expect(await textOf(await renderInvoicePdf(document))).not.toContain('Ihr Zeichen')
+  })
+})
+
+describe('the Stations of an Invoice', () => {
+  const [first, second] = document.lines as [
+    InvoiceDocument['lines'][number],
+    InvoiceDocument['lines'][number],
+  ]
+  const station = document.stations[0] as InvoiceDocument['stations'][number]
+
+  it('are named once each, with the name and address of the Location', async () => {
+    const text = await textOf(await renderInvoicePdf(document))
+
+    expect(text).toContain('SIM-16: Musterhof, Hofweg 3, 12345 Musterstadt')
+    // Both lines are of the one Station, and no line repeats its Location.
+    expect(text.split('Musterhof,').length - 1).toBe(1)
+    expect(text.split('Hofweg 3').length - 1).toBe(1)
+  })
+
+  it('names every Station where the lines are of two', async () => {
+    const two: InvoiceDocument = {
+      ...document,
+      lines: [first, { ...second, stationName: 'SIM-17' }],
+      stations: [
+        station,
+        {
+          name: 'SIM-17',
+          location: {
+            name: 'Parkhaus Nord',
+            street: 'Nordring 9',
+            postalCode: '1010',
+            city: 'Wien',
+            country: 'AT',
+          },
+        },
+      ],
+    }
+    const text = await textOf(await renderInvoicePdf(two))
+
+    expect(text).toContain('SIM-16: Musterhof, Hofweg 3, 12345 Musterstadt')
+    expect(text).toContain('SIM-17: Parkhaus Nord, Nordring 9, 1010 Wien, Österreich')
+    expect(text.split('Hofweg 3').length - 1).toBe(1)
+    expect(text.split('Nordring 9').length - 1).toBe(1)
+  })
+
+  it('names a Station alone when CitrineOS holds no Location for it', async () => {
+    const text = await textOf(
+      await renderInvoicePdf({ ...document, stations: [{ name: 'SIM-16', location: null }] }),
+    )
+
+    expect(text).toContain('Ladestationen SIM-16')
+    expect(text).not.toContain('SIM-16:')
+  })
+})
+
+describe('the payment block', () => {
+  const bank = {
+    accountHolder: 'Ladepark Musterhof GmbH',
+    iban: 'DE89370400440532013000',
+    bic: 'COBADEFFXXX',
+    bankName: 'Musterbank',
+  }
+  const withBank: InvoiceDocument = {
+    ...document,
+    seller: { ...document.seller, bank },
+    payment: {
+      ...document.payment,
+      epcQrPayload:
+        'BCD\n002\n1\nSCT\nCOBADEFFXXX\nLadepark Musterhof GmbH\nDE89370400440532013000\nEUR12.31\n\n\nRE-2027-0001',
+    },
+  }
+
+  it('says by when to pay', async () => {
+    expect(await textOf(await renderInvoicePdf(document))).toContain(
+      'Zahlbar bis zum 15.03.2027 ohne Abzug.',
+    )
+  })
+
+  it('says "payable immediately" for a term of 0 days', async () => {
+    const text = await textOf(
+      await renderInvoicePdf({
+        ...document,
+        payment: { termDays: 0, dueOn: '2027-03-01', epcQrPayload: null },
+      }),
+    )
+
+    expect(text).toContain('Zahlbar sofort ohne Abzug.')
+    expect(text).not.toContain('Zahlbar bis')
+  })
+
+  it('names the Invoice number as the payment reference', async () => {
+    expect(await textOf(await renderInvoicePdf(document))).toContain(
+      'Verwendungszweck RE-2027-0001',
+    )
+  })
+
+  it('prints the bank details where an IBAN is stored', async () => {
+    const text = await textOf(await renderInvoicePdf(withBank))
+
+    expect(text).toContain('Kontoinhaber Ladepark Musterhof GmbH')
+    expect(text).toContain('IBAN DE89 3704 0044 0532 0130 00')
+    expect(text).toContain('BIC COBADEFFXXX')
+    expect(text).toContain('Bank Musterbank')
+  })
+
+  it('leaves out BIC and bank name where they are not stored', async () => {
+    const text = await textOf(
+      await renderInvoicePdf({
+        ...withBank,
+        seller: { ...withBank.seller, bank: { ...bank, bic: '', bankName: '' } },
+      }),
+    )
+
+    expect(text).toContain('IBAN DE89 3704 0044 0532 0130 00')
+    expect(text).not.toContain('BIC')
+    expect(text).not.toContain('Bank ')
+  })
+
+  it('prints no bank details without an IBAN', async () => {
+    const text = await textOf(await renderInvoicePdf(document))
+
+    expect(text).not.toContain('IBAN')
+    expect(text).not.toContain('Kontoinhaber')
+    expect(text).toContain('Zahlbar bis zum 15.03.2027 ohne Abzug.')
+  })
+
+  it('prints the QR code where it has a payload, and none otherwise', async () => {
+    const withCode = await renderInvoicePdf(withBank)
+    const withoutCode = await renderInvoicePdf({
+      ...withBank,
+      payment: { ...withBank.payment, epcQrPayload: null },
+    })
+
+    expect(showsQrCode(withCode)).toBe(true)
+    expect(showsQrCode(withoutCode)).toBe(false)
+    expect(await textOf(withCode)).toContain('QR-Code')
+    expect(await textOf(withoutCode)).not.toContain('QR-Code')
+  })
+
+  it('states the term on the preview of a Draft, which has no date, number or QR code yet', async () => {
+    const text = await textOf(
+      await renderInvoicePdf({
+        ...withBank,
+        number: null,
+        issuedOn: null,
+        payment: { termDays: 14, dueOn: null, epcQrPayload: null },
+      }),
+    )
+
+    expect(text).toContain('Zahlbar innerhalb von 14 Tagen ab Rechnungsdatum ohne Abzug.')
+    expect(text).toContain('IBAN DE89 3704 0044 0532 0130 00')
+    expect(text).not.toContain('Verwendungszweck')
+  })
+})
+
+describe('an Invoice of several pages', () => {
+  const line = document.lines[0] as InvoiceDocument['lines'][number]
+  const long = {
+    ...document,
+    seller: {
+      ...document.seller,
+      bank: {
+        accountHolder: 'Ladepark Musterhof GmbH',
+        iban: 'DE89370400440532013000',
+        bic: '',
+        bankName: '',
+      },
+    },
+    lines: Array.from({ length: 150 }, () => line),
+  }
+  const pagesOf = async (pdf: Buffer) =>
+    (await extractText(new Uint8Array(pdf), { mergePages: false })).text.map((page) =>
+      page.replace(/\s+/g, ' '),
+    )
+
+  it('numbers its pages', async () => {
+    const pages = await pagesOf(await renderInvoicePdf(long))
+
+    expect(pages.length).toBeGreaterThan(2)
+    for (const [index, page] of pages.entries())
+      expect(page).toContain(`Seite ${index + 1} von ${pages.length}`)
+  })
+
+  it('continues the line table with its header row', async () => {
+    const pages = await pagesOf(await renderInvoicePdf(long))
+
+    const withLines = pages.filter((page) => page.includes('Testkarte Blau'))
+    expect(withLines.length).toBeGreaterThan(2)
+    for (const page of withLines) expect(page).toContain('Beginn Ende Ladestation Autorisierung')
+    expect(pages.join(' ').split('Testkarte Blau').length - 1).toBe(150)
+  })
+
+  it('keeps totals, payment block and Stations, each once', async () => {
+    const text = (await pagesOf(await renderInvoicePdf(long))).join(' ')
+
+    for (const once of [
+      'Gesamtbetrag (brutto)',
+      'Zahlbar bis zum 15.03.2027 ohne Abzug.',
+      'IBAN DE89 3704 0044 0532 0130 00',
+      'SIM-16: Musterhof, Hofweg 3, 12345 Musterstadt',
+    ])
+      expect(text.split(once).length - 1).toBe(1)
   })
 })

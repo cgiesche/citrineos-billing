@@ -12,7 +12,11 @@ import { Input, Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useFailureText } from '@/lib/refusal'
 
-export type CustomerData = Address & { kind: 'private' | 'business'; name: string }
+export type CustomerData = Address & {
+  kind: 'private' | 'business'
+  name: string
+  customerReference: string
+}
 
 const blank: CustomerData = {
   kind: 'private',
@@ -21,9 +25,10 @@ const blank: CustomerData = {
   postalCode: '',
   city: '',
   country: 'DE',
+  customerReference: '',
 }
 
-/** Kind, name and postal address of a Customer: for creating one and for editing. */
+/** Kind, name, postal address and Customer Reference of a Customer: for creating one and for editing. */
 export function CustomerForm({
   initial = blank,
   submitLabel,
@@ -76,6 +81,16 @@ export function CustomerForm({
       </Field>
       <AddressFields value={data} onChange={setData} />
       <p className="text-xs text-muted-foreground sm:col-span-2">{t('customers.addressHint')}</p>
+      <Field label={t('customers.customerReference')} hint={t('customers.customerReferenceHint')}>
+        {(id) => (
+          <Input
+            id={id}
+            maxLength={200}
+            value={data.customerReference}
+            onChange={(event) => setData({ ...data, customerReference: event.target.value })}
+          />
+        )}
+      </Field>
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <Button type="submit" disabled={pending}>
           {submitLabel}

@@ -433,6 +433,7 @@ describe('from copied Transactions to an issued Invoice', () => {
           postalCode: '51147',
           city: 'Köln',
           country: 'DE',
+          customerReference: '',
         },
         vat_breakdown: [
           { category: 'S', rateBasisPoints: 1900, grossCents: 326, vatCents: 52, netCents: 274 },

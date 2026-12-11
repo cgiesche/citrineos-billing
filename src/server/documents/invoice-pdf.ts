@@ -3,7 +3,7 @@ import path from 'node:path'
 import type { Content, TableCell } from 'pdfmake'
 import pdfmake from 'pdfmake'
 import type { Day, Period } from '../billing/rules.ts'
-import type { FrozenBuyer, FrozenSeller } from '../db/schema.ts'
+import type { FrozenBuyer, FrozenSeller, FrozenStation } from '../db/schema.ts'
 import type { InvoiceTotals } from '../invoicing/pricing.ts'
 import { germany } from '../jurisdiction/germany.ts'
 
@@ -28,7 +28,23 @@ export type InvoiceDocument = {
   logo: Logo | null
   buyer: FrozenBuyer
   lines: InvoiceDocumentLine[]
+  /** The Stations of the lines, each once with its Location. */
+  stations: FrozenStation[]
   totals: InvoiceTotals
+  payment: InvoicePayment
+}
+
+/**
+ * How and by when the Invoice is paid. The bank details are the seller's, the
+ * payment reference is the number.
+ */
+export type InvoicePayment = {
+  /** The payment term in whole days; absent while the Operator has set none. */
+  termDays: number | null
+  /** The due date; absent on the preview of a Draft, which has no Invoice date. */
+  dueOn: Day | null
+  /** What the EPC QR code holds; absent when none is printed. */
+  epcQrPayload: string | null
 }
 
 /** Left, top, right, bottom. */
@@ -112,6 +128,9 @@ export async function printsLogo(logo: Logo): Promise<boolean> {
   }
 }
 
+/** An IBAN as printed: in groups of four. */
+const printedIban = (iban: string) => iban.replace(/(.{4})(?=.)/g, '$1 ')
+
 const FOOTER_FONT_SIZE = 7
 /** The height of a footer line, and how many characters fit on one. */
 const FOOTER_LINE_HEIGHT = 9.5
@@ -153,6 +172,9 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
       ? []
       : [[texts.date, day(document.issuedOn)] as [string, string]]),
     [texts.customerNumber, String(document.buyer.customerNumber)],
+    ...(document.buyer.customerReference
+      ? [[texts.customerReference, document.buyer.customerReference] as [string, string]]
+      : []),
     [texts.period, `${day(document.period.from)} – ${day(document.period.to)}`],
   ]
 
@@ -200,6 +222,86 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     ...(seller.email === '' ? [] : [`${texts.contact.email}: ${seller.email}`]),
     ...(seller.website === '' ? [] : [seller.website]),
   ]
+  const { payment } = document
+  const { bank } = seller
+  const paymentTerm =
+    payment.termDays === null
+      ? []
+      : payment.termDays === 0
+        ? [texts.payment.payableImmediately]
+        : payment.dueOn === null
+          ? [texts.payment.payableWithin(payment.termDays)]
+          : [texts.payment.payableBy(day(payment.dueOn))]
+  const paymentRows: [string, string][] = [
+    ...(bank
+      ? [
+          [texts.payment.accountHolder, bank.accountHolder] as [string, string],
+          [texts.payment.iban, printedIban(bank.iban)] as [string, string],
+          ...(bank.bic === '' ? [] : [[texts.payment.bic, bank.bic] as [string, string]]),
+          ...(bank.bankName === ''
+            ? []
+            : [[texts.payment.bankName, bank.bankName] as [string, string]]),
+        ]
+      : []),
+    ...(document.number === null
+      ? []
+      : [[texts.payment.reference, document.number] as [string, string]]),
+  ]
+  const paymentBlock: Content = {
+    // The block stays on one page.
+    unbreakable: true,
+    margin: [0, 16, 0, 0],
+    columns: [
+      {
+        width: '*',
+        stack: [
+          { text: texts.payment.title, style: 'heading' },
+          ...paymentTerm.map((text) => ({ text })),
+          ...(paymentRows.length > 0
+            ? [
+                {
+                  layout: 'noBorders',
+                  margin: [0, 4, 0, 0] as Margin,
+                  table: { widths: [110, '*'], body: paymentRows },
+                },
+              ]
+            : []),
+        ],
+      },
+      ...(payment.epcQrPayload === null
+        ? []
+        : [
+            {
+              width: 'auto',
+              stack: [
+                // The EPC asks for error correction level M.
+                { qr: payment.epcQrPayload, eccLevel: 'M' as const, fit: 90 },
+                {
+                  text: texts.payment.qrCaption,
+                  fontSize: FOOTER_FONT_SIZE,
+                  alignment: 'center' as const,
+                  margin: [0, 3, 0, 0] as Margin,
+                },
+              ],
+            },
+          ]),
+    ],
+  }
+
+  /** Each Station once: its name, and its Location where it has one. */
+  const stationBlock: Content =
+    document.stations.length === 0
+      ? []
+      : {
+          margin: [0, 16, 0, 0],
+          stack: [
+            { text: texts.stations.title, style: 'heading' },
+            ...document.stations.map(({ name, location }) => ({
+              text: location ? `${name}: ${germany.addressLines(location).join(', ')}` : name,
+            })),
+          ],
+        }
+
   const footerHeight = footerLines(seller.footerText) * FOOTER_LINE_HEIGHT
 
   const content: Content = [
@@ -236,7 +338,9 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
       // The tenth column fits a portrait page only in a smaller type.
       ...(withFlatFee ? { fontSize: 7 } : {}),
       table: {
+        // The header row is repeated on every page the table runs onto, and no line is cut in two.
         headerRows: 1,
+        dontBreakRows: true,
         // Nine or ten columns on a portrait page: the two texts share what the numbers leave.
         widths: withFlatFee
           ? [40, 40, '*', '*', 40, 40, 28, 40, 36, 36]
@@ -265,6 +369,8 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
         { width: 'auto', layout: 'noBorders', table: { widths: [200, 70], body: totalRows } },
       ],
     },
+    paymentBlock,
+    stationBlock,
   ]
 
   return pdfmake
@@ -273,7 +379,10 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
       // The bottom margin holds the footer text of the Operator and the page number.
       pageMargins: [45, 50, 45, 50 + footerHeight],
       defaultStyle: { font: 'Roboto', fontSize: 8, lineHeight: 1.15 },
-      styles: { title: { fontSize: 16, bold: true } },
+      styles: {
+        title: { fontSize: 16, bold: true },
+        heading: { bold: true, margin: [0, 0, 0, 3] },
+      },
       info: { title: [texts.title, document.number].filter(Boolean).join(' ') },
       ...(isDraft ? { watermark: { text: texts.draftWatermark, opacity: 0.12, bold: true } } : {}),
       footer: (page, pages) => ({

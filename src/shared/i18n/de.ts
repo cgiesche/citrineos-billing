@@ -154,6 +154,9 @@ export const de = {
     city: 'Ort',
     masterData: 'Stammdaten',
     addressHint: 'Die Anschrift ist nötig, um eine Rechnung auszustellen.',
+    customerReference: 'Kundenreferenz',
+    customerReferenceHint:
+      'Optional, etwa eine Kostenstelle oder Bestellnummer. Steht auf Rechnungen als „Ihr Zeichen“.',
     empty: 'Noch keine Kunden.',
   },
   assignments: {

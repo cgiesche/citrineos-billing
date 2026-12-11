@@ -6,7 +6,8 @@ export const day = z.string().refine(isDay, 'expected a day written YYYY-MM-DD')
 
 export const id = z.object({ id: z.uuid() })
 
-const line = z.string().trim().max(200)
+/** A text of one line; it may be empty. */
+export const line = z.string().trim().max(200)
 
 /** A postal address; every part may be empty. The country is an ISO 3166 code. */
 export const address = {
