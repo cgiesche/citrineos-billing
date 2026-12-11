@@ -17,6 +17,7 @@ import {
   assignments,
   authorizations,
   customers,
+  exemptions,
   type FrozenBuyer,
   type FrozenSeller,
   invoiceLines,
@@ -128,6 +129,7 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
       meterStopWh: transactions.meterStopWh,
       citrineosTotalKwh: transactions.citrineosTotalKwh,
       rawToken: transactions.rawToken,
+      operatorLabel: authorizations.operatorLabel,
       citrineosName: authorizations.citrineosName,
       tokenValue: authorizations.tokenValue,
     })
@@ -142,11 +144,16 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
   const tariffs = await tariffResolution(db)
 
   const lines = priceLines(
-    sources.map(({ citrineosName, tokenValue, rawToken, stationName, ...source }) => ({
-      ...source,
-      stationName: stationName ?? '',
-      label: tokenValue === null ? (rawToken ?? '') : labelOf({ citrineosName, tokenValue }),
-    })),
+    sources.map(
+      ({ operatorLabel, citrineosName, tokenValue, rawToken, stationName, ...source }) => ({
+        ...source,
+        stationName: stationName ?? '',
+        label:
+          tokenValue === null
+            ? (rawToken ?? '')
+            : labelOf({ operatorLabel, citrineosName, tokenValue }),
+      }),
+    ),
     {
       // The Tariff of the Assignment that covers the start day, as it is now.
       priceVersionsOf: (source) =>
@@ -275,6 +282,15 @@ export function invoicing(db: Database, clock: Clock) {
         const chosen = transactionsForDraft({
           transactions: free,
           assignments: ofCustomer,
+          exemptions: await tx
+            .select()
+            .from(exemptions)
+            .where(
+              inArray(
+                exemptions.authorizationId,
+                ofCustomer.map((assignment) => assignment.authorizationId),
+              ),
+            ),
           priceVersionsOf: (await tariffResolution(tx)).priceVersionsOf,
           period,
           timeZone: clock.timeZone,

@@ -13,6 +13,8 @@ import type { Config } from './config.ts'
 import type { Database } from './db/client.ts'
 import { registerDocumentFiles } from './documents/routes.ts'
 import { invoicing } from './invoicing/invoices.ts'
+import { startPoll } from './sync/poll.ts'
+import { syncOperation } from './sync/sync.ts'
 
 const builtWebUi = fileURLToPath(new URL('../../dist/web', import.meta.url))
 
@@ -21,6 +23,8 @@ export type AppOptions = {
   db: Database
   /** Reads CitrineOS for the sync. */
   citrineos: CitrineosReader
+  /** Runs the background poll: a sync at startup and at every configured interval. */
+  poll?: boolean
   /** Absent: nothing is logged. */
   logger?: FastifyBaseLogger
   now?: () => Date
@@ -33,6 +37,7 @@ export async function buildApp(options: AppOptions) {
   const { config, db, citrineos, now = () => new Date(), webRoot = builtWebUi } = options
   const app = fastify(options.logger ? { loggerInstance: options.logger } : {})
   const sessions = sessionStore(db, now)
+  const sync = syncOperation(db, citrineos, now)
 
   await app.register(cookie)
   registerLogin(app, { config, db, sessions, now })
@@ -48,7 +53,7 @@ export async function buildApp(options: AppOptions) {
       createContext: async ({ req }): Promise<Context> => ({
         user: await sessionUserOf(sessions, req),
         db,
-        citrineos,
+        sync,
         timeZone: config.timeZone,
         now,
         log: req.log,
@@ -58,6 +63,15 @@ export async function buildApp(options: AppOptions) {
       },
     } satisfies FastifyTRPCPluginOptions<AppRouter>['trpcOptions'],
   })
+
+  if (options.poll) {
+    const stopPoll = startPoll({
+      run: sync.run,
+      intervalMinutes: config.pollIntervalMinutes,
+      log: app.log,
+    })
+    app.addHook('onClose', async () => stopPoll())
+  }
 
   if (existsSync(webRoot)) {
     await app.register(fastifyStatic, { root: webRoot, wildcard: false })

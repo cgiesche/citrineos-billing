@@ -31,7 +31,7 @@ try {
   const citrineos = citrineosAdapter(
     hasuraTransport({ ...config.citrineos, issuerUrl: config.oidc.issuerUrl }),
   )
-  const app = await buildApp({ config, db: database.db, citrineos, logger })
+  const app = await buildApp({ config, db: database.db, citrineos, logger, poll: true })
   await app.listen({ host: '0.0.0.0', port: config.port })
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {

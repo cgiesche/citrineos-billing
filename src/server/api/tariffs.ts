@@ -183,17 +183,17 @@ const prices = z.object({
 })
 
 export const priceVersionsRouter = router({
-  /** Adds a Price Version to a Tariff. */
+  /** Adds a Price Version to a Tariff: the one named, otherwise the default Tariff. */
   create: procedure
-    .input(prices.extend({ tariffId: z.uuid() }))
+    .input(prices.extend({ tariffId: z.uuid().optional() }))
     .mutation(async ({ ctx, input }) => {
       const [tariff] = await ctx.db
         .select({ id: tariffs.id })
         .from(tariffs)
-        .where(eq(tariffs.id, input.tariffId))
+        .where(input.tariffId ? eq(tariffs.id, input.tariffId) : eq(tariffs.isDefault, true))
       if (!tariff) return refuse('notFound')
       try {
-        await ctx.db.insert(priceVersions).values(input)
+        await ctx.db.insert(priceVersions).values({ ...input, tariffId: tariff.id })
       } catch (error) {
         if (postgresErrorCode(error) === '23505') return refuse('priceVersionExists')
         throw error

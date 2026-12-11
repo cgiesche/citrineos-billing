@@ -48,6 +48,16 @@ export function useFormat() {
   }, [language, timeZone])
 }
 
+/** How the UI writes the period of an Assignment or an Exemption: first to last day, or open-ended. */
+export function usePeriodText() {
+  const { t } = useTranslation()
+  const format = useFormat()
+  return (period: { validFrom: string; validTo: string | null }) =>
+    `${format.day(period.validFrom)} – ${
+      period.validTo ? format.day(period.validTo) : t('common.openEnded')
+    }`
+}
+
 /** The previous calendar month: the default Billing Period. */
 export function previousMonth(today = new Date()) {
   const iso = (date: Date) =>

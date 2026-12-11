@@ -5,6 +5,8 @@
 export const refusals = [
   'notFound',
   'syncFailed',
+  'syncRunning',
+  'syncSchemaMismatch',
   'noTransactionsForDraft',
   'issueBlocked',
   'notADraft',
@@ -17,6 +19,20 @@ export const refusals = [
   'assignmentOnIssuedInvoice',
   'assignmentOnDraft',
   'assignmentEndsBeforeItStarts',
+  'periodEndsBeforeItStarts',
+  'periodOverlap',
 ] as const
 
 export type Refusal = (typeof refusals)[number]
+
+/**
+ * The Assignment or Exemption a period overlaps: what the API sends along
+ * with the refusal `periodOverlap`, so that the web UI can name the entry.
+ */
+export type PeriodConflict = {
+  kind: 'assignment' | 'exemption'
+  validFrom: string
+  validTo: string | null
+  /** The Customer of an Assignment. */
+  customerName: string | null
+}

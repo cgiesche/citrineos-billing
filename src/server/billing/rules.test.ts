@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   billedQuantityWh,
+  conflictingEntry,
   dayOf,
   extractVat,
   formatKwh,
   isDay,
   labelOf,
   lineAmountCents,
+  overlaps,
   parseUnitPrice,
   priceVersionFor,
   transactionsForDraft,
@@ -37,11 +39,75 @@ describe('day boundaries in the configured time zone', () => {
 })
 
 describe('Label of an Authorization', () => {
-  it('is the CitrineOS name where one exists, otherwise the token value', () => {
-    expect(labelOf({ citrineosName: 'Testkarte Blau', tokenValue: '04A1B2C3D4E5F6' })).toBe(
-      'Testkarte Blau',
+  const card = { operatorLabel: null, citrineosName: null, tokenValue: '04A1B2C3D4E5F6' }
+
+  it("is the Operator's own text where given", () => {
+    expect(
+      labelOf({ ...card, operatorLabel: 'Dienstwagen Erika', citrineosName: 'Testkarte Blau' }),
+    ).toBe('Dienstwagen Erika')
+    expect(labelOf({ ...card, operatorLabel: 'Dienstwagen Erika' })).toBe('Dienstwagen Erika')
+  })
+
+  it('is otherwise the CitrineOS name', () => {
+    expect(labelOf({ ...card, citrineosName: 'Testkarte Blau' })).toBe('Testkarte Blau')
+  })
+
+  it('is otherwise the token value', () => {
+    expect(labelOf(card)).toBe('04A1B2C3D4E5F6')
+  })
+})
+
+describe('the periods of the Assignments and Exemptions of one Authorization', () => {
+  const period = (validFrom: string, validTo: string | null = null) => ({ validFrom, validTo })
+
+  it('overlap when they share a day, the first and the last day included', () => {
+    expect(overlaps(period('2026-01-01', '2026-01-31'), period('2026-01-31', '2026-02-28'))).toBe(
+      true,
     )
-    expect(labelOf({ citrineosName: null, tokenValue: '04F6E5D4C3B2A1' })).toBe('04F6E5D4C3B2A1')
+    expect(overlaps(period('2026-01-31', '2026-02-28'), period('2026-01-01', '2026-01-31'))).toBe(
+      true,
+    )
+    expect(overlaps(period('2026-01-10', '2026-01-10'), period('2026-01-01', '2026-01-31'))).toBe(
+      true,
+    )
+  })
+
+  it('do not overlap when one ends the day before the other starts', () => {
+    expect(overlaps(period('2026-01-01', '2026-01-31'), period('2026-02-01', '2026-02-28'))).toBe(
+      false,
+    )
+    expect(overlaps(period('2026-02-01', '2026-02-28'), period('2026-01-01', '2026-01-31'))).toBe(
+      false,
+    )
+  })
+
+  it('overlap with an open-ended period from its first day on, however late the other starts', () => {
+    expect(overlaps(period('2026-01-01'), period('2031-07-01', '2031-07-01'))).toBe(true)
+    expect(overlaps(period('2031-07-01', '2031-07-01'), period('2026-01-01'))).toBe(true)
+    expect(overlaps(period('2026-02-01'), period('2026-01-01', '2026-02-01'))).toBe(true)
+  })
+
+  it('do not overlap with an open-ended period that starts after the other ends', () => {
+    expect(overlaps(period('2026-02-01'), period('2026-01-01', '2026-01-31'))).toBe(false)
+    expect(overlaps(period('2026-01-01', '2026-01-31'), period('2026-02-01'))).toBe(false)
+  })
+
+  it('always overlap when both are open-ended', () => {
+    expect(overlaps(period('2026-01-01'), period('2031-07-01'))).toBe(true)
+    expect(overlaps(period('2031-07-01'), period('2026-01-01'))).toBe(true)
+  })
+
+  it('name the earliest entry a new period conflicts with, and none when it fits in a gap', () => {
+    const entries = [
+      { id: 'open', ...period('2026-07-01') },
+      { id: 'spring', ...period('2026-03-01', '2026-05-31') },
+      { id: 'winter', ...period('2026-01-01', '2026-01-31') },
+    ]
+
+    expect(conflictingEntry(period('2026-05-31'), entries)?.id).toBe('spring')
+    expect(conflictingEntry(period('2026-06-30'), entries)?.id).toBe('open')
+    expect(conflictingEntry(period('2026-02-01', '2026-02-28'), entries)).toBeUndefined()
+    expect(conflictingEntry(period('2026-06-01', '2026-06-30'), entries)).toBeUndefined()
   })
 })
 
@@ -203,6 +269,7 @@ describe('Transactions of a Draft for a Customer and a Billing Period', () => {
     period: december,
     timeZone: berlin,
     assignments: [{ authorizationId: 'card', validFrom: '2026-01-01', validTo: null }],
+    exemptions: [] as { authorizationId: string; validFrom: string; validTo: string | null }[],
     priceVersionsOf: (): { validFrom: string }[] => [{ validFrom: '2026-01-01' }],
   }
   const chosen = (transactions: ReturnType<typeof transaction>[], changes = {}) =>
@@ -243,6 +310,24 @@ describe('Transactions of a Draft for a Customer and a Billing Period', () => {
         { assignments },
       ),
     ).toEqual(['first-day', 'last-day'])
+  })
+
+  it('leaves out an exempt Transaction: one an Exemption of its Authorization covers on its start day', () => {
+    const exemptions = [
+      { authorizationId: 'card', validFrom: '2026-12-10', validTo: '2026-12-20' },
+      { authorizationId: 'other', validFrom: '2026-12-01', validTo: null },
+    ]
+    expect(
+      chosen(
+        [
+          transaction('before', '2026-12-09T12:00:00Z'),
+          transaction('first-day', '2026-12-10T12:00:00Z'),
+          transaction('last-day', '2026-12-20T12:00:00Z'),
+          transaction('after', '2026-12-21T12:00:00Z'),
+        ],
+        { exemptions },
+      ),
+    ).toEqual(['before', 'after'])
   })
 
   it('leaves out a Transaction without a Price Version for its start day', () => {

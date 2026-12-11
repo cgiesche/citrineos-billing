@@ -1,5 +1,6 @@
 import { and, asc, eq, min } from 'drizzle-orm'
 import { z } from 'zod'
+import { claimPeriod } from '../billing/authorization-entries.ts'
 import { covers, dayOf, labelOf } from '../billing/rules.ts'
 import type { Db } from '../db/client.ts'
 import {
@@ -71,28 +72,6 @@ export const customersRouter = router({
   }),
 })
 
-export const authorizationsRouter = router({
-  /** Every Authorization the sync has seen, by Label. */
-  list: procedure.query(async ({ ctx }) => {
-    const rows = await ctx.db
-      .select({ authorization: authorizations, firstStart: min(transactions.startedAt) })
-      .from(authorizations)
-      .leftJoin(transactions, eq(transactions.authorizationId, authorizations.id))
-      .groupBy(authorizations.id)
-    return rows
-      .map(({ authorization, firstStart }) => ({
-        id: authorization.id,
-        label: labelOf(authorization),
-        tokenValue: authorization.tokenValue,
-        tokenType: authorization.tokenType,
-        status: authorization.status,
-        /** The day of its first Transaction: the default start of an Assignment. */
-        firstTransactionDay: firstStart ? dayOf(firstStart, ctx.timeZone) : null,
-      }))
-      .sort((a, b) => a.label.localeCompare(b.label, 'de'))
-  }),
-})
-
 /**
  * The Tariff an Assignment is about to name: it exists and is not archived,
  * since an archived Tariff is hidden from new Assignments.
@@ -110,7 +89,8 @@ export const assignmentsRouter = router({
    * Assigns an Authorization to a Customer as invoiced, from a day on:
    * by default the day of the Authorization's first Transaction, or today
    * when it has none yet. It may name a Tariff; without one the default
-   * Tariff applies.
+   * Tariff applies. Refused when the period overlaps another Assignment or
+   * an Exemption of the Authorization, which the refusal names.
    */
   create: procedure
     .input(
@@ -140,19 +120,22 @@ export const assignmentsRouter = router({
       const validTo = input.validTo ?? null
       if (validTo !== null && validTo < validFrom) return refuse('assignmentEndsBeforeItStarts')
       const tariffId = await offeredTariff(ctx.db, input.tariffId ?? null)
-      const [assignment] = await ctx.db
-        .insert(assignments)
-        .values({
-          customerId: input.customerId,
-          authorizationId: input.authorizationId,
-          billingMode: 'invoiced',
-          tariffId,
-          validFrom,
-          validTo,
-        })
-        .returning({ id: assignments.id })
-      if (!assignment) throw new Error('the Assignment was not written')
-      return assignment
+      return ctx.db.transaction(async (tx) => {
+        await claimPeriod(tx, input.authorizationId, { validFrom, validTo })
+        const [assignment] = await tx
+          .insert(assignments)
+          .values({
+            customerId: input.customerId,
+            authorizationId: input.authorizationId,
+            billingMode: 'invoiced',
+            tariffId,
+            validFrom,
+            validTo,
+          })
+          .returning({ id: assignments.id })
+        if (!assignment) throw new Error('the Assignment was not written')
+        return assignment
+      })
     }),
 
   /**

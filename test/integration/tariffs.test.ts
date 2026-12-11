@@ -247,6 +247,15 @@ describe('Tariffs', () => {
       ).rejects.toThrow('priceVersionExists')
     })
 
+    it('goes to the default Tariff when no Tariff is named, and to no other', async () => {
+      await api.mutate('priceVersions.create', { validFrom: '2019-01-01', energyPrice: '0.1' })
+
+      const added = await versionOn(standard, '2019-01-01')
+      expect((await detail(night)).priceVersions).toHaveLength(2)
+      await api.mutate('priceVersions.delete', { id: added.id })
+      expect((await detail(standard)).priceVersions).toEqual([])
+    })
+
     it('shows on the list as the price in force today', async () => {
       // The clock of the test stands at 1 March 2027, after the start day.
       expect((await tariffList()).find((tariff) => tariff.id === night.id)?.current).toEqual({
