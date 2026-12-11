@@ -59,6 +59,31 @@ export function issueAllCovers(
 }
 
 /**
+ * "Issue all" (spec section 7.2): issues the Drafts it covers one after
+ * another, each as its own Issue. One that is refused when its turn comes,
+ * because it changed or went since it was looked at, is skipped as well; any
+ * other failure ends the act.
+ */
+export async function issueCovered(
+  drafts: readonly { id: string; issueBlockedBy: readonly string[] }[],
+  issue: (id: string) => Promise<unknown>,
+  isRefusal: (error: unknown) => boolean,
+): Promise<{ issued: string[]; skipped: string[] }> {
+  const { covered, skipped } = issueAllCovers(drafts)
+  const issued: string[] = []
+  for (const id of covered) {
+    try {
+      await issue(id)
+      issued.push(id)
+    } catch (error) {
+      if (!isRefusal(error)) throw error
+      skipped.push(id)
+    }
+  }
+  return { issued, skipped }
+}
+
+/**
  * One item of the pre-check: something a User should fix before creating the
  * Drafts for a period, and may leave as it is (spec section 7.1).
  */

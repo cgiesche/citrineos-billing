@@ -7,7 +7,7 @@
  * the currency unit (4 decimals), amounts in cents.
  */
 
-import type { HoldReason, TransactionCondition } from '../../shared/conditions.ts'
+import type { HoldReason, LineBlock, TransactionCondition } from '../../shared/conditions.ts'
 import { type Day, dayOf } from '../../shared/days.ts'
 
 export { type Day, dayOf, isDay } from '../../shared/days.ts'
@@ -27,6 +27,9 @@ export function labelOf(authorization: {
 
 /** A span of whole days, both included. */
 export type Period = { from: Day; to: Day }
+
+/** The unit of every quantity on a document: kWh, by UN/ECE Recommendation 20. */
+export const UNIT_CODE = 'KWH'
 
 export type MeterReadings = {
   meterStartWh: number | null
@@ -81,6 +84,15 @@ export function billedQuantityWh(readings: MeterReadings): number | undefined {
   if (reason !== undefined && !(readings.released && releasable(reason))) return undefined
   if (meterStartWh === null || meterStopWh === null) return undefined
   return meterStopWh - meterStartWh
+}
+
+/**
+ * Why a line of a Draft has no amount: its Transaction is held, or it has a
+ * billed quantity and nothing prices or values it.
+ */
+export function lineBlockOf(readings: MeterReadings): LineBlock {
+  const hold = billedQuantityWh(readings) === undefined ? holdReasonOf(readings) : undefined
+  return hold ? { reason: 'held', hold } : { reason: 'noPrice' }
 }
 
 /** A quantity in kWh with 3 decimals and a decimal point, e.g. `7.250`. */

@@ -31,9 +31,10 @@ import {
   dayOf,
   formatKwh,
   formatUnitPrice,
-  holdReasonOf,
   labelOf,
+  lineBlockOf,
   type Period,
+  UNIT_CODE,
 } from '../billing/rules.ts'
 import { missingInvoiceFields } from '../billing/tax.ts'
 import type { Database, Db } from '../db/client.ts'
@@ -69,7 +70,7 @@ import {
 import type { Instance } from '../instance.ts'
 import { currentOperator } from '../invoicing/invoices.ts'
 import { assignNumber } from '../invoicing/number-ranges.ts'
-import { issueAllCovers } from '../invoicing/run.ts'
+import { issueCovered } from '../invoicing/run.ts'
 import type { StatutoryCostBasis } from '../jurisdiction/jurisdiction.ts'
 import { purgedDocument } from '../retention/stubs.ts'
 import {
@@ -187,9 +188,6 @@ export type ChargingReceiptView = {
    */
   discrepancies: DiscrepancyView[]
 }
-
-/** The unit of every quantity: kWh, by UN/ECE Recommendation 20. */
-const UNIT_CODE = 'KWH'
 
 type ReceiptRow = Omit<typeof chargingReceipts.$inferSelect, 'pdf'>
 type AssignmentRow = typeof assignments.$inferSelect
@@ -479,12 +477,6 @@ async function draftContent(db: Db, receipt: ReceiptRow, clock: Instance) {
 
 type DraftContent = Awaited<ReturnType<typeof draftContent>>
 
-/** Why a line has no value: its Transaction is held, or the Cost Basis has no value for it. */
-function blockOf(line: ValuedLine): LineBlock {
-  const hold = billedQuantityWh(line) === undefined ? holdReasonOf(line) : undefined
-  return hold ? { reason: 'held', hold } : { reason: 'noPrice' }
-}
-
 const lineView = (line: ValuedLine): ChargingReceiptLineView => ({
   transactionId: line.transactionId,
   startedAt: line.startedAt.toISOString(),
@@ -499,7 +491,7 @@ const lineView = (line: ValuedLine): ChargingReceiptLineView => ({
       ? formatUnitPrice(line.valued.unitPriceE4)
       : null,
   amountCents: line.valued?.amountCents ?? null,
-  blockedBy: line.valued ? null : blockOf(line),
+  blockedBy: line.valued ? null : lineBlockOf(line),
 })
 
 /** What the layout prints of a Draft: the lines that have a value. */
@@ -777,19 +769,11 @@ export function chargingReceiptsOf(db: Database, clock: Instance) {
         const { issueBlockedBy } = await draftContent(db, receipt, clock)
         drafts.push({ id: receipt.id, issueBlockedBy })
       }
-      const { covered, skipped } = issueAllCovers(drafts)
-      const issued: string[] = []
-      for (const id of covered) {
-        try {
-          await service.issue(id, user)
-          issued.push(id)
-        } catch (error) {
-          // Refused after all: it changed, or went, since it was looked at.
-          if (!(error instanceof TRPCError)) throw error
-          skipped.push(id)
-        }
-      }
-      return { issued, skipped }
+      return issueCovered(
+        drafts,
+        (id) => service.issue(id, user),
+        (error) => error instanceof TRPCError,
+      )
     },
 
     /** A Draft valued as of now, or an issued Charging Receipt as frozen. */

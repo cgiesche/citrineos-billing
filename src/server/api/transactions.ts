@@ -25,7 +25,7 @@ const reason = z.string().trim().min(1).max(500)
  * is on one. It holds that document, so that a Draft is not issued before the
  * transaction ends.
  */
-async function documentOf(tx: Db, transactionId: string) {
+async function documentStateOf(tx: Db, transactionId: string) {
   const [line] = await tx
     .select({ state: invoices.state })
     .from(invoiceLines)
@@ -66,7 +66,8 @@ async function dismiss(
     .where(eq(transactions.id, input.id))
     .for('update')
   if (!transaction) return refuse('notFound')
-  if ((await documentOf(tx, input.id)) === 'issued') return refuse('transactionOnIssuedDocument')
+  if ((await documentStateOf(tx, input.id)) === 'issued')
+    return refuse('transactionOnIssuedDocument')
   const inForce = await tx
     .select({ id: dismissals.id })
     .from(dismissals)
@@ -209,7 +210,7 @@ export const transactionsRouter = router({
         .for('update')
       if (!transaction) return refuse('notFound')
       // An issued Invoice has frozen the Transaction.
-      if ((await documentOf(tx, input.id)) === 'issued')
+      if ((await documentStateOf(tx, input.id)) === 'issued')
         return refuse('transactionOnIssuedDocument')
       const held = holdReasonOf(transaction)
       if (!held || transaction.released) return refuse('transactionNotHeld')

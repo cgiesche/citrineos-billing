@@ -24,15 +24,15 @@ import type { SessionUser } from '../auth/sessions.ts'
 import { releaseInForce } from '../billing/releases.ts'
 import {
   assignmentCovering,
-  billedQuantityWh,
   type Day,
   dayOf,
   formatKwh,
   formatUnitPrice,
-  holdReasonOf,
   labelOf,
+  lineBlockOf,
   type Period,
   parseUnitPrice,
+  UNIT_CODE,
 } from '../billing/rules.ts'
 import { lineTaxOn, missingInvoiceFields, regimeSpanOn, taxRegimeOn } from '../billing/tax.ts'
 import type { Database, Db } from '../db/client.ts'
@@ -82,7 +82,7 @@ import {
   type PriceKind,
   priceLines,
 } from './pricing.ts'
-import { draftsForPeriod, issueAllCovers } from './run.ts'
+import { draftsForPeriod, issueCovered } from './run.ts'
 import { tariffResolution } from './tariffs.ts'
 import { taxRules } from './taxation.ts'
 
@@ -202,9 +202,6 @@ export type InvoiceView = {
    */
   discrepancies: DiscrepancyView[]
 }
-
-/** The unit of every quantity: kWh, by UN/ECE Recommendation 20. */
-const UNIT_CODE = 'KWH'
 
 /**
  * The Operator's master data as a document issued now in a language would
@@ -494,14 +491,8 @@ const lineView = (line: PricedLine): InvoiceLineView => ({
   unitPrice: line.priced ? formatUnitPrice(line.priced.unitPriceE4) : null,
   flatFeeCents: line.priced?.flatFeeCents ?? null,
   amountCents: line.priced?.amountCents ?? null,
-  blockedBy: line.priced ? null : blockOf(line),
+  blockedBy: line.priced ? null : lineBlockOf(line),
 })
-
-/** Why a line has no amount: its Transaction is held, or it has no price. */
-function blockOf(line: PricedLine): LineBlock {
-  const hold = billedQuantityWh(line) === undefined ? holdReasonOf(line) : undefined
-  return hold ? { reason: 'held', hold } : { reason: 'noPrice' }
-}
 
 /** What the layout prints of a Draft: the lines that have an amount. */
 function documentOf(
@@ -1411,19 +1402,11 @@ export function invoicing(db: Database, clock: Instance) {
         const { issueBlockedBy } = await draftContent(db, invoice, clock)
         drafts.push({ id: invoice.id, issueBlockedBy })
       }
-      const { covered, skipped } = issueAllCovers(drafts)
-      const issued: string[] = []
-      for (const id of covered) {
-        try {
-          await service.issue(id, user)
-          issued.push(id)
-        } catch (error) {
-          // Refused after all: it changed, or went, since it was looked at.
-          if (!(error instanceof TRPCError)) throw error
-          skipped.push(id)
-        }
-      }
-      return { issued, skipped }
+      return issueCovered(
+        drafts,
+        (id) => service.issue(id, user),
+        (error) => error instanceof TRPCError,
+      )
     },
   }
   return service

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { draftsForPeriod, issueAllCovers, preCheckOf } from './run.ts'
+import { draftsForPeriod, issueAllCovers, issueCovered, preCheckOf } from './run.ts'
 
 const berlin = 'Europe/Berlin'
 const november = { from: '2026-11-01', to: '2026-11-30' }
@@ -132,6 +132,46 @@ describe('which Drafts "Issue all" covers', () => {
 
   it('covers nothing where there is no Draft', () => {
     expect(issueAllCovers([])).toEqual({ covered: [], skipped: [] })
+  })
+})
+
+describe('"Issue all"', () => {
+  class Refused extends Error {}
+  const refused = (error: unknown) => error instanceof Refused
+
+  it('issues the covered Drafts one after another, and skips one that is refused when its turn comes', async () => {
+    const asked: string[] = []
+    const outcome = await issueCovered(
+      [
+        { id: 'first', issueBlockedBy: [] },
+        { id: 'no-address', issueBlockedBy: ['customerAddress'] },
+        { id: 'gone-meanwhile', issueBlockedBy: [] },
+        { id: 'last', issueBlockedBy: [] },
+      ],
+      async (id) => {
+        asked.push(id)
+        if (id === 'gone-meanwhile') throw new Refused()
+      },
+      refused,
+    )
+
+    expect(asked).toEqual(['first', 'gone-meanwhile', 'last'])
+    expect(outcome).toEqual({
+      issued: ['first', 'last'],
+      skipped: ['no-address', 'gone-meanwhile'],
+    })
+  })
+
+  it('does not swallow a failure that is no refusal', async () => {
+    await expect(
+      issueCovered(
+        [{ id: 'first', issueBlockedBy: [] }],
+        async () => {
+          throw new Error('the database is gone')
+        },
+        refused,
+      ),
+    ).rejects.toThrow('the database is gone')
   })
 })
 
