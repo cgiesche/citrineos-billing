@@ -389,14 +389,19 @@ describe('receipt-only Assignments and their Cost Basis', () => {
       expect(await conditions()).toEqual(['unreceipted', 'unreceipted', 'notPriceable'])
     })
 
-    it('is not reported as a missing Price Version by the pre-check of the invoicing run', async () => {
+    it('is reported by the pre-check of the invoicing run as lacking a Cost Basis value, not a Price Version', async () => {
       const { items, drafts } = await api.query<{ items: { kind: string }[]; drafts: number }>(
         'invoicingRun.preCheck',
         { period: { from: '2026-12-01', to: '2027-01-31' } },
       )
 
-      expect(items.map((item) => item.kind)).not.toContain('noPriceVersion')
-      expect(drafts).toBe(0)
+      const kinds = items.map((item) => item.kind)
+      expect(kinds).not.toContain('noPriceVersion')
+      expect(items).toContainEqual(
+        expect.objectContaining({ kind: 'noCostBasisValue', transactions: 1 }),
+      )
+      // The Charging Receipt Draft of 2026; 2027 has no valued Transaction.
+      expect(drafts).toBe(1)
     })
   })
 

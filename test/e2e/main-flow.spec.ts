@@ -136,6 +136,78 @@ test('a User assigns an Authorization, runs the invoicing, reviews a Draft, issu
   expect(text).toContain(card)
 })
 
+test('a User runs the invoicing for a receipt-only Assignment, reviews the Charging Receipt Draft in the pane and issues it', async ({
+  page,
+  stack,
+}) => {
+  stack.provider.signInAs({ ...erika, claims: { [accessClaim.name]: [accessClaim.value] } })
+  await page.goto('/')
+  await expect(page.getByRole('navigation')).toBeVisible()
+
+  // A Customer whose card is valued by a household supplier price.
+  const api = apiOf(page)
+  await api.mutate('sync.run')
+  await api.mutate('operator.save', operatorMasterData())
+  const authorizations =
+    await api.query<{ id: string; label: string; firstTransactionDay: string }[]>(
+      'authorizations.list',
+    )
+  const authorization = authorizations.find((candidate) => candidate.label === card)
+  if (!authorization) throw new Error(`the fixtures have no Authorization named ${card}`)
+  const chargedOn = authorization.firstTransactionDay
+  const customer = await api.mutate<{ id: string }>('customers.create', {
+    kind: 'private',
+    name: customerName,
+    street: 'Heidestraße 17',
+    postalCode: '51147',
+    city: 'Köln',
+    country: 'DE',
+    defaultBillingMode: 'receiptOnly',
+  })
+  await api.mutate('assignments.create', {
+    customerId: customer.id,
+    authorizationId: authorization.id,
+    validFrom: chargedOn,
+    costBasis: { method: 'householdSupplierPrice', householdPrice: '0.30' },
+    vehicleReference: 'K-AB 1234 E',
+  })
+
+  // Start the Invoicing run for the month of the Transaction and create the Drafts.
+  await navigate(page, m.nav.invoicingRun)
+  const start = page.getByRole('button', { name: m.run.start, exact: true })
+  const run = page.locator('form').filter({ has: start })
+  const period = monthOf(chargedOn)
+  await run.getByLabel(m.common.periodFrom).fill(period.from)
+  await run.getByLabel(m.common.periodTo).fill(period.to)
+  await start.click()
+  await page
+    .getByRole('button', {
+      name: new RegExp(`^(${m.run.createDrafts}|${m.run.createDraftsAnyway})$`),
+    })
+    .click()
+
+  // The review list tells the document type; the pane shows the Draft with its line.
+  const entry = page.getByRole('listitem').getByRole('link', { name: customerName })
+  await expect(entry).toContainText(m.run.kinds.chargingReceipt)
+  await expect(entry).toContainText('K-AB 1234 E')
+  await entry.click()
+  await expect(page).toHaveURL(/\/invoicing-run\/charging-receipts\//)
+  await expect(
+    page.getByRole('heading', { level: 2, name: m.chargingReceipts.title.slice(0, -1) }),
+  ).toContainText(customerName)
+  await expect(
+    page.getByRole('row').filter({ hasText: card }).getByText('7,250', { exact: true }),
+  ).toBeVisible()
+
+  // Issue it: asked once more, then the Draft is gone from the review.
+  await page.getByRole('button', { name: m.invoices.issue, exact: true }).click()
+  await page.getByRole('button', { name: m.invoices.issueNow, exact: true }).click()
+  await expect(page.getByText(m.invoices.noDrafts)).toBeVisible()
+  const receipts =
+    await api.query<{ state: string; number: string | null }[]>('chargingReceipts.list')
+  expect(receipts).toMatchObject([{ state: 'issued', number: expect.stringMatching(/\d/) }])
+})
+
 test('an account without the access claim reaches the "no access" page', async ({
   page,
   stack,

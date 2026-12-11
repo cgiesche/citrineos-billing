@@ -50,6 +50,10 @@ export function App() {
           <Route path="/customers/:id" element={<CustomerDetail />} />
           <Route path="/authorizations/:id" element={<AuthorizationDetail />} />
           <Route path="/invoicing-run/:id" element={<InvoicingRun />} />
+          <Route
+            path="/invoicing-run/charging-receipts/:id"
+            element={<InvoicingRun selects="chargingReceipt" />}
+          />
           <Route path="/documents/:id" element={<InvoiceDetail />} />
           <Route path="/charging-receipts/:id" element={<ChargingReceiptDetail />} />
           <Route path="/tariffs/:id" element={<TariffDetail />} />
