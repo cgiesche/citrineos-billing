@@ -8,6 +8,7 @@ import {
 import { covers, dayOf, labelOf } from '../billing/rules.ts'
 import type { Database } from '../db/client.ts'
 import { authorizations, exemptions, transactions } from '../db/schema.ts'
+import { reviewDiscrepancies } from '../discrepancies/discrepancies.ts'
 import { settleDrafts } from '../invoicing/drafts.ts'
 import { day, id } from './inputs.ts'
 import { procedure, refuse, router } from './trpc.ts'
@@ -101,6 +102,7 @@ export const exemptionsRouter = router({
         if (!exemption) throw new Error('the Exemption was not written')
         // A Transaction on a Draft whose start day it covers leaves the Draft.
         await settleDrafts(tx, ctx.timeZone)
+        await reviewDiscrepancies(tx, { timeZone: ctx.timeZone, now: ctx.now() })
         return exemption
       })
     }),
@@ -116,14 +118,18 @@ export const exemptionsRouter = router({
       await claimPeriod(tx, exemption.authorizationId, { validFrom, validTo }, exemption)
       await tx.update(exemptions).set({ validFrom, validTo }).where(eq(exemptions.id, input.id))
       await settleDrafts(tx, ctx.timeZone)
+      await reviewDiscrepancies(tx, { timeZone: ctx.timeZone, now: ctx.now() })
     })
   }),
 
   delete: procedure.input(id).mutation(async ({ ctx, input }) => {
-    const deleted = await ctx.db
-      .delete(exemptions)
-      .where(eq(exemptions.id, input.id))
-      .returning({ id: exemptions.id })
-    if (deleted.length === 0) refuse('notFound')
+    await ctx.db.transaction(async (tx) => {
+      const deleted = await tx
+        .delete(exemptions)
+        .where(eq(exemptions.id, input.id))
+        .returning({ id: exemptions.id })
+      if (deleted.length === 0) refuse('notFound')
+      await reviewDiscrepancies(tx, { timeZone: ctx.timeZone, now: ctx.now() })
+    })
   }),
 })

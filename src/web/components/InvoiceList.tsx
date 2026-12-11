@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { DataTable } from '@/components/DataTable'
+import { DiscrepancyBadge } from '@/components/Discrepancies'
 import { useFormat } from '@/lib/format'
 import { useCancellationInvoiceName } from '@/lib/jurisdiction'
 
@@ -23,6 +24,8 @@ export type InvoiceSummary = {
   issueBlocked: boolean
   /** A Draft with a blocked line. */
   blockedLine: boolean
+  /** How many Discrepancies of the document are open. */
+  openDiscrepancies: number
 }
 
 /** What a list or a page says of where a document stands. */
@@ -77,9 +80,12 @@ export function InvoiceList({ invoices, empty }: { invoices: InvoiceSummary[]; e
               )}
             </span>
           ) : (
-            <Link key="number" to={`/documents/${invoice.id}`} className="font-medium underline">
-              {invoice.number}
-            </Link>
+            <span key="number">
+              <Link to={`/documents/${invoice.id}`} className="font-medium underline">
+                {invoice.number}
+              </Link>
+              <DiscrepancyBadge count={invoice.openDiscrepancies} />
+            </span>
           ),
           invoice.issuedOn ? format.day(invoice.issuedOn) : '–',
           <Link key="customer" to={`/customers/${invoice.customerId}`} className="underline">

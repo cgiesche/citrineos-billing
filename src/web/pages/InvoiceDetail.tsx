@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
+import { Discrepancies } from '@/components/Discrepancies'
 import { Field } from '@/components/Field'
 import { useInvoiceStatusText } from '@/components/InvoiceList'
 import { InvoiceTotals, priceLabels } from '@/components/InvoiceTotals'
@@ -121,6 +122,8 @@ export function InvoiceDetail() {
           </a>
         </Button>
       </Card>
+
+      <Discrepancies discrepancies={data.discrepancies} />
 
       <Card title={t('invoices.lines')}>
         <DataTable

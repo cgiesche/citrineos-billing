@@ -62,6 +62,12 @@ import {
   users,
 } from '../db/schema.ts'
 import {
+  type DiscrepancyView,
+  discrepanciesOf,
+  endDiscrepanciesOf,
+  openDiscrepancyCounts,
+} from '../discrepancies/discrepancies.ts'
+import {
   type InvoiceDocument,
   invoiceLegal,
   type Logo,
@@ -196,6 +202,11 @@ export type InvoiceView = {
    * a refresh would pull in.
    */
   refreshable: number
+  /**
+   * The Discrepancies of an issued document that have not ended: the open
+   * ones and the acknowledged ones (spec section 5.9).
+   */
+  discrepancies: DiscrepancyView[]
 }
 
 /** The unit of every quantity: kWh, by UN/ECE Recommendation 20. */
@@ -858,6 +869,8 @@ export function invoicing(db: Database, clock: Clock) {
         issuedAt: invoice.issuedAt?.toISOString() ?? null,
         pdfSha256: invoice.pdfSha256,
         customerId: invoice.customerId,
+        discrepancies:
+          invoice.state === 'draft' ? [] : await discrepanciesOf(db, { invoiceId: id }),
       }
       if (invoice.state === 'draft') {
         const content = await draftContent(db, invoice, clock)
@@ -942,6 +955,7 @@ export function invoicing(db: Database, clock: Clock) {
         .leftJoin(cancellation, eq(cancellation.cancelsInvoiceId, invoices.id))
         .where(filter.customerId ? eq(invoices.customerId, filter.customerId) : undefined)
         .orderBy(desc(invoices.createdAt), desc(invoices.number))
+      const open = (await openDiscrepancyCounts(db)).invoices
       return Promise.all(
         rows.map(async ({ invoice, customer, cancelledBy }) => {
           const draft =
@@ -969,6 +983,8 @@ export function invoicing(db: Database, clock: Clock) {
             issueBlocked: draft ? draft.issueBlockedBy.length > 0 : false,
             /** A Draft with a blocked line: it cannot be issued until the line is dealt with. */
             blockedLine: draft ? draft.lines.some((line) => !line.priced) : false,
+            /** How many Discrepancies of the document are open: what its badge counts. */
+            openDiscrepancies: open.get(invoice.id) ?? 0,
           }
         }),
       )
@@ -1219,6 +1235,8 @@ export function invoicing(db: Database, clock: Clock) {
         if (!cancellation) throw new Error('the Cancellation Invoice was not written')
         // The Transactions of the original are Uninvoiced again.
         await tx.update(invoiceLines).set({ released: true }).where(eq(invoiceLines.invoiceId, id))
+        // Its Discrepancies are closed with it (spec section 5.9).
+        await endDiscrepanciesOf(tx, { invoiceId: id }, issuedAt)
         await tx
           .insert(invoiceLines)
           .values(lines.map((line) => ({ ...line, invoiceId: cancellation.id, released: true })))

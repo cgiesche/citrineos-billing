@@ -12,6 +12,8 @@ import {
   syncStatus,
   transactions,
 } from '../db/schema.ts'
+import { reviewDiscrepancies, reviewSyncedTransactions } from '../discrepancies/discrepancies.ts'
+import type { CopiedFields } from '../discrepancies/rules.ts'
 import { settleDrafts } from '../invoicing/drafts.ts'
 
 /** What a sync did: Transactions newly copied, Authorizations and Stations seen. */
@@ -85,9 +87,11 @@ export function syncOperation(
           const snapshot = await citrineos.read()
           // A savepoint: a copy that fails halfway is undone, and the reason can still be stored.
           const result = await tx.transaction(async (copying) => {
-            const copied = await copy(copying, snapshot)
+            const copied = await copy(copying, snapshot, now())
             // A Transaction whose quantity dropped to zero leaves its Draft (spec section 3.4).
             await settleDrafts(copying, timeZone)
+            // Whatever changed an Assignment, an Exemption or a household price since is seen here at the latest.
+            await reviewDiscrepancies(copying, { timeZone, now: now() })
             return copied
           })
           await record({ lastSuccessAt: now(), problem: null })
@@ -118,10 +122,11 @@ type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
  * Stores a snapshot. Stations and Authorizations become what CitrineOS holds
  * now. A finished Transaction without a copy gets one. A Transaction that has
  * a copy and is on no issued document follows CitrineOS in every copied field
- * (spec section 3.4); one on an issued document is left as it is, and so is
- * the copy of a Transaction that CitrineOS no longer holds.
+ * (spec section 3.4); one on an issued document is left as it is, and what
+ * CitrineOS holds differently now is recorded as a Discrepancy (spec section
+ * 5.9). The copy of a Transaction that CitrineOS no longer holds stays too.
  */
-async function copy(tx: Transaction, snapshot: CitrineosSnapshot): Promise<SyncResult> {
+async function copy(tx: Transaction, snapshot: CitrineosSnapshot, now: Date): Promise<SyncResult> {
   if (snapshot.stations.length > 0) {
     await tx
       .insert(stations)
@@ -151,9 +156,47 @@ async function copy(tx: Transaction, snapshot: CitrineosSnapshot): Promise<SyncR
       })
   }
   const known = await tx
-    .select({ id: authorizations.id, citrineosId: authorizations.citrineosId })
+    .select({
+      id: authorizations.id,
+      citrineosId: authorizations.citrineosId,
+      tokenValue: authorizations.tokenValue,
+    })
     .from(authorizations)
   const authorizationOf = new Map(known.map((row) => [row.citrineosId, row.id]))
+  const tokenOf = new Map(known.map((row) => [row.citrineosId, row.tokenValue]))
+
+  // Before the copies follow CitrineOS: a Transaction on an issued document is compared, not updated.
+  await reviewSyncedTransactions(
+    tx,
+    new Map(
+      snapshot.transactions.map((transaction): [number, CopiedFields] => [
+        transaction.citrineosId,
+        {
+          citrineosTransactionId: transaction.transactionId,
+          citrineosStationId: transaction.citrineosStationId,
+          authorization:
+            transaction.citrineosAuthorizationId === null
+              ? null
+              : (tokenOf.get(transaction.citrineosAuthorizationId) ?? null),
+          rawToken: transaction.rawToken,
+          startedAt: transaction.startedAt.toISOString(),
+          endedAt: transaction.endedAt?.toISOString() ?? null,
+          meterStartWh: transaction.meterStartWh,
+          meterStopWh: transaction.meterStopWh,
+          citrineosTotalKwh: transaction.totalKwh,
+          stopReason: transaction.stopReason,
+          stationName: transaction.stationName,
+          meterSerialNumber: transaction.meterSerialNumber,
+          locationName: transaction.location?.name ?? null,
+          locationStreet: transaction.location?.street ?? null,
+          locationPostalCode: transaction.location?.postalCode ?? null,
+          locationCity: transaction.location?.city ?? null,
+          locationCountry: transaction.location?.country ?? null,
+        },
+      ]),
+    ),
+    now,
+  )
 
   let copied = 0
   if (snapshot.transactions.length > 0) {

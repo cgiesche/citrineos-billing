@@ -16,6 +16,7 @@ export const refusals = [
   'noPaymentStatus',
   'notAnIssuedChargingReceipt',
   'chargingReceiptAlreadyWithdrawn',
+  'discrepancyNotOpen',
   'priceVersionExists',
   'priceVersionOnIssuedInvoice',
   'tariffIsDefault',
