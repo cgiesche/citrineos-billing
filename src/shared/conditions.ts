@@ -23,3 +23,9 @@ export type TransactionCondition = (typeof transactionConditions)[number]
 export const holdReasons = ['readingMissing', 'readingsBackwards', 'totalContradicts'] as const
 
 export type HoldReason = (typeof holdReasons)[number]
+
+/**
+ * Why a line of a Draft is a blocked line, without an amount (spec section
+ * 5.1): its Transaction became a Held Transaction, or lost its price.
+ */
+export type LineBlock = { reason: 'held'; hold: HoldReason } | { reason: 'noPrice' }

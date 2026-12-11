@@ -8,6 +8,7 @@ import {
 import { covers, dayOf, labelOf } from '../billing/rules.ts'
 import type { Database } from '../db/client.ts'
 import { authorizations, exemptions, transactions } from '../db/schema.ts'
+import { settleDrafts } from '../invoicing/drafts.ts'
 import { day, id } from './inputs.ts'
 import { procedure, refuse, router } from './trpc.ts'
 
@@ -98,6 +99,8 @@ export const exemptionsRouter = router({
           .values({ authorizationId, validFrom, validTo })
           .returning({ id: exemptions.id })
         if (!exemption) throw new Error('the Exemption was not written')
+        // A Transaction on a Draft whose start day it covers leaves the Draft.
+        await settleDrafts(tx, ctx.timeZone)
         return exemption
       })
     }),
@@ -112,6 +115,7 @@ export const exemptionsRouter = router({
       if (!exemption) return refuse('notFound')
       await claimPeriod(tx, exemption.authorizationId, { validFrom, validTo }, exemption)
       await tx.update(exemptions).set({ validFrom, validTo }).where(eq(exemptions.id, input.id))
+      await settleDrafts(tx, ctx.timeZone)
     })
   }),
 

@@ -264,22 +264,18 @@ export type InvoicedDay = { day: Day; state: 'draft' | 'issued' }
  * Transactions that are on Invoices (spec section 2.3). It can be deleted
  * only while none is on an issued Invoice; afterwards its period must keep
  * covering every such Transaction, so it ends no earlier than the day of the
- * last one. A Transaction on a Draft holds it the same way until the Draft
- * is gone: a Draft does not yet lose a line by itself.
+ * last one. A Transaction on a Draft holds nothing: it leaves the Draft
+ * (spec section 5.1).
  */
 export function assignmentChangeRefusal(
   change: DayRange | 'delete',
   invoiced: readonly InvoicedDay[],
-):
-  | 'assignmentOnIssuedInvoice'
-  | 'assignmentLeavesIssuedTransaction'
-  | 'assignmentOnDraft'
-  | undefined {
-  const left = invoiced.filter(({ day }) => change === 'delete' || !covers(change, day))
-  if (left.some(({ state }) => state === 'issued'))
-    return change === 'delete' ? 'assignmentOnIssuedInvoice' : 'assignmentLeavesIssuedTransaction'
-  if (left.length > 0) return 'assignmentOnDraft'
-  return undefined
+): 'assignmentOnIssuedInvoice' | 'assignmentLeavesIssuedTransaction' | undefined {
+  const left = invoiced.filter(
+    ({ day, state }) => state === 'issued' && (change === 'delete' || !covers(change, day)),
+  )
+  if (left.length === 0) return undefined
+  return change === 'delete' ? 'assignmentOnIssuedInvoice' : 'assignmentLeavesIssuedTransaction'
 }
 
 /**

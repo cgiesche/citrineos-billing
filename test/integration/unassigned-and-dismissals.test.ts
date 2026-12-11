@@ -445,14 +445,6 @@ describe('Unassigned list, Assignments, dismissals and the Transactions screen',
       expect(await transaction('1')).toMatchObject({ condition: 'onDraft' })
     })
 
-    it('is refused for a Transaction on a Draft, until the Draft is gone', async () => {
-      const { id } = await transaction('1')
-
-      expect(await refusalOf(api.mutate('transactions.dismiss', { id, reason: 'Kulanz' }))).toBe(
-        'transactionOnDraft',
-      )
-    })
-
     it('is refused for a Transaction on an issued Invoice', async () => {
       const [draft] = await api.query<{ id: string }[]>('invoices.list')
       await api.mutate('invoices.issue', { id: draft?.id })
@@ -646,21 +638,6 @@ describe('Unassigned list, Assignments, dismissals and the Transactions screen',
       expect(
         await refusalOf(api.mutate('assignments.update', { id, validFrom: citrineos.day(1) })),
       ).toBe('periodOverlap')
-    })
-
-    it('cannot leave or lose a Transaction that is on a Draft, until the Draft is gone', async () => {
-      const { id } = await ofCard()
-      const draft = await api.mutate<{ id: string }>('invoices.createDraft', {
-        customerId: companyId,
-        period: { from: citrineos.day(), to: citrineos.day(3) },
-      })
-
-      expect(
-        await refusalOf(api.mutate('assignments.update', { id, validFrom: citrineos.day(4) })),
-      ).toBe('assignmentOnDraft')
-      expect(await refusalOf(api.mutate('assignments.delete', { id }))).toBe('assignmentOnDraft')
-
-      await api.mutate('invoices.deleteDraft', { id: draft.id })
     })
 
     it('can be deleted, which leaves its Transactions unassigned', async () => {

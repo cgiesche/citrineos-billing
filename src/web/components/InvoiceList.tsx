@@ -13,6 +13,8 @@ export type InvoiceSummary = {
   customerName: string
   customerNumber: number
   totalGrossCents: number
+  /** A Draft with a blocked line. */
+  blockedLine: boolean
 }
 
 /** Drafts and issued Invoices as one table: a Draft leads to its review, an Invoice to its PDF. */
@@ -33,7 +35,16 @@ export function InvoiceList({ invoices, empty }: { invoices: InvoiceSummary[]; e
       rows={invoices.map((invoice) => ({
         key: invoice.id,
         cells: [
-          invoice.number ?? t('invoices.draft'),
+          invoice.number ?? (
+            <span key="draft">
+              {t('invoices.draft')}
+              {invoice.blockedLine && (
+                <span className="ml-2 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900">
+                  {t('invoices.blockedLine')}
+                </span>
+              )}
+            </span>
+          ),
           invoice.issuedOn ? format.day(invoice.issuedOn) : '–',
           <Link key="customer" to={`/customers/${invoice.customerId}`} className="underline">
             {invoice.customerName} ({invoice.customerNumber})

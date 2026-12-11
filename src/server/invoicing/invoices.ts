@@ -12,16 +12,19 @@ import {
   notExists,
   sql,
 } from 'drizzle-orm'
+import type { LineBlock } from '../../shared/conditions.ts'
 import type { MeteringStatement } from '../../shared/metering-statement.ts'
 import { refuse } from '../api/trpc.ts'
 import type { SessionUser } from '../auth/sessions.ts'
 import { releaseInForce } from '../billing/releases.ts'
 import {
   assignmentCovering,
+  billedQuantityWh,
   type Day,
   dayOf,
   formatKwh,
   formatUnitPrice,
+  holdReasonOf,
   labelOf,
   type Period,
   transactionsForDraft,
@@ -63,7 +66,8 @@ type Clock = { timeZone: string; now: () => Date }
 
 /**
  * Why a Draft cannot be issued: content the Jurisdiction demands is missing,
- * there is no payment term, or a line has no amount (spec sections 5.2, 5.4).
+ * there is no payment term, or the Draft has a blocked line, which has no
+ * amount (spec sections 5.1, 5.2, 5.4).
  */
 export type IssueBlocker = MissingForIssue | 'paymentTerm' | 'lineWithoutAmount'
 
@@ -82,6 +86,8 @@ export type InvoiceLineView = {
   /** The flat fee of the Transaction; 0 where its Price Version has none. */
   flatFeeCents: number | null
   amountCents: number | null
+  /** On a Draft: why this is a blocked line, which has no amount. */
+  blockedBy: LineBlock | null
 }
 
 export type InvoiceView = {
@@ -109,6 +115,11 @@ export type InvoiceView = {
   lines: InvoiceLineView[]
   totals: InvoiceTotals
   issueBlockedBy: IssueBlocker[]
+  /**
+   * On a Draft: how many Uninvoiced Transactions of its Customer and period
+   * a refresh would pull in.
+   */
+  refreshable: number
 }
 
 /** The unit of every quantity: kWh, by UN/ECE Recommendation 20. */
@@ -276,15 +287,17 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
       }),
     ),
     {
-      // The Tariff of the Assignment that covers the start day, as it is now.
-      priceVersionsOf: (source) =>
-        tariffs.priceVersionsOf(
-          assignmentCovering(
-            ofCustomer,
-            source.authorizationId,
-            dayOf(source.startedAt, clock.timeZone),
-          ),
-        ),
+      // The Tariff of the Assignment that covers the start day, as it is now. A
+      // line no Assignment of the Customer covers has left the Draft; should
+      // one be met all the same, it has no price rather than a wrong one.
+      priceVersionsOf: (source) => {
+        const assignment = assignmentCovering(
+          ofCustomer,
+          source.authorizationId,
+          dayOf(source.startedAt, clock.timeZone),
+        )
+        return assignment ? tariffs.priceVersionsOf(assignment) : []
+      },
       timeZone: clock.timeZone,
       vat: germany.vat,
     },
@@ -323,7 +336,14 @@ const lineView = (line: PricedLine): InvoiceLineView => ({
   unitPrice: line.priced ? formatUnitPrice(line.priced.unitPriceE4) : null,
   flatFeeCents: line.priced?.flatFeeCents ?? null,
   amountCents: line.priced?.amountCents ?? null,
+  blockedBy: line.priced ? null : blockOf(line),
 })
+
+/** Why a line has no amount: its Transaction is held, or it has no price. */
+function blockOf(line: PricedLine): LineBlock {
+  const hold = billedQuantityWh(line) === undefined ? holdReasonOf(line) : undefined
+  return hold ? { reason: 'held', hold } : { reason: 'noPrice' }
+}
 
 /** What the layout prints of a Draft: the lines that have an amount. */
 function documentOf(
@@ -387,6 +407,63 @@ async function invoiceRow(db: Db, id: string, lock = false): Promise<InvoiceRow>
   return invoice ?? refuse('notFound')
 }
 
+/**
+ * The Uninvoiced Transactions of a Customer whose start day lies in a period,
+ * in the order of their start times: what a new Draft holds, and what a
+ * refresh pulls in. A Transaction that is held, has no price, is dismissed or
+ * exempt, or is on a Draft or an issued Invoice is never among them.
+ */
+async function uninvoicedOf(db: Db, customerId: string, period: Period, timeZone: string) {
+  const ofCustomer = await db
+    .select()
+    .from(assignments)
+    .where(eq(assignments.customerId, customerId))
+  if (ofCustomer.length === 0) return []
+  const ofAuthorizations = ofCustomer.map((assignment) => assignment.authorizationId)
+
+  // A day of the time zone lies within a day either side of the same day in UTC.
+  const dayMs = 24 * 60 * 60 * 1000
+  const earliest = new Date(new Date(`${period.from}T00:00:00Z`).getTime() - dayMs)
+  const latest = new Date(new Date(`${period.to}T00:00:00Z`).getTime() + 2 * dayMs)
+  const free = await db
+    .select({ ...getTableColumns(transactions), released: releaseInForce })
+    .from(transactions)
+    .where(
+      and(
+        inArray(transactions.authorizationId, ofAuthorizations),
+        gte(transactions.startedAt, earliest),
+        lt(transactions.startedAt, latest),
+        // On no other Draft and no issued Invoice.
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(invoiceLines)
+            .where(eq(invoiceLines.transactionId, transactions.id)),
+        ),
+        // A Dismissed Transaction reaches no Draft.
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(dismissals)
+            .where(
+              and(eq(dismissals.transactionId, transactions.id), isNull(dismissals.restoredAt)),
+            ),
+        ),
+      ),
+    )
+  return transactionsForDraft({
+    transactions: free,
+    assignments: ofCustomer,
+    exemptions: await db
+      .select()
+      .from(exemptions)
+      .where(inArray(exemptions.authorizationId, ofAuthorizations)),
+    priceVersionsOf: (await tariffResolution(db)).priceVersionsOf,
+    period,
+    timeZone,
+  })
+}
+
 export function invoicing(db: Database, clock: Clock) {
   return {
     /**
@@ -398,64 +475,7 @@ export function invoicing(db: Database, clock: Clock) {
       return db.transaction(async (tx) => {
         const [customer] = await tx.select().from(customers).where(eq(customers.id, customerId))
         if (!customer) refuse('notFound')
-        const ofCustomer = await tx
-          .select()
-          .from(assignments)
-          .where(eq(assignments.customerId, customerId))
-        if (ofCustomer.length === 0) refuse('noTransactionsForDraft')
-
-        // A day of the time zone lies within a day either side of the same day in UTC.
-        const dayMs = 24 * 60 * 60 * 1000
-        const earliest = new Date(new Date(`${period.from}T00:00:00Z`).getTime() - dayMs)
-        const latest = new Date(new Date(`${period.to}T00:00:00Z`).getTime() + 2 * dayMs)
-        const free = await tx
-          .select({ ...getTableColumns(transactions), released: releaseInForce })
-          .from(transactions)
-          .where(
-            and(
-              inArray(
-                transactions.authorizationId,
-                ofCustomer.map((assignment) => assignment.authorizationId),
-              ),
-              gte(transactions.startedAt, earliest),
-              lt(transactions.startedAt, latest),
-              // On no other Draft and no issued Invoice.
-              notExists(
-                tx
-                  .select({ one: sql`1` })
-                  .from(invoiceLines)
-                  .where(eq(invoiceLines.transactionId, transactions.id)),
-              ),
-              // A Dismissed Transaction reaches no new Draft.
-              notExists(
-                tx
-                  .select({ one: sql`1` })
-                  .from(dismissals)
-                  .where(
-                    and(
-                      eq(dismissals.transactionId, transactions.id),
-                      isNull(dismissals.restoredAt),
-                    ),
-                  ),
-              ),
-            ),
-          )
-        const chosen = transactionsForDraft({
-          transactions: free,
-          assignments: ofCustomer,
-          exemptions: await tx
-            .select()
-            .from(exemptions)
-            .where(
-              inArray(
-                exemptions.authorizationId,
-                ofCustomer.map((assignment) => assignment.authorizationId),
-              ),
-            ),
-          priceVersionsOf: (await tariffResolution(tx)).priceVersionsOf,
-          period,
-          timeZone: clock.timeZone,
-        })
+        const chosen = await uninvoicedOf(tx, customerId, period, clock.timeZone)
         if (chosen.length === 0) refuse('noTransactionsForDraft')
 
         const [draft] = await tx
@@ -502,6 +522,8 @@ export function invoicing(db: Database, clock: Clock) {
           lines: content.lines.map(lineView),
           totals: content.totals,
           issueBlockedBy: content.issueBlockedBy,
+          refreshable: (await uninvoicedOf(db, invoice.customerId, base.period, clock.timeZone))
+            .length,
         }
       }
 
@@ -536,6 +558,7 @@ export function invoicing(db: Database, clock: Clock) {
           unitPrice: line.unitPrice,
           flatFeeCents: line.flatFeeCents,
           amountCents: line.amountCents,
+          blockedBy: null,
         })),
         totals: {
           grossCents: invoice.totalGrossCents ?? 0,
@@ -544,6 +567,7 @@ export function invoicing(db: Database, clock: Clock) {
           vatBreakdown: invoice.vatBreakdown ?? [],
         },
         issueBlockedBy: [],
+        refreshable: 0,
       }
     },
 
@@ -570,6 +594,8 @@ export function invoicing(db: Database, clock: Clock) {
             customerNumber: customer.customerNumber,
             totalGrossCents: draft ? draft.totals.grossCents : (invoice.totalGrossCents ?? 0),
             issueBlocked: draft ? draft.issueBlockedBy.length > 0 : false,
+            /** A Draft with a blocked line: it cannot be issued until the line is dealt with. */
+            blockedLine: draft ? draft.lines.some((line) => !line.priced) : false,
           }
         }),
       )
@@ -581,6 +607,55 @@ export function invoicing(db: Database, clock: Clock) {
         const invoice = await invoiceRow(tx, id, true)
         if (invoice.state !== 'draft') refuse('notADraft')
         await tx.delete(invoices).where(eq(invoices.id, id))
+      })
+    },
+
+    /**
+     * Refreshes a Draft: pulls in the Uninvoiced Transactions of its Customer
+     * and period, those that came after it was created and those removed from
+     * it since, unless they are dismissed.
+     */
+    async refreshDraft(id: string): Promise<{ added: number }> {
+      return db.transaction(async (tx) => {
+        const invoice = await invoiceRow(tx, id, true)
+        if (invoice.state !== 'draft') refuse('notADraft')
+        const found = await uninvoicedOf(
+          tx,
+          invoice.customerId,
+          { from: invoice.periodFrom, to: invoice.periodTo },
+          clock.timeZone,
+        )
+        if (found.length > 0) {
+          await tx
+            .insert(invoiceLines)
+            .values(found.map((transaction) => ({ invoiceId: id, transactionId: transaction.id })))
+        }
+        return { added: found.length }
+      })
+    },
+
+    /**
+     * Removes a Transaction from a Draft by hand, a blocked line included; it
+     * is whatever it is without the Draft again, an Uninvoiced Transaction as
+     * a rule. A Draft that loses its last line this way is deleted at once.
+     */
+    async removeLine(id: string, transactionId: string): Promise<{ draftDeleted: boolean }> {
+      return db.transaction(async (tx) => {
+        const invoice = await invoiceRow(tx, id, true)
+        if (invoice.state !== 'draft') refuse('notADraft')
+        const removed = await tx
+          .delete(invoiceLines)
+          .where(and(eq(invoiceLines.invoiceId, id), eq(invoiceLines.transactionId, transactionId)))
+          .returning({ id: invoiceLines.id })
+        if (removed.length === 0) refuse('notFound')
+        const [left] = await tx
+          .select({ id: invoiceLines.id })
+          .from(invoiceLines)
+          .where(eq(invoiceLines.invoiceId, id))
+          .limit(1)
+        if (left) return { draftDeleted: false }
+        await tx.delete(invoices).where(eq(invoices.id, id))
+        return { draftDeleted: true }
       })
     },
 

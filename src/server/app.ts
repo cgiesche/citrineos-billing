@@ -38,7 +38,7 @@ export async function buildApp(options: AppOptions) {
   const { config, db, citrineos, now = () => new Date(), webRoot = builtWebUi } = options
   const app = fastify(options.logger ? { loggerInstance: options.logger } : {})
   const sessions = sessionStore(db, now)
-  const sync = syncOperation(db, citrineos, now)
+  const sync = syncOperation(db, citrineos, now, config.timeZone)
 
   // For the Compose healthcheck: needs no session and says only whether the
   // process answers and reaches its database. Not logged per request.

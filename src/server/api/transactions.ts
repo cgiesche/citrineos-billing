@@ -6,6 +6,7 @@ import { dayOf, formatKwh, holdReasonOf, releasable } from '../billing/rules.ts'
 import { transactionViews } from '../billing/transaction-views.ts'
 import type { Database } from '../db/client.ts'
 import { dismissals, invoiceLines, invoices, releases, transactions } from '../db/schema.ts'
+import { settleDrafts } from '../invoicing/drafts.ts'
 import { id } from './inputs.ts'
 import { procedure, refuse, router } from './trpc.ts'
 
@@ -13,25 +14,30 @@ type Tx = Parameters<Parameters<Database['transaction']>[0]>[0]
 
 const reason = z.string().trim().min(1).max(500)
 
-/** The state of the Invoice a Transaction is on, if it is on one. */
+/**
+ * The state of the Invoice a Transaction is on, if it is on one. It holds
+ * that Invoice, so that a Draft is not issued before the transaction ends.
+ */
 async function documentOf(tx: Tx, transactionId: string) {
   const [line] = await tx
     .select({ state: invoices.state })
     .from(invoiceLines)
     .innerJoin(invoices, eq(invoices.id, invoiceLines.invoiceId))
     .where(eq(invoiceLines.transactionId, transactionId))
+    .for('update', { of: invoices })
   return line?.state
 }
 
 /**
- * Dismisses one Transaction. Not for a Transaction on an issued Invoice.
- * While it is on a Draft, the Draft has to go first: a Draft does not yet
- * lose a line by itself.
+ * Dismisses one Transaction. Not for a Transaction on an issued Invoice. A
+ * Draft that holds it loses the line at once and without a warning (spec
+ * section 5.1).
  */
 async function dismiss(
   tx: Tx,
   input: { id: string; reason: string },
   by: { userId: string; at: Date },
+  timeZone: string,
 ) {
   // Holds the Transaction, so that no Draft and no second dismissal takes it meanwhile.
   const [transaction] = await tx
@@ -40,10 +46,7 @@ async function dismiss(
     .where(eq(transactions.id, input.id))
     .for('update')
   if (!transaction) return refuse('notFound')
-  const document = await documentOf(tx, input.id)
-  if (document) {
-    return refuse(document === 'issued' ? 'transactionOnIssuedDocument' : 'transactionOnDraft')
-  }
+  if ((await documentOf(tx, input.id)) === 'issued') return refuse('transactionOnIssuedDocument')
   const inForce = await tx
     .select({ id: dismissals.id })
     .from(dismissals)
@@ -55,6 +58,7 @@ async function dismiss(
     dismissedBy: by.userId,
     dismissedAt: by.at,
   })
+  await settleDrafts(tx, timeZone)
 }
 
 export const transactionsRouter = router({
@@ -137,7 +141,9 @@ export const transactionsRouter = router({
    * is assigned, and names the User.
    */
   dismiss: procedure.input(id.extend({ reason })).mutation(async ({ ctx, input }) => {
-    await ctx.db.transaction((tx) => dismiss(tx, input, { userId: ctx.user.id, at: ctx.now() }))
+    await ctx.db.transaction((tx) =>
+      dismiss(tx, input, { userId: ctx.user.id, at: ctx.now() }, ctx.timeZone),
+    )
   }),
 
   /**
@@ -157,7 +163,8 @@ export const transactionsRouter = router({
       if (group.length === 0) return refuse('notFound')
       const by = { userId: ctx.user.id, at: ctx.now() }
       await ctx.db.transaction(async (tx) => {
-        for (const { id } of group) await dismiss(tx, { id, reason: input.reason }, by)
+        for (const { id } of group)
+          await dismiss(tx, { id, reason: input.reason }, by, ctx.timeZone)
       })
     }),
 
@@ -196,6 +203,8 @@ export const transactionsRouter = router({
         releasedBy: ctx.user.id,
         releasedAt: ctx.now(),
       })
+      // On a Draft its blocked line has an amount again; a quantity of zero leaves the Draft.
+      await settleDrafts(tx, ctx.timeZone)
     })
   }),
 

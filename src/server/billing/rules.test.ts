@@ -605,8 +605,8 @@ describe('changing an Assignment whose Transactions are on Invoices', () => {
     )
   })
 
-  it('cannot be deleted while a Transaction is on a Draft: the Draft goes first', () => {
-    expect(assignmentChangeRefusal('delete', [onDraft('2026-12-15')])).toBe('assignmentOnDraft')
+  it('can be deleted while a Transaction is on a Draft: the Draft loses the line', () => {
+    expect(assignmentChangeRefusal('delete', [onDraft('2026-12-15')])).toBeUndefined()
   })
 
   it('can be ended on the day of its last Transaction on an issued Invoice, or later', () => {
@@ -633,16 +633,13 @@ describe('changing an Assignment whose Transactions are on Invoices', () => {
     expect(assignmentChangeRefusal(period('2026-12-12', null), invoiced)).toBeUndefined()
   })
 
-  it('cannot leave a Transaction that is on a Draft: the Draft goes first', () => {
+  it('can leave a Transaction that is on a Draft: the Draft loses the line', () => {
     expect(
       assignmentChangeRefusal(period('2026-12-10', '2026-12-14'), [onDraft('2026-12-15')]),
-    ).toBe('assignmentOnDraft')
-    expect(
-      assignmentChangeRefusal(period('2026-12-10', '2026-12-15'), [onDraft('2026-12-15')]),
     ).toBeUndefined()
   })
 
-  it('names the issued Invoice first when it leaves both', () => {
+  it('is refused for the issued Invoice when it leaves both', () => {
     expect(
       assignmentChangeRefusal(period('2026-12-10', '2026-12-11'), [
         onDraft('2026-12-12'),
