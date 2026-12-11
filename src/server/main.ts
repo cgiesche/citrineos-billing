@@ -1,6 +1,8 @@
 import { buildApp } from './app.ts'
+import { citrineosAdapter, hasuraTransport } from './citrineos/adapter.ts'
 import { loadConfig } from './config.ts'
 import { openDatabase } from './db/client.ts'
+import { refusalToStart } from './instance.ts'
 import { createLogger } from './logger.ts'
 
 // Logs are structured JSON on stdout, from the first line on.
@@ -20,7 +22,16 @@ try {
   await database.migrate()
   logger.info('database migrations applied')
 
-  const app = await buildApp({ config, db: database.db, logger })
+  const refusal = await refusalToStart(database.db, config)
+  if (refusal) {
+    logger.fatal({ configuration: true }, refusal)
+    process.exit(1)
+  }
+
+  const citrineos = citrineosAdapter(
+    hasuraTransport({ ...config.citrineos, issuerUrl: config.oidc.issuerUrl }),
+  )
+  const app = await buildApp({ config, db: database.db, citrineos, logger })
   await app.listen({ host: '0.0.0.0', port: config.port })
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {

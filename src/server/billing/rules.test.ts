@@ -1,0 +1,286 @@
+import { describe, expect, it } from 'vitest'
+import {
+  billedQuantityWh,
+  dayOf,
+  extractVat,
+  formatKwh,
+  isDay,
+  labelOf,
+  lineAmountCents,
+  parseUnitPrice,
+  priceVersionFor,
+  transactionsForDraft,
+} from './rules.ts'
+
+const berlin = 'Europe/Berlin'
+
+describe('day boundaries in the configured time zone', () => {
+  it('puts an instant just before local midnight on the earlier day', () => {
+    expect(dayOf(new Date('2026-12-31T22:59:59Z'), berlin)).toBe('2026-12-31')
+  })
+
+  it('puts local midnight on the new day', () => {
+    expect(dayOf(new Date('2026-12-31T23:00:00Z'), berlin)).toBe('2027-01-01')
+  })
+
+  it('follows daylight saving time', () => {
+    // In summer Berlin is two hours ahead of UTC.
+    expect(dayOf(new Date('2026-06-30T21:59:59Z'), berlin)).toBe('2026-06-30')
+    expect(dayOf(new Date('2026-06-30T22:00:00Z'), berlin)).toBe('2026-07-01')
+  })
+
+  it('gives another day in another time zone for the same instant', () => {
+    const instant = new Date('2026-12-31T23:30:00Z')
+    expect(dayOf(instant, berlin)).toBe('2027-01-01')
+    expect(dayOf(instant, 'America/New_York')).toBe('2026-12-31')
+  })
+})
+
+describe('Label of an Authorization', () => {
+  it('is the CitrineOS name where one exists, otherwise the token value', () => {
+    expect(labelOf({ citrineosName: 'Testkarte Blau', tokenValue: '04A1B2C3D4E5F6' })).toBe(
+      'Testkarte Blau',
+    )
+    expect(labelOf({ citrineosName: null, tokenValue: '04F6E5D4C3B2A1' })).toBe('04F6E5D4C3B2A1')
+  })
+})
+
+describe('a calendar day', () => {
+  it('is written YYYY-MM-DD and exists', () => {
+    expect(isDay('2026-12-31')).toBe(true)
+    expect(isDay('2028-02-29')).toBe(true)
+    expect(isDay('2026-02-30')).toBe(false)
+    expect(isDay('31.12.2026')).toBe(false)
+    expect(isDay('2026-12-31T00:00:00Z')).toBe(false)
+  })
+})
+
+describe('billed quantity', () => {
+  const readings = (meterStartWh: number | null, meterStopWh: number | null, totalKwh = null) => ({
+    meterStartWh,
+    meterStopWh,
+    citrineosTotalKwh: totalKwh as number | null,
+  })
+
+  it('is the end reading minus the start reading', () => {
+    expect(billedQuantityWh(readings(1_500_000, 1_507_250))).toBe(7250)
+  })
+
+  it('is printed in kWh with 3 decimals', () => {
+    expect(formatKwh(7250)).toBe('7.250')
+    expect(formatKwh(5)).toBe('0.005')
+    expect(formatKwh(12_000)).toBe('12.000')
+  })
+
+  it('is not determined when a reading is missing', () => {
+    expect(billedQuantityWh(readings(null, 1_507_250))).toBeUndefined()
+    expect(billedQuantityWh(readings(1_500_000, null))).toBeUndefined()
+  })
+
+  it('is not determined when the end reading lies below the start reading', () => {
+    expect(billedQuantityWh(readings(1_507_250, 1_500_000))).toBeUndefined()
+  })
+
+  it('is not determined when the readings contradict the total CitrineOS reports', () => {
+    expect(
+      billedQuantityWh({ meterStartWh: 0, meterStopWh: 7250, citrineosTotalKwh: 7.27 }),
+    ).toBeUndefined()
+  })
+
+  it('accepts a CitrineOS total within 0.01 kWh, floating-point noise included', () => {
+    expect(billedQuantityWh({ meterStartWh: 0, meterStopWh: 7250, citrineosTotalKwh: 7.26 })).toBe(
+      7250,
+    )
+    expect(
+      billedQuantityWh({
+        meterStartWh: 0,
+        meterStopWh: 1600,
+        citrineosTotalKwh: 1.6000000000000227,
+      }),
+    ).toBe(1600)
+  })
+})
+
+describe('line amount', () => {
+  const price = (text: string) => parseUnitPrice(text) as number
+
+  it('is quantity times unit price', () => {
+    // 10.000 kWh at 0.45 EUR
+    expect(lineAmountCents(10_000, price('0.45'))).toBe(450)
+  })
+
+  it('is rounded commercially to the cent', () => {
+    // 7.250 kWh at 0.4567 EUR = 3.311075 EUR
+    expect(lineAmountCents(7250, price('0.4567'))).toBe(331)
+    // 7.250 kWh at 0.4573 EUR = 3.315425 EUR
+    expect(lineAmountCents(7250, price('0.4573'))).toBe(332)
+  })
+
+  it('rounds exactly half a cent up', () => {
+    // 0.500 kWh at 0.01 EUR = 0.005 EUR
+    expect(lineAmountCents(500, price('0.01'))).toBe(1)
+    // 1.500 kWh at 0.35 EUR = 0.525 EUR
+    expect(lineAmountCents(1500, price('0.35'))).toBe(53)
+  })
+
+  it('gives a normal line of 0 for a price of 0', () => {
+    expect(lineAmountCents(7250, price('0'))).toBe(0)
+  })
+})
+
+describe('unit price', () => {
+  it('holds up to 4 decimals', () => {
+    expect(parseUnitPrice('0.4567')).toBe(4567)
+    expect(parseUnitPrice('0.45')).toBe(4500)
+    expect(parseUnitPrice('1')).toBe(10_000)
+  })
+
+  it('refuses a fifth decimal, a negative price and anything that is no number', () => {
+    expect(parseUnitPrice('0.45678')).toBeUndefined()
+    expect(parseUnitPrice('-0.45')).toBeUndefined()
+    expect(parseUnitPrice('0,45')).toBeUndefined()
+    expect(parseUnitPrice('')).toBeUndefined()
+  })
+})
+
+describe('VAT extracted from a gross sum', () => {
+  it('splits 119.00 at 19 % into 19.00 VAT and 100.00 net', () => {
+    expect(extractVat(11_900, 1900)).toEqual({ vatCents: 1900, netCents: 10_000 })
+  })
+
+  it('rounds the VAT commercially and lets net be the remainder', () => {
+    // 3.31 / 1.19 * 0.19 = 0.52849…
+    expect(extractVat(331, 1900)).toEqual({ vatCents: 53, netCents: 278 })
+    // 0.03 / 1.19 * 0.19 = 0.00479…
+    expect(extractVat(3, 1900)).toEqual({ vatCents: 0, netCents: 3 })
+  })
+
+  it('is taken once from the sum, not per line', () => {
+    // Two lines of 0.03 each would carry 0 VAT each; their sum carries 0.01.
+    expect(extractVat(6, 1900)).toEqual({ vatCents: 1, netCents: 5 })
+  })
+})
+
+describe('Price Version', () => {
+  const versions = [
+    { validFrom: '2026-01-01', energyPrice: '0.4000' },
+    { validFrom: '2026-12-11', energyPrice: '0.4500' },
+  ]
+
+  it('is the one in force on the day', () => {
+    expect(priceVersionFor('2026-12-10', versions)?.energyPrice).toBe('0.4000')
+    expect(priceVersionFor('2026-12-11', versions)?.energyPrice).toBe('0.4500')
+    expect(priceVersionFor('2027-06-01', versions)?.energyPrice).toBe('0.4500')
+  })
+
+  it('is none before the first valid-from day', () => {
+    expect(priceVersionFor('2025-12-31', versions)).toBeUndefined()
+  })
+})
+
+describe('Transactions of a Draft for a Customer and a Billing Period', () => {
+  const december = { from: '2026-12-01', to: '2026-12-31' }
+  const transaction = (id: string, startedAt: string, overrides = {}) => ({
+    id,
+    authorizationId: 'card',
+    startedAt: new Date(startedAt),
+    endedAt: new Date(new Date(startedAt).getTime() + 60 * 60_000) as Date | null,
+    meterStartWh: 1000,
+    meterStopWh: 6000,
+    citrineosTotalKwh: 5,
+    ...overrides,
+  })
+  const world = {
+    period: december,
+    timeZone: berlin,
+    assignments: [{ authorizationId: 'card', validFrom: '2026-01-01', validTo: null }],
+    priceVersions: [{ validFrom: '2026-01-01', energyPrice: '0.4500' }],
+  }
+  const chosen = (transactions: ReturnType<typeof transaction>[], changes = {}) =>
+    transactionsForDraft({ ...world, ...changes, transactions }).map((t) => t.id)
+
+  it('holds the Transactions whose start day lies in the period, first and last day included', () => {
+    expect(
+      chosen([
+        transaction('november', '2026-11-30T22:59:59Z'),
+        transaction('first-minute', '2026-11-30T23:00:00Z'),
+        transaction('middle', '2026-12-11T03:13:00Z'),
+        transaction('last-minute', '2026-12-31T22:59:59Z'),
+        transaction('january', '2026-12-31T23:00:00Z'),
+      ]),
+    ).toEqual(['first-minute', 'middle', 'last-minute'])
+  })
+
+  it('goes by the start day, wherever the Transaction ends', () => {
+    expect(chosen([transaction('over-midnight', '2026-12-31T22:30:00Z')])).toEqual([
+      'over-midnight',
+    ])
+  })
+
+  it('leaves out a Transaction no Assignment of the Customer covers on its start day', () => {
+    const assignments = [
+      { authorizationId: 'card', validFrom: '2026-12-10', validTo: '2026-12-20' },
+    ]
+    expect(
+      chosen(
+        [
+          transaction('before', '2026-12-09T12:00:00Z'),
+          transaction('first-day', '2026-12-10T12:00:00Z'),
+          transaction('last-day', '2026-12-20T12:00:00Z'),
+          transaction('after', '2026-12-21T12:00:00Z'),
+          transaction('other-card', '2026-12-15T12:00:00Z', { authorizationId: 'other' }),
+          transaction('no-card', '2026-12-15T12:00:00Z', { authorizationId: null }),
+        ],
+        { assignments },
+      ),
+    ).toEqual(['first-day', 'last-day'])
+  })
+
+  it('leaves out a Transaction without a Price Version for its start day', () => {
+    const priceVersions = [{ validFrom: '2026-12-15', energyPrice: '0.4500' }]
+    expect(
+      chosen(
+        [
+          transaction('unpriced', '2026-12-14T12:00:00Z'),
+          transaction('priced', '2026-12-15T12:00:00Z'),
+        ],
+        { priceVersions },
+      ),
+    ).toEqual(['priced'])
+  })
+
+  it('leaves out a Transaction with a quantity of zero', () => {
+    expect(
+      chosen([
+        transaction('nothing', '2026-12-11T12:00:00Z', {
+          meterStartWh: 1000,
+          meterStopWh: 1000,
+          citrineosTotalKwh: 0,
+        }),
+      ]),
+    ).toEqual([])
+  })
+
+  it('leaves out a Transaction whose readings are not consistent', () => {
+    expect(
+      chosen([
+        transaction('no-end', '2026-12-11T12:00:00Z', { meterStopWh: null }),
+        transaction('backwards', '2026-12-11T12:00:00Z', { meterStartWh: 9000 }),
+        transaction('contradicts', '2026-12-11T12:00:00Z', { citrineosTotalKwh: 7 }),
+      ]),
+    ).toEqual([])
+  })
+
+  it('leaves out a Transaction without an end time', () => {
+    expect(chosen([transaction('endless', '2026-12-11T12:00:00Z', { endedAt: null })])).toEqual([])
+  })
+
+  it('orders the Transactions by start time', () => {
+    expect(
+      chosen([
+        transaction('second', '2026-12-12T12:00:00Z'),
+        transaction('first', '2026-12-11T12:00:00Z'),
+      ]),
+    ).toEqual(['first', 'second'])
+  })
+})

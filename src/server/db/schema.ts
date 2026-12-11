@@ -1,4 +1,22 @@
-import { index, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
+import { sql } from 'drizzle-orm'
+import {
+  boolean,
+  check,
+  customType,
+  date,
+  doublePrecision,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgEnum,
+  pgSequence,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core'
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
 
@@ -45,4 +63,283 @@ export const loginAttempts = pgTable('login_attempts', {
   codeVerifier: text('code_verifier').notNull(),
   nonce: text('nonce').notNull(),
   expiresAt: instant('expires_at').notNull(),
+})
+
+/** A calendar day, read and written as `YYYY-MM-DD`. */
+const day = (name: string) => date(name, { mode: 'string' })
+
+const bytes = customType<{ data: Buffer }>({ dataType: () => 'bytea' })
+
+/** A Station as the sync last saw it in CitrineOS. */
+export const stations = pgTable('stations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  citrineosId: integer('citrineos_id').notNull().unique(),
+  /** CitrineOS's connection name. */
+  name: text('name').notNull(),
+  protocol: text('protocol'),
+  meterSerialNumber: text('meter_serial_number'),
+})
+
+/**
+ * The extension's own record of an Authorization the sync has seen. It
+ * outlives the Authorization in CitrineOS, with its Assignments.
+ */
+export const authorizations = pgTable('authorizations', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  citrineosId: integer('citrineos_id').notNull().unique(),
+  tokenValue: text('token_value').notNull(),
+  tokenType: text('token_type'),
+  status: text('status'),
+  /** The name CitrineOS holds for it, kept current by the sync. */
+  citrineosName: text('citrineos_name'),
+})
+
+/**
+ * The copy of a finished Transaction (spec section 2.8). Everything a
+ * document needs is here; nothing reads CitrineOS live.
+ */
+export const transactions = pgTable(
+  'transactions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    citrineosId: integer('citrineos_id').notNull().unique(),
+    /** The id the Station or CitrineOS gave the Transaction in OCPP. */
+    citrineosTransactionId: text('citrineos_transaction_id').notNull(),
+    citrineosStationId: integer('citrineos_station_id'),
+    authorizationId: uuid('authorization_id').references(() => authorizations.id),
+    rawToken: text('raw_token'),
+    startedAt: instant('started_at').notNull(),
+    endedAt: instant('ended_at'),
+    /** Whole Wh as the Station reported them. */
+    meterStartWh: integer('meter_start_wh'),
+    meterStopWh: integer('meter_stop_wh'),
+    /** CitrineOS's `totalKwh`, a cross-check only and never a billed quantity. */
+    citrineosTotalKwh: doublePrecision('citrineos_total_kwh'),
+    stopReason: text('stop_reason'),
+    stationName: text('station_name'),
+    meterSerialNumber: text('meter_serial_number'),
+    locationName: text('location_name'),
+    locationStreet: text('location_street'),
+    locationPostalCode: text('location_postal_code'),
+    locationCity: text('location_city'),
+    locationCountry: text('location_country'),
+  },
+  (t) => [index('transactions_authorization_started_idx').on(t.authorizationId, t.startedAt)],
+)
+
+export const customerKind = pgEnum('customer_kind', ['private', 'business'])
+
+/** Customer Numbers run from 10001; a sequence never hands a number out again. */
+export const customerNumbers = pgSequence('customer_number_seq', { startWith: 10001 })
+
+/** A Customer. A database trigger keeps the Customer Number from ever changing. */
+export const customers = pgTable('customers', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  customerNumber: integer('customer_number')
+    .notNull()
+    .unique()
+    .default(sql`nextval('customer_number_seq')`),
+  kind: customerKind('kind').notNull(),
+  name: text('name').notNull(),
+  // The postal address may be empty; an Invoice cannot be issued without it.
+  street: text('street').notNull().default(''),
+  postalCode: text('postal_code').notNull().default(''),
+  city: text('city').notNull().default(''),
+  country: text('country').notNull().default(''),
+  createdAt: instant('created_at').notNull(),
+})
+
+export const billingMode = pgEnum('billing_mode', ['invoiced'])
+
+/** An Assignment: an Authorization belongs to a Customer for a period of whole days. */
+export const assignments = pgTable(
+  'assignments',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    authorizationId: uuid('authorization_id')
+      .notNull()
+      .references(() => authorizations.id),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => customers.id),
+    billingMode: billingMode('billing_mode').notNull(),
+    validFrom: day('valid_from').notNull(),
+    /** The last day it covers; absent while it is open-ended. */
+    validTo: day('valid_to'),
+  },
+  (t) => [
+    index('assignments_customer_idx').on(t.customerId),
+    check('assignments_period_check', sql`${t.validTo} IS NULL OR ${t.validTo} >= ${t.validFrom}`),
+  ],
+)
+
+export const priceKind = pgEnum('price_kind', ['gross'])
+
+/** A Tariff. Exactly one is the default; a migration creates it. */
+export const tariffs = pgTable(
+  'tariffs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull(),
+    priceKind: priceKind('price_kind').notNull(),
+    isDefault: boolean('is_default').notNull().default(false),
+  },
+  (t) => [uniqueIndex('tariffs_one_default_key').on(t.isDefault).where(sql`${t.isDefault}`)],
+)
+
+/** The prices of a Tariff from a given day on. */
+export const priceVersions = pgTable(
+  'price_versions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tariffId: uuid('tariff_id')
+      .notNull()
+      .references(() => tariffs.id),
+    validFrom: day('valid_from').notNull(),
+    /** Per kWh, in the currency unit, with up to 4 decimals. */
+    energyPrice: numeric('energy_price', { precision: 10, scale: 4 }).notNull(),
+  },
+  (t) => [
+    uniqueIndex('price_versions_tariff_valid_from_key').on(t.tariffId, t.validFrom),
+    check('price_versions_price_check', sql`${t.energyPrice} >= 0`),
+  ],
+)
+
+/** An identifier of a party under a scheme its Jurisdiction declares. */
+export type PartyIdentifier = { scheme: string; value: string }
+
+/** The Operator's company master data: one row, created by a migration. */
+export const operator = pgTable(
+  'operator',
+  {
+    id: boolean('id').primaryKey().default(true),
+    companyName: text('company_name').notNull().default(''),
+    street: text('street').notNull().default(''),
+    postalCode: text('postal_code').notNull().default(''),
+    city: text('city').notNull().default(''),
+    country: text('country').notNull().default(''),
+    taxIdentifiers: jsonb('tax_identifiers').$type<PartyIdentifier[]>().notNull().default([]),
+  },
+  (t) => [check('operator_single_row_check', sql`${t.id}`)],
+)
+
+export const invoiceState = pgEnum('invoice_state', ['draft', 'issued'])
+
+/** A party as frozen on an issued Invoice. */
+export type FrozenParty = {
+  name: string
+  street: string
+  postalCode: string
+  city: string
+  country: string
+}
+/** The seller of the EN 16931 model: the Operator at Issue. */
+export type FrozenSeller = FrozenParty & { taxIdentifiers: PartyIdentifier[] }
+/** The buyer of the EN 16931 model: the Customer at Issue. */
+export type FrozenBuyer = FrozenParty & { customerNumber: number; kind: 'private' | 'business' }
+/** One entry of the VAT breakdown of the EN 16931 model: a category and a rate. */
+export type VatBreakdownEntry = {
+  /** UNCL 5305, e.g. `S` for the standard rate. */
+  category: string
+  rateBasisPoints: number
+  netCents: number
+  vatCents: number
+  grossCents: number
+}
+
+/**
+ * An Invoice: a Draft, or issued. Everything below `createdAt` is absent on a
+ * Draft and frozen at Issue; it carries the semantics of EN 16931 (ADR 0005).
+ * Database triggers keep an issued Invoice, its lines and its PDF from ever
+ * changing.
+ */
+export const invoices = pgTable(
+  'invoices',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    customerId: uuid('customer_id')
+      .notNull()
+      .references(() => customers.id),
+    state: invoiceState('state').notNull().default('draft'),
+    /** The Billing Period, first and last day. */
+    periodFrom: day('period_from').notNull(),
+    periodTo: day('period_to').notNull(),
+    createdAt: instant('created_at').notNull(),
+
+    number: text('number').unique(),
+    /** The document date. */
+    issuedOn: day('issued_on'),
+    issuedAt: instant('issued_at'),
+    issuedBy: uuid('issued_by').references(() => users.id),
+    jurisdiction: text('jurisdiction'),
+    /** The time zone that decided every day and printed time of the document. */
+    timeZone: text('time_zone'),
+    /** ISO 4217. */
+    currency: text('currency'),
+    taxRegime: text('tax_regime'),
+    priceKind: priceKind('price_kind'),
+    seller: jsonb('seller').$type<FrozenSeller>(),
+    buyer: jsonb('buyer').$type<FrozenBuyer>(),
+    totalGrossCents: integer('total_gross_cents'),
+    totalVatCents: integer('total_vat_cents'),
+    totalNetCents: integer('total_net_cents'),
+    vatBreakdown: jsonb('vat_breakdown').$type<VatBreakdownEntry[]>(),
+    /** The original: rendered once at Issue and never again. */
+    pdf: bytes('pdf'),
+    pdfSha256: text('pdf_sha256'),
+  },
+  (t) => [
+    index('invoices_customer_idx').on(t.customerId),
+    check('invoices_period_check', sql`${t.periodTo} >= ${t.periodFrom}`),
+    check(
+      'invoices_state_check',
+      sql`CASE ${t.state}
+        WHEN 'draft' THEN num_nonnulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.taxRegime}, ${t.priceKind}, ${t.seller}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.pdf}, ${t.pdfSha256}) = 0
+        ELSE num_nulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.taxRegime}, ${t.priceKind}, ${t.seller}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.pdf}, ${t.pdfSha256}) = 0
+      END`,
+    ),
+  ],
+)
+
+/**
+ * A line of an Invoice: one Transaction. A Transaction is on at most one
+ * Draft or issued Invoice. On a Draft the line names its Transaction only and
+ * is priced whenever it is shown; Issue freezes everything from `position` on.
+ */
+export const invoiceLines = pgTable(
+  'invoice_lines',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    invoiceId: uuid('invoice_id')
+      .notNull()
+      .references(() => invoices.id, { onDelete: 'cascade' }),
+    transactionId: uuid('transaction_id')
+      .notNull()
+      .unique()
+      .references(() => transactions.id),
+
+    position: integer('position'),
+    startedAt: instant('started_at'),
+    endedAt: instant('ended_at'),
+    stationName: text('station_name'),
+    /** The Label of the Authorization at Issue. */
+    label: text('label'),
+    meterStartWh: integer('meter_start_wh'),
+    meterStopWh: integer('meter_stop_wh'),
+    quantity: numeric('quantity', { precision: 12, scale: 3 }),
+    /** UN/ECE Recommendation 20, e.g. `KWH`. */
+    unitCode: text('unit_code'),
+    unitPrice: numeric('unit_price', { precision: 10, scale: 4 }),
+    priceVersionId: uuid('price_version_id').references(() => priceVersions.id),
+    vatCategory: text('vat_category'),
+    vatRateBasisPoints: integer('vat_rate_basis_points'),
+    amountCents: integer('amount_cents'),
+  },
+  (t) => [index('invoice_lines_invoice_idx').on(t.invoiceId)],
+)
+
+/** The last counter handed out per year of the Invoice number range. */
+export const invoiceNumberCounters = pgTable('invoice_number_counters', {
+  year: integer('year').primaryKey(),
+  lastCounter: integer('last_counter').notNull(),
 })

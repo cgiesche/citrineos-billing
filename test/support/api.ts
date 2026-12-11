@@ -1,0 +1,47 @@
+import type { FastifyInstance } from 'fastify'
+import type { Browser } from './browser.ts'
+
+/** The API refused: `message` is what the procedure said, `code` tRPC's error code. */
+export class ApiRefusal extends Error {
+  code: string
+  constructor(message: string, code: string) {
+    super(message)
+    this.code = code
+  }
+}
+
+type Answer = { result?: { data: unknown }; error?: { message: string; data?: { code?: string } } }
+
+/** Calls API procedures the way the web UI does, with the session of a test browser. */
+export function apiOf(app: FastifyInstance, browser: Browser) {
+  const unwrap = <T>(page: { status: number; json: () => unknown }): T => {
+    const answer = page.json() as Answer
+    if (page.status !== 200 || !answer.result) {
+      throw new ApiRefusal(
+        answer.error?.message ?? `status ${page.status}`,
+        answer.error?.data?.code ?? '',
+      )
+    }
+    return answer.result.data as T
+  }
+  return {
+    async query<T = unknown>(procedure: string, input?: unknown): Promise<T> {
+      const search =
+        input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`
+      return unwrap<T>(await browser.get(`/trpc/${procedure}${search}`))
+    },
+    async mutate<T = unknown>(procedure: string, input?: unknown): Promise<T> {
+      // As the tRPC client sends it: JSON, and no body at all without an input.
+      const response = await app.inject({
+        method: 'POST',
+        url: `/trpc/${procedure}`,
+        cookies: browser.cookies(),
+        headers: { 'content-type': 'application/json' },
+        ...(input === undefined ? {} : { payload: JSON.stringify(input) }),
+      })
+      return unwrap<T>({ status: response.statusCode, json: () => response.json() })
+    },
+  }
+}
+
+export type Api = ReturnType<typeof apiOf>

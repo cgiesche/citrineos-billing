@@ -28,6 +28,8 @@ export type FakeOidcProvider = {
   refuseWith(error: string): void
   /** Logout requests the provider received, oldest first. */
   endedSessions: { idTokenHint: string | undefined; postLogoutRedirectUri: string | undefined }[]
+  /** Access tokens handed out to the client itself (client-credentials grant), oldest first. */
+  serviceTokens: string[]
   stop(): Promise<void>
 }
 
@@ -42,6 +44,7 @@ export async function startFakeOidcProvider(
   const keyId = 'fake-key-1'
   const grants = new Map<string, Grant>()
   const endedSessions: FakeOidcProvider['endedSessions'] = []
+  const serviceTokens: string[] = []
   let account: FakeAccount | undefined
   let refusal: string | undefined
 
@@ -108,6 +111,11 @@ export async function startFakeOidcProvider(
     ) {
       return reply.code(401).send({ error: 'invalid_client' })
     }
+    if (body.grant_type === 'client_credentials') {
+      const token = randomUUID()
+      serviceTokens.push(token)
+      return { access_token: token, token_type: 'Bearer', expires_in: 300 }
+    }
     const grant = body.code ? grants.get(body.code) : undefined
     if (body.code) grants.delete(body.code)
     const challenge = createHash('sha256')
@@ -152,6 +160,7 @@ export async function startFakeOidcProvider(
       refusal = error
     },
     endedSessions,
+    serviceTokens,
     stop: () => app.close(),
   }
 }

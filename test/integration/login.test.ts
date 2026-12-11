@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { accessClaim, publicUrl, startTestApp, type TestApp } from '../support/app.ts'
+import { accessClaim, publicUrl, startTestApp, type TestApp, timeZone } from '../support/app.ts'
 import type { Browser } from '../support/browser.ts'
 
 const hours = 60 * 60 * 1000
@@ -35,7 +35,7 @@ describe('login', () => {
     expect(page.url).toBe(`${publicUrl}/`)
     expect(await whoAmI(browser)).toEqual({
       status: 200,
-      user: { displayName: 'Erika Mustermann', email: 'erika@example.test' },
+      user: { displayName: 'Erika Mustermann', email: 'erika@example.test', timeZone },
     })
   })
 
@@ -97,7 +97,7 @@ describe('login', () => {
 
     expect(await whoAmI(browser)).toEqual({
       status: 200,
-      user: { displayName: 'Erika Musterfrau', email: 'musterfrau@example.test' },
+      user: { displayName: 'Erika Musterfrau', email: 'musterfrau@example.test', timeZone },
     })
   })
 
@@ -108,7 +108,7 @@ describe('login', () => {
 
     expect(await whoAmI(browser)).toEqual({
       status: 200,
-      user: { displayName: 'user-nameless', email: null },
+      user: { displayName: 'user-nameless', email: null, timeZone },
     })
   })
 

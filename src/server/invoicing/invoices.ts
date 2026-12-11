@@ -1,0 +1,495 @@
+import { createHash } from 'node:crypto'
+import { and, asc, desc, eq, getTableColumns, gte, inArray, lt, notExists, sql } from 'drizzle-orm'
+import { refuse } from '../api/trpc.ts'
+import type { SessionUser } from '../auth/sessions.ts'
+import {
+  type Day,
+  dayOf,
+  formatKwh,
+  formatUnitPrice,
+  labelOf,
+  type Period,
+  transactionsForDraft,
+} from '../billing/rules.ts'
+import type { Database } from '../db/client.ts'
+import {
+  assignments,
+  authorizations,
+  customers,
+  type FrozenBuyer,
+  type FrozenSeller,
+  invoiceLines,
+  invoiceNumberCounters,
+  invoices,
+  operator,
+  priceVersions,
+  tariffs,
+  transactions,
+  users,
+} from '../db/schema.ts'
+import { type InvoiceDocument, renderInvoicePdf } from '../documents/invoice-pdf.ts'
+import { germany, type MissingForIssue } from '../jurisdiction/germany.ts'
+import { type InvoiceTotals, invoiceTotals, type PricedLine, priceLines } from './pricing.ts'
+
+/**
+ * Invoices from Draft to Issue (spec sections 5.1 to 5.3). A Draft names its
+ * Transactions and nothing else: lines and totals are calculated whenever it
+ * is shown. Issue freezes them, with the Customer and the Operator, and
+ * stores the PDF.
+ */
+
+type Clock = { timeZone: string; now: () => Date }
+
+/** The database, or a transaction on it. */
+type Db = Database | Parameters<Parameters<Database['transaction']>[0]>[0]
+
+/** Why a Draft cannot be issued: mandatory content is missing, or a line has no amount. */
+export type IssueBlocker = MissingForIssue | 'lineWithoutAmount'
+
+export type InvoiceLineView = {
+  transactionId: string
+  startedAt: string
+  endedAt: string | null
+  stationName: string
+  label: string
+  meterStartWh: number | null
+  meterStopWh: number | null
+  /** kWh with 3 decimals; absent when the line has no amount. */
+  quantity: string | null
+  /** Per kWh, with 4 decimals. */
+  unitPrice: string | null
+  amountCents: number | null
+}
+
+export type InvoiceView = {
+  id: string
+  state: 'draft' | 'issued'
+  number: string | null
+  period: Period
+  issuedOn: Day | null
+  issuedAt: string | null
+  /** The name of the User who issued it. */
+  issuedBy: string | null
+  pdfSha256: string | null
+  customerId: string
+  /** The Customer: as of now on a Draft, as frozen on an issued Invoice. */
+  customer: FrozenBuyer
+  /** The Operator: as of now on a Draft, as frozen on an issued Invoice. */
+  operator: FrozenSeller
+  lines: InvoiceLineView[]
+  totals: InvoiceTotals
+  issueBlockedBy: IssueBlocker[]
+}
+
+/** The unit of every quantity: kWh, by UN/ECE Recommendation 20. */
+const UNIT_CODE = 'KWH'
+
+/** The fixed number format of the Invoice range: `<prefix>-<year>-<counter>`. */
+const invoiceNumber = (year: number, counter: number) =>
+  `${germany.invoice.numberPrefix}-${year}-${String(counter).padStart(4, '0')}`
+
+async function currentSeller(db: Db): Promise<FrozenSeller> {
+  const [row] = await db.select().from(operator)
+  return {
+    name: row?.companyName ?? '',
+    street: row?.street ?? '',
+    postalCode: row?.postalCode ?? '',
+    city: row?.city ?? '',
+    country: row?.country ?? '',
+    taxIdentifiers: row?.taxIdentifiers ?? [],
+  }
+}
+
+const buyerOf = (customer: typeof customers.$inferSelect): FrozenBuyer => ({
+  customerNumber: customer.customerNumber,
+  kind: customer.kind,
+  name: customer.name,
+  street: customer.street,
+  postalCode: customer.postalCode,
+  city: customer.city,
+  country: customer.country,
+})
+
+/** The Price Versions of the default Tariff, the only Tariff there is so far. */
+function defaultPriceVersions(db: Db) {
+  return db
+    .select({
+      id: priceVersions.id,
+      validFrom: priceVersions.validFrom,
+      energyPrice: priceVersions.energyPrice,
+    })
+    .from(priceVersions)
+    .innerJoin(tariffs, eq(tariffs.id, priceVersions.tariffId))
+    .where(eq(tariffs.isDefault, true))
+}
+
+type InvoiceRow = Omit<typeof invoices.$inferSelect, 'pdf'>
+
+/** A Draft as it stands now: priced lines, totals, parties and what blocks Issue. */
+async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
+  const [customer] = await db.select().from(customers).where(eq(customers.id, invoice.customerId))
+  if (!customer) throw new Error(`Invoice ${invoice.id} has no Customer`)
+  const sources = await db
+    .select({
+      lineId: invoiceLines.id,
+      transactionId: transactions.id,
+      startedAt: transactions.startedAt,
+      endedAt: transactions.endedAt,
+      stationName: transactions.stationName,
+      meterStartWh: transactions.meterStartWh,
+      meterStopWh: transactions.meterStopWh,
+      citrineosTotalKwh: transactions.citrineosTotalKwh,
+      rawToken: transactions.rawToken,
+      citrineosName: authorizations.citrineosName,
+      tokenValue: authorizations.tokenValue,
+    })
+    .from(invoiceLines)
+    .innerJoin(transactions, eq(transactions.id, invoiceLines.transactionId))
+    .leftJoin(authorizations, eq(authorizations.id, transactions.authorizationId))
+    .where(eq(invoiceLines.invoiceId, invoice.id))
+
+  const lines = priceLines(
+    sources.map(({ citrineosName, tokenValue, rawToken, stationName, ...source }) => ({
+      ...source,
+      stationName: stationName ?? '',
+      label: tokenValue === null ? (rawToken ?? '') : labelOf({ citrineosName, tokenValue }),
+    })),
+    { priceVersions: await defaultPriceVersions(db), timeZone: clock.timeZone, vat: germany.vat },
+  )
+  const seller = await currentSeller(db)
+  const buyer = buyerOf(customer)
+  const issueBlockedBy: IssueBlocker[] = [
+    ...germany.missingForIssue(seller, buyer),
+    ...(lines.some((line) => !line.priced) ? (['lineWithoutAmount'] as const) : []),
+  ]
+  return { lines, totals: invoiceTotals(lines), seller, buyer, issueBlockedBy }
+}
+
+type DraftContent = Awaited<ReturnType<typeof draftContent>>
+
+const lineView = (line: PricedLine): InvoiceLineView => ({
+  transactionId: line.transactionId,
+  startedAt: line.startedAt.toISOString(),
+  endedAt: line.endedAt?.toISOString() ?? null,
+  stationName: line.stationName,
+  label: line.label,
+  meterStartWh: line.meterStartWh,
+  meterStopWh: line.meterStopWh,
+  quantity: line.priced ? formatKwh(line.priced.quantityWh) : null,
+  unitPrice: line.priced ? formatUnitPrice(line.priced.unitPriceE4) : null,
+  amountCents: line.priced?.amountCents ?? null,
+})
+
+/** What the layout prints of a Draft: the lines that have an amount. */
+function documentOf(
+  invoice: InvoiceRow,
+  content: DraftContent,
+  issue: { number: string; issuedOn: Day } | undefined,
+  timeZone: string,
+): InvoiceDocument {
+  return {
+    number: issue?.number ?? null,
+    issuedOn: issue?.issuedOn ?? null,
+    period: { from: invoice.periodFrom, to: invoice.periodTo },
+    timeZone,
+    seller: content.seller,
+    buyer: content.buyer,
+    lines: content.lines.flatMap((line) =>
+      line.priced && line.endedAt && line.meterStartWh !== null && line.meterStopWh !== null
+        ? [
+            {
+              startedAt: line.startedAt,
+              endedAt: line.endedAt,
+              stationName: line.stationName,
+              label: line.label,
+              meterStartWh: line.meterStartWh,
+              meterStopWh: line.meterStopWh,
+              quantityWh: line.priced.quantityWh,
+              unitPriceE4: line.priced.unitPriceE4,
+              amountCents: line.priced.amountCents,
+            },
+          ]
+        : [],
+    ),
+    totals: content.totals,
+  }
+}
+
+/** Every column of an Invoice but the PDF, which only the download reads. */
+const { pdf: _pdf, ...withoutPdf } = getTableColumns(invoices)
+
+async function invoiceRow(db: Db, id: string, lock = false): Promise<InvoiceRow> {
+  const query = db.select(withoutPdf).from(invoices).where(eq(invoices.id, id))
+  const [invoice] = await (lock ? query.for('update') : query)
+  return invoice ?? refuse('notFound')
+}
+
+export function invoicing(db: Database, clock: Clock) {
+  return {
+    /**
+     * Creates a Draft for a Customer and a Billing Period with the
+     * Transactions that belong on it; refuses when there are none, since a
+     * Draft never exists without lines.
+     */
+    async createDraft(customerId: string, period: Period): Promise<{ id: string }> {
+      return db.transaction(async (tx) => {
+        const [customer] = await tx.select().from(customers).where(eq(customers.id, customerId))
+        if (!customer) refuse('notFound')
+        const ofCustomer = await tx
+          .select()
+          .from(assignments)
+          .where(eq(assignments.customerId, customerId))
+        if (ofCustomer.length === 0) refuse('noTransactionsForDraft')
+
+        // A day of the time zone lies within a day either side of the same day in UTC.
+        const dayMs = 24 * 60 * 60 * 1000
+        const earliest = new Date(new Date(`${period.from}T00:00:00Z`).getTime() - dayMs)
+        const latest = new Date(new Date(`${period.to}T00:00:00Z`).getTime() + 2 * dayMs)
+        const free = await tx
+          .select()
+          .from(transactions)
+          .where(
+            and(
+              inArray(
+                transactions.authorizationId,
+                ofCustomer.map((assignment) => assignment.authorizationId),
+              ),
+              gte(transactions.startedAt, earliest),
+              lt(transactions.startedAt, latest),
+              // On no other Draft and no issued Invoice.
+              notExists(
+                tx
+                  .select({ one: sql`1` })
+                  .from(invoiceLines)
+                  .where(eq(invoiceLines.transactionId, transactions.id)),
+              ),
+            ),
+          )
+        const chosen = transactionsForDraft({
+          transactions: free,
+          assignments: ofCustomer,
+          priceVersions: await defaultPriceVersions(tx),
+          period,
+          timeZone: clock.timeZone,
+        })
+        if (chosen.length === 0) refuse('noTransactionsForDraft')
+
+        const [draft] = await tx
+          .insert(invoices)
+          .values({
+            customerId,
+            periodFrom: period.from,
+            periodTo: period.to,
+            createdAt: clock.now(),
+          })
+          .returning({ id: invoices.id })
+        if (!draft) throw new Error('the Draft was not written')
+        await tx
+          .insert(invoiceLines)
+          .values(
+            chosen.map((transaction) => ({ invoiceId: draft.id, transactionId: transaction.id })),
+          )
+        return draft
+      })
+    },
+
+    /** A Draft priced as of now, or an issued Invoice as frozen. */
+    async get(id: string): Promise<InvoiceView> {
+      const invoice = await invoiceRow(db, id)
+      const base = {
+        id: invoice.id,
+        state: invoice.state,
+        number: invoice.number,
+        period: { from: invoice.periodFrom, to: invoice.periodTo },
+        issuedOn: invoice.issuedOn,
+        issuedAt: invoice.issuedAt?.toISOString() ?? null,
+        pdfSha256: invoice.pdfSha256,
+        customerId: invoice.customerId,
+      }
+      if (invoice.state === 'draft') {
+        const content = await draftContent(db, invoice, clock)
+        return {
+          ...base,
+          issuedBy: null,
+          customer: content.buyer,
+          operator: content.seller,
+          lines: content.lines.map(lineView),
+          totals: content.totals,
+          issueBlockedBy: content.issueBlockedBy,
+        }
+      }
+
+      const frozen = await db
+        .select()
+        .from(invoiceLines)
+        .where(eq(invoiceLines.invoiceId, id))
+        .orderBy(asc(invoiceLines.position))
+      const [issuer] = invoice.issuedBy
+        ? await db
+            .select({ displayName: users.displayName })
+            .from(users)
+            .where(eq(users.id, invoice.issuedBy))
+        : []
+      if (!invoice.buyer || !invoice.seller) throw new Error(`issued Invoice ${id} is incomplete`)
+      return {
+        ...base,
+        issuedBy: issuer?.displayName ?? null,
+        customer: invoice.buyer,
+        operator: invoice.seller,
+        lines: frozen.map((line) => ({
+          transactionId: line.transactionId,
+          startedAt: line.startedAt?.toISOString() ?? '',
+          endedAt: line.endedAt?.toISOString() ?? null,
+          stationName: line.stationName ?? '',
+          label: line.label ?? '',
+          meterStartWh: line.meterStartWh,
+          meterStopWh: line.meterStopWh,
+          quantity: line.quantity,
+          unitPrice: line.unitPrice,
+          amountCents: line.amountCents,
+        })),
+        totals: {
+          grossCents: invoice.totalGrossCents ?? 0,
+          vatCents: invoice.totalVatCents ?? 0,
+          netCents: invoice.totalNetCents ?? 0,
+          vatBreakdown: invoice.vatBreakdown ?? [],
+        },
+        issueBlockedBy: [],
+      }
+    },
+
+    /** Drafts and issued Invoices, the newest first, optionally of one Customer. */
+    async list(filter: { customerId?: string } = {}) {
+      const rows = await db
+        .select({ invoice: withoutPdf, customer: customers })
+        .from(invoices)
+        .innerJoin(customers, eq(customers.id, invoices.customerId))
+        .where(filter.customerId ? eq(invoices.customerId, filter.customerId) : undefined)
+        .orderBy(desc(invoices.createdAt), desc(invoices.number))
+      return Promise.all(
+        rows.map(async ({ invoice, customer }) => {
+          const draft =
+            invoice.state === 'draft' ? await draftContent(db, invoice, clock) : undefined
+          return {
+            id: invoice.id,
+            state: invoice.state,
+            number: invoice.number,
+            period: { from: invoice.periodFrom, to: invoice.periodTo },
+            issuedOn: invoice.issuedOn,
+            customerId: invoice.customerId,
+            customerName: invoice.buyer?.name ?? customer.name,
+            customerNumber: customer.customerNumber,
+            totalGrossCents: draft ? draft.totals.grossCents : (invoice.totalGrossCents ?? 0),
+            issueBlocked: draft ? draft.issueBlockedBy.length > 0 : false,
+          }
+        }),
+      )
+    },
+
+    /** Deletes a Draft; its Transactions can be on another Draft afterwards. */
+    async deleteDraft(id: string): Promise<void> {
+      await db.transaction(async (tx) => {
+        const invoice = await invoiceRow(tx, id, true)
+        if (invoice.state !== 'draft') refuse('notADraft')
+        await tx.delete(invoices).where(eq(invoices.id, id))
+      })
+    },
+
+    /** The preview of a Draft: the real rendering, made now and stored nowhere. */
+    async previewPdf(id: string): Promise<Buffer> {
+      const invoice = await invoiceRow(db, id)
+      if (invoice.state !== 'draft') refuse('notADraft')
+      const content = await draftContent(db, invoice, clock)
+      return renderInvoicePdf(documentOf(invoice, content, undefined, clock.timeZone))
+    },
+
+    /** The stored original of an issued Invoice. */
+    async storedPdf(id: string): Promise<{ number: string; pdf: Buffer } | undefined> {
+      const [stored] = await db
+        .select({ number: invoices.number, pdf: invoices.pdf })
+        .from(invoices)
+        .where(and(eq(invoices.id, id), eq(invoices.state, 'issued')))
+      return stored?.number && stored.pdf ? { number: stored.number, pdf: stored.pdf } : undefined
+    },
+
+    /**
+     * Issue: the irreversible act of a User. It assigns the next number, sets
+     * the document date to today, freezes lines, Customer and Operator, renders
+     * the PDF and stores it with its SHA-256 hash, all or nothing.
+     */
+    async issue(id: string, user: SessionUser): Promise<void> {
+      await db.transaction(async (tx) => {
+        const invoice = await invoiceRow(tx, id, true)
+        if (invoice.state !== 'draft') refuse('notADraft')
+        const content = await draftContent(tx, invoice, clock)
+        if (content.issueBlockedBy.length > 0) refuse('issueBlocked')
+
+        const issuedAt = clock.now()
+        const issuedOn = dayOf(issuedAt, clock.timeZone)
+        const year = Number(issuedOn.slice(0, 4))
+        const [next] = await tx
+          .insert(invoiceNumberCounters)
+          .values({ year, lastCounter: 1 })
+          .onConflictDoUpdate({
+            target: invoiceNumberCounters.year,
+            set: { lastCounter: sql`${invoiceNumberCounters.lastCounter} + 1` },
+          })
+          .returning({ counter: invoiceNumberCounters.lastCounter })
+        if (!next) throw new Error('no Invoice number was assigned')
+        const number = invoiceNumber(year, next.counter)
+
+        for (const [index, line] of content.lines.entries()) {
+          if (!line.priced) throw new Error('a line without an amount reached Issue')
+          await tx
+            .update(invoiceLines)
+            .set({
+              position: index + 1,
+              startedAt: line.startedAt,
+              endedAt: line.endedAt,
+              stationName: line.stationName,
+              label: line.label,
+              meterStartWh: line.meterStartWh,
+              meterStopWh: line.meterStopWh,
+              quantity: formatKwh(line.priced.quantityWh),
+              unitCode: UNIT_CODE,
+              unitPrice: formatUnitPrice(line.priced.unitPriceE4),
+              priceVersionId: line.priced.priceVersionId,
+              vatCategory: line.priced.vatCategory,
+              vatRateBasisPoints: line.priced.vatRateBasisPoints,
+              amountCents: line.priced.amountCents,
+            })
+            .where(eq(invoiceLines.id, line.lineId))
+        }
+
+        const pdf = await renderInvoicePdf(
+          documentOf(invoice, content, { number, issuedOn }, clock.timeZone),
+        )
+        await tx
+          .update(invoices)
+          .set({
+            state: 'issued',
+            number,
+            issuedOn,
+            issuedAt,
+            issuedBy: user.id,
+            jurisdiction: germany.code,
+            timeZone: clock.timeZone,
+            currency: germany.currency,
+            taxRegime: germany.taxRegime,
+            priceKind: 'gross',
+            seller: content.seller,
+            buyer: content.buyer,
+            totalGrossCents: content.totals.grossCents,
+            totalVatCents: content.totals.vatCents,
+            totalNetCents: content.totals.netCents,
+            vatBreakdown: content.totals.vatBreakdown,
+            pdf,
+            pdfSha256: createHash('sha256').update(pdf).digest('hex'),
+          })
+          .where(eq(invoices.id, id))
+      })
+    },
+  }
+}
+
+export type Invoicing = ReturnType<typeof invoicing>

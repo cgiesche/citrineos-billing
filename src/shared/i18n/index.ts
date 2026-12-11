@@ -14,7 +14,10 @@ export const fallbackLanguage: Language = 'en'
 
 export const namespace = 'messages'
 
-export const resources: Record<Language, { [namespace]: Messages }> = {
+/** The language every text exists in; the other falls back to it for a missing text. */
+export const completeLanguage: Language = 'de'
+
+export const resources: Record<Language, { [namespace]: typeof de | typeof en }> = {
   de: { [namespace]: de },
   en: { [namespace]: en },
 }

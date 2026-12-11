@@ -1,0 +1,112 @@
+import type { Day } from '../billing/rules.ts'
+import type { PartyIdentifier } from '../db/schema.ts'
+
+/**
+ * Germany: every rule, value and text of this service that follows from
+ * German law or is worded for a German document sits in this one module, so
+ * that extracting the Jurisdiction interface later is a move (spec sections
+ * 13 and 22). Nothing outside it knows a VAT rate, what an Invoice must
+ * contain, or a document text.
+ */
+
+type Party = { name: string; street: string; postalCode: string; city: string; country: string }
+
+/** Why a Draft cannot be issued yet: a piece of mandatory content is missing. */
+export type MissingForIssue =
+  | 'operatorName'
+  | 'operatorAddress'
+  | 'operatorTaxIdentifier'
+  | 'customerAddress'
+
+/** The schemes of the Operator's tax identifiers; an Invoice needs one of them. */
+const operatorTaxIdentifierSchemes = ['steuernummer', 'ustIdNr'] as const
+export type OperatorTaxIdentifierScheme = (typeof operatorTaxIdentifierSchemes)[number]
+
+const hasAddress = (party: Party) =>
+  [party.street, party.postalCode, party.city, party.country].every((part) => part.trim() !== '')
+
+const regions = new Intl.DisplayNames('de', { type: 'region' })
+
+export const germany = {
+  code: 'DE',
+  /** ISO 4217. */
+  currency: 'EUR',
+  /** How dates, numbers and money are written on a German document. */
+  locale: 'de-DE',
+  /** The only Tax Regime so far: regular VAT. */
+  taxRegime: 'regularVat',
+  /** Charging is a supply of goods at the standard rate (§ 12 Abs. 1 UStG). */
+  vat: {
+    /** UNCL 5305: standard rate. */
+    category: 'S',
+    /** The rate on the day a Transaction ended, in basis points. */
+    rateBasisPointsOn: (_day: Day) => 1900,
+  },
+  operatorTaxIdentifierSchemes,
+
+  /**
+   * What § 14 Abs. 4 UStG demands of an Invoice and the master data may
+   * still lack: both names and addresses and a tax identifier of the Operator.
+   */
+  missingForIssue(operator: Party & { taxIdentifiers: PartyIdentifier[] }, customer: Party) {
+    const missing: MissingForIssue[] = []
+    if (operator.name.trim() === '') missing.push('operatorName')
+    if (!hasAddress(operator)) missing.push('operatorAddress')
+    const identified = operator.taxIdentifiers.some(
+      ({ scheme, value }) =>
+        (operatorTaxIdentifierSchemes as readonly string[]).includes(scheme) && value.trim() !== '',
+    )
+    if (!identified) missing.push('operatorTaxIdentifier')
+    if (!hasAddress(customer)) missing.push('customerAddress')
+    return missing
+  },
+
+  /** A postal address as printed: the country only where it is not Germany. */
+  addressLines(party: Party): string[] {
+    const country = party.country.trim().toUpperCase()
+    return [
+      party.name,
+      party.street,
+      `${party.postalCode} ${party.city}`.trim(),
+      country === '' || country === 'DE' ? '' : (regions.of(country) ?? country),
+    ].filter((line) => line !== '')
+  },
+
+  /** The texts of an Invoice. */
+  invoice: {
+    title: 'Rechnung',
+    draftWatermark: 'ENTWURF',
+    /** The prefix of the Invoice number range: `RE-<year>-<counter>`. */
+    numberPrefix: 'RE',
+    /** The name of the PDF file; a Draft has no number. */
+    fileName: (number: string | null) => `Rechnung-${number ?? 'Entwurf'}.pdf`,
+    number: 'Rechnungsnummer',
+    date: 'Rechnungsdatum',
+    customerNumber: 'Kundennummer',
+    period: 'Abrechnungszeitraum',
+    /** Type of the supply; the Billing Period serves as its time. */
+    supply: 'Lieferung von Ladestrom. Der Abrechnungszeitraum ist der Leistungszeitraum.',
+    taxIdentifier: { steuernummer: 'Steuernummer', ustIdNr: 'USt-IdNr.' } satisfies Record<
+      OperatorTaxIdentifierScheme,
+      string
+    > as Record<string, string | undefined>,
+    columns: {
+      start: 'Beginn',
+      end: 'Ende',
+      station: 'Ladestation',
+      label: 'Autorisierung',
+      meterStart: 'Zählerstand Beginn (kWh)',
+      meterStop: 'Zählerstand Ende (kWh)',
+      quantity: 'Menge (kWh)',
+      // The headers state the Price Kind: the prices are gross.
+      unitPrice: 'Preis je kWh (inkl. USt.)',
+      amount: 'Betrag (inkl. USt.)',
+    },
+    totals: {
+      gross: 'Gesamtbetrag (brutto)',
+      includedVat: (rate: string) => `darin enthaltene Umsatzsteuer (${rate})`,
+      net: 'Nettobetrag',
+    },
+    page: (page: number, pages: number) => `Seite ${page} von ${pages}`,
+  },
+}
