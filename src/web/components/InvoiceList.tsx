@@ -17,6 +17,8 @@ export type InvoiceSummary = {
   customerName: string
   customerNumber: number
   totalGrossCents: number
+  /** A Draft that cannot be issued yet: data is missing, or it has a blocked line. */
+  issueBlocked: boolean
   /** A Draft with a blocked line. */
   blockedLine: boolean
 }
