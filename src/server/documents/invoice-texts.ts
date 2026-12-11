@@ -88,9 +88,6 @@ const german = {
     title: 'Zahlung',
     payableBy: (date: string) => `Zahlbar bis zum ${date} ohne Abzug.`,
     payableImmediately: 'Zahlbar sofort ohne Abzug.',
-    /** On the preview of a Draft, which has no Invoice date to count from. */
-    payableWithin: (days: number) =>
-      `Zahlbar innerhalb von ${days === 1 ? 'einem Tag' : `${days} Tagen`} ab Rechnungsdatum ohne Abzug.`,
     accountHolder: 'Kontoinhaber',
     iban: 'IBAN',
     bic: 'BIC',
@@ -151,8 +148,6 @@ const english: InvoiceTexts = {
     title: 'Payment',
     payableBy: (date) => `Payable by ${date} without deduction.`,
     payableImmediately: 'Payable immediately without deduction.',
-    payableWithin: (days) =>
-      `Payable within ${days === 1 ? 'one day' : `${days} days`} of the Invoice date without deduction.`,
     accountHolder: 'Account holder',
     iban: 'IBAN',
     bic: 'BIC',

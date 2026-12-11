@@ -518,7 +518,7 @@ function documentOf(
   invoice: InvoiceRow,
   content: DraftContent,
   issue: { number: string; issuedOn: Day } | undefined,
-  { timeZone, jurisdiction }: Clock,
+  { timeZone, jurisdiction, now }: Clock,
 ): InvoiceDocument {
   return {
     language: content.language,
@@ -535,10 +535,12 @@ function documentOf(
     stations: content.stations,
     payment: {
       termDays: content.paymentTermDays,
+      // The preview of a Draft is the real rendering (spec section 5.1): it
+      // states the due date an Issue today would give it.
       dueOn:
-        issue && content.paymentTermDays !== null
-          ? dueDate(issue.issuedOn, content.paymentTermDays)
-          : null,
+        content.paymentTermDays === null
+          ? null
+          : dueDate(issue?.issuedOn ?? dayOf(now(), timeZone), content.paymentTermDays),
       epcQrPayload: issue
         ? epcQrPayload({
             bank: content.seller.bank,

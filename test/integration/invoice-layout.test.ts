@@ -183,12 +183,12 @@ describe('the complete Invoice layout', () => {
     let id: string
     let text: string
 
-    it('shows the term but neither due date nor QR code on the preview of the Draft', async () => {
+    it('shows the due date of an Issue today, and no QR code, on the preview of the Draft', async () => {
       id = await draftOfDays(0)
       const preview = await pdf(id, 'preview')
       const previewText = await textOf(preview)
 
-      expect(previewText).toContain('Zahlbar innerhalb von 14 Tagen ab Rechnungsdatum ohne Abzug.')
+      expect(previewText).toContain('Zahlbar bis zum 15.03.2027 ohne Abzug.')
       expect(previewText).toContain('Ihr Zeichen Kostenstelle 4711')
       expect(previewText).toContain('IBAN DE89 3704 0044 0532 0130 00')
       expect(previewText).not.toContain('Verwendungszweck')

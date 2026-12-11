@@ -116,7 +116,10 @@ export function invoiceLegal(
 export type InvoicePayment = {
   /** The payment term in whole days; absent while the Operator has set none. */
   termDays: number | null
-  /** The due date; absent on the preview of a Draft, which has no Invoice date. */
+  /**
+   * The due date: on the preview of a Draft the one an Issue today would
+   * give. Absent without a payment term, and on a Cancellation Invoice.
+   */
   dueOn: Day | null
   /** What the EPC QR code holds; absent when none is printed. */
   epcQrPayload: string | null
@@ -343,7 +346,7 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
       : payment.termDays === 0
         ? [texts.payment.payableImmediately]
         : payment.dueOn === null
-          ? [texts.payment.payableWithin(payment.termDays)]
+          ? []
           : [texts.payment.payableBy(day(payment.dueOn))]
   const paymentRows: [string, string][] = [
     ...(bank
