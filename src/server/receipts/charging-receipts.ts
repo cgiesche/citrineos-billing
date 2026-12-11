@@ -36,6 +36,7 @@ import {
 } from '../billing/rules.ts'
 import { missingInvoiceFields } from '../billing/tax.ts'
 import type { Database, Db } from '../db/client.ts'
+import { holdCopyForIssue, holdTransactions } from '../db/locks.ts'
 import {
   assignments,
   authorizations,
@@ -966,18 +967,25 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
      */
     async refreshDraft(id: string): Promise<{ added: number }> {
       return db.transaction(async (tx) => {
-        const receipt = await receiptRow(tx, id, true)
-        if (receipt.state !== 'draft') refuse('notADraft')
+        const unlocked = await receiptRow(tx, id)
         const [assignment] = await tx
           .select()
           .from(assignments)
-          .where(eq(assignments.id, receipt.assignmentId))
+          .where(eq(assignments.id, unlocked.assignmentId))
         if (!assignment) throw new Error(`Charging Receipt ${id} has no Assignment`)
-        const found = await unreceiptedOf(
+        const period = { from: unlocked.periodFrom, to: unlocked.periodTo }
+        // The Transactions it may take are held before the Draft is: a dismissal
+        // under way is waited for here. One that turns up only afterwards is left
+        // for the next refresh.
+        const candidates = await unreceiptedOf(tx, assignment, period, clock)
+        const held = await holdTransactions(
           tx,
-          assignment,
-          { from: receipt.periodFrom, to: receipt.periodTo },
-          clock,
+          candidates.map((transaction) => transaction.id),
+        )
+        const receipt = await receiptRow(tx, id, true)
+        if (receipt.state !== 'draft') refuse('notADraft')
+        const found = (await unreceiptedOf(tx, assignment, period, clock)).filter((transaction) =>
+          held.has(transaction.id),
         )
         if (found.length > 0) {
           await tx.insert(chargingReceiptLines).values(
@@ -1063,6 +1071,9 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
      */
     async issue(id: string, user: SessionUser): Promise<void> {
       await db.transaction(async (tx) => {
+        // The copy of its Transactions does not change until the Issue is done:
+        // a sync either came before, or compares with what is frozen here.
+        await holdCopyForIssue(tx)
         // Nothing of the Assignment changes from here on, its Cost Basis and its
         // household prices included: a change that waited finds the Charging
         // Receipt issued. The Assignment is held before the Draft, as a change

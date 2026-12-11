@@ -2,6 +2,7 @@ import { type AnyColumn, sql } from 'drizzle-orm'
 import { dayOf } from '../billing/rules.ts'
 import type { CitrineosReader, CitrineosSnapshot } from '../citrineos/adapter.ts'
 import type { Database } from '../db/client.ts'
+import { holdCopyForSync } from '../db/locks.ts'
 import {
   authorizations,
   chargingReceiptLines,
@@ -90,6 +91,8 @@ export function syncOperation(
           const snapshot = await citrineos.read()
           // A savepoint: a copy that fails halfway is undone, and the reason can still be stored.
           const result = await tx.transaction(async (copying) => {
+            // No Issue is under way from here on: what one froze is compared, not updated.
+            await holdCopyForSync(copying)
             // A Transaction that started before the retention horizon is ignored, so
             // that a purged one is not copied back (spec section 3.3).
             const first = firstDayTheSyncCopies(

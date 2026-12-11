@@ -42,6 +42,7 @@ import {
   taxRegimeOn,
 } from '../billing/tax.ts'
 import type { Database, Db } from '../db/client.ts'
+import { holdCopyForIssue, holdTransactions } from '../db/locks.ts'
 import {
   assignments,
   authorizations,
@@ -1010,9 +1011,19 @@ export function invoicing(db: Database, clock: Clock) {
      */
     async refreshDraft(id: string): Promise<{ added: number }> {
       return db.transaction(async (tx) => {
+        // The Transactions it may take are held before the Draft is: a dismissal
+        // under way is waited for here. One that turns up only afterwards is left
+        // for the next refresh.
+        const candidates = await uninvoicedFor(tx, await invoiceRow(tx, id), clock)
+        const held = await holdTransactions(
+          tx,
+          candidates.map((transaction) => transaction.id),
+        )
         const invoice = await invoiceRow(tx, id, true)
         if (invoice.state !== 'draft') refuse('notADraft')
-        const found = await uninvoicedFor(tx, invoice, clock)
+        const found = (await uninvoicedFor(tx, invoice, clock)).filter((transaction) =>
+          held.has(transaction.id),
+        )
         if (found.length > 0) {
           await tx
             .insert(invoiceLines)
@@ -1094,6 +1105,9 @@ export function invoicing(db: Database, clock: Clock) {
      */
     async issue(id: string, user: SessionUser): Promise<void> {
       await db.transaction(async (tx) => {
+        // The copy of its Transactions does not change until the Issue is done:
+        // a sync either came before, or compares with what is frozen here.
+        await holdCopyForIssue(tx)
         const invoice = await invoiceRow(tx, id, true)
         if (invoice.state !== 'draft') refuse('notADraft')
         // No Price Version changes from here on: what is frozen is what it says
