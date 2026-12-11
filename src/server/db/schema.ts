@@ -197,6 +197,11 @@ export const customers = pgTable(
     defaultBillingMode: billingMode('default_billing_mode').notNull().default('invoiced'),
     /** As the Jurisdiction declares them; a private person has none. */
     taxIdentifiers: jsonb('tax_identifiers').$type<PartyIdentifier[]>().notNull().default([]),
+    /**
+     * The Customer Reference: the Customer's own free text for its Invoices (a
+     * cost centre, an order number), empty where it has none.
+     */
+    customerReference: text('customer_reference').notNull().default(''),
     createdAt: instant('created_at').notNull(),
   },
   (t) => [
@@ -421,7 +426,19 @@ export type FrozenSeller = FrozenParty & {
   footerText: string
 }
 /** The buyer of the EN 16931 model: the Customer at Issue. */
-export type FrozenBuyer = FrozenParty & { customerNumber: number; kind: 'private' | 'business' }
+export type FrozenBuyer = FrozenParty & {
+  customerNumber: number
+  kind: 'private' | 'business'
+  /** The Customer Reference, the buyer reference of the model; empty for none. */
+  customerReference: string
+}
+/** A Location as CitrineOS held it; a part it did not hold is empty. */
+export type FrozenLocation = FrozenParty
+/**
+ * A Station as an Invoice names it, once for all of its lines: its name and
+ * its Location, which is absent where CitrineOS held none.
+ */
+export type FrozenStation = { name: string; location: FrozenLocation | null }
 /** One entry of the VAT breakdown of the EN 16931 model: a category and a rate. */
 export type VatBreakdownEntry = {
   /** UNCL 5305, e.g. `S` for the standard rate. */
@@ -471,6 +488,16 @@ export const invoices = pgTable(
      * on an Invoice issued before the payment term existed.
      */
     paymentTermDays: integer('payment_term_days'),
+    /**
+     * The due date: the Invoice date plus the payment term. Absent on an
+     * Invoice issued before the payment term existed.
+     */
+    dueOn: day('due_on'),
+    /**
+     * The Stations of the lines, each once with its Location. Absent on an
+     * Invoice issued before the Location was printed.
+     */
+    stations: jsonb('stations').$type<FrozenStation[]>(),
     buyer: jsonb('buyer').$type<FrozenBuyer>(),
     totalGrossCents: integer('total_gross_cents'),
     totalVatCents: integer('total_vat_cents'),
@@ -486,7 +513,7 @@ export const invoices = pgTable(
     check(
       'invoices_state_check',
       sql`CASE ${t.state}
-        WHEN 'draft' THEN num_nonnulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.taxRegime}, ${t.priceKind}, ${t.seller}, ${t.logoId}, ${t.paymentTermDays}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.pdf}, ${t.pdfSha256}) = 0
+        WHEN 'draft' THEN num_nonnulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.taxRegime}, ${t.priceKind}, ${t.seller}, ${t.logoId}, ${t.paymentTermDays}, ${t.dueOn}, ${t.stations}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.pdf}, ${t.pdfSha256}) = 0
         ELSE num_nulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.taxRegime}, ${t.priceKind}, ${t.seller}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.pdf}, ${t.pdfSha256}) = 0
       END`,
     ),

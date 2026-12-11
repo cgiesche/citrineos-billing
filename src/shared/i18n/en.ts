@@ -160,6 +160,9 @@ export const en: Partially<Messages> = {
     vatId: 'VAT ID (optional)',
     search: 'Name or Customer Number',
     noMatch: 'No Customer matches this search.',
+    customerReference: 'Customer Reference',
+    customerReferenceHint:
+      'Optional, for example a cost centre or an order number. Printed on Invoices as "Ihr Zeichen".',
   },
   assignments: {
     billingMode: 'Billing Mode',

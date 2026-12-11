@@ -97,6 +97,8 @@ export const germany = {
     number: 'Rechnungsnummer',
     date: 'Rechnungsdatum',
     customerNumber: 'Kundennummer',
+    /** The Customer Reference. */
+    customerReference: 'Ihr Zeichen',
     period: 'Abrechnungszeitraum',
     /** Type of the supply; the Billing Period serves as its time. */
     supply: 'Lieferung von Ladestrom. Der Abrechnungszeitraum ist der Leistungszeitraum.',
@@ -124,6 +126,23 @@ export const germany = {
       includedVat: (rate: string) => `darin enthaltene Umsatzsteuer (${rate})`,
       net: 'Nettobetrag',
     },
+    /** The payment block: by when and how to pay. */
+    payment: {
+      title: 'Zahlung',
+      payableBy: (date: string) => `Zahlbar bis zum ${date} ohne Abzug.`,
+      payableImmediately: 'Zahlbar sofort ohne Abzug.',
+      /** On the preview of a Draft, which has no Invoice date to count from. */
+      payableWithin: (days: number) =>
+        `Zahlbar innerhalb von ${days === 1 ? 'einem Tag' : `${days} Tagen`} ab Rechnungsdatum ohne Abzug.`,
+      accountHolder: 'Kontoinhaber',
+      iban: 'IBAN',
+      bic: 'BIC',
+      bankName: 'Bank',
+      reference: 'Verwendungszweck',
+      qrCaption: 'Zahlen per QR-Code',
+    },
+    /** Each Station of the lines, once, with its Location. */
+    stations: { title: 'Ladestationen' },
     page: (page: number, pages: number) => `Seite ${page} von ${pages}`,
   },
 }

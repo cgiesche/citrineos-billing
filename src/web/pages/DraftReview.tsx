@@ -52,6 +52,11 @@ export function DraftReview() {
       <PageTitle>{t('invoices.draftOf', { name: data.customer.name })}</PageTitle>
       <p className="-mt-3 mb-5 text-sm text-muted-foreground">
         {t('customers.customerNumber')} {data.customer.customerNumber} ·{' '}
+        {data.customer.customerReference && (
+          <>
+            {t('customers.customerReference')} {data.customer.customerReference} ·{' '}
+          </>
+        )}
         {t('invoices.billingPeriod')} {format.day(data.period.from)} – {format.day(data.period.to)}
       </p>
 

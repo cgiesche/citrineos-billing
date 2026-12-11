@@ -1,5 +1,5 @@
 {
-  "id": "542622f8-e333-4fe4-a4ef-0ce569b0bbdc",
+  "id": "5addfc9d-4a6d-4296-b140-e64b086c8640",
   "prevId": "f46eceac-4527-4bfe-adc1-1a1c8f784cf3",
   "version": "7",
   "dialect": "postgresql",
@@ -237,13 +237,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "contact_person": {
-          "name": "contact_person",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
         "street": {
           "name": "street",
           "type": "text",
@@ -272,26 +265,12 @@
           "notNull": true,
           "default": "''"
         },
-        "email": {
-          "name": "email",
+        "customer_reference": {
+          "name": "customer_reference",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
-        },
-        "default_billing_mode": {
-          "name": "default_billing_mode",
-          "type": "billing_mode",
-          "typeSchema": "public",
-          "primaryKey": false,
           "notNull": true,
-          "default": "'invoiced'"
-        },
-        "tax_identifiers": {
-          "name": "tax_identifiers",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
+          "default": "''"
         },
         "created_at": {
           "name": "created_at",
@@ -313,153 +292,7 @@
         }
       },
       "policies": {},
-      "checkConstraints": {
-        "customers_business_only_check": {
-          "name": "customers_business_only_check",
-          "value": "\"customers\".\"kind\" = 'business' OR (\"customers\".\"contact_person\" = '' AND \"customers\".\"tax_identifiers\" = '[]'::jsonb)"
-        },
-        "customers_email_check": {
-          "name": "customers_email_check",
-          "value": "\"customers\".\"email\" IS NULL OR \"customers\".\"email\" <> ''"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.dismissals": {
-      "name": "dismissals",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "transaction_id": {
-          "name": "transaction_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dismissed_by": {
-          "name": "dismissed_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dismissed_at": {
-          "name": "dismissed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "restored_by": {
-          "name": "restored_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "restored_at": {
-          "name": "restored_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "dismissals_transaction_idx": {
-          "name": "dismissals_transaction_idx",
-          "columns": [
-            {
-              "expression": "transaction_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "dismissals_one_in_force_key": {
-          "name": "dismissals_one_in_force_key",
-          "columns": [
-            {
-              "expression": "transaction_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"dismissals\".\"restored_at\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "dismissals_transaction_id_transactions_id_fk": {
-          "name": "dismissals_transaction_id_transactions_id_fk",
-          "tableFrom": "dismissals",
-          "tableTo": "transactions",
-          "columnsFrom": [
-            "transaction_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "dismissals_dismissed_by_users_id_fk": {
-          "name": "dismissals_dismissed_by_users_id_fk",
-          "tableFrom": "dismissals",
-          "tableTo": "users",
-          "columnsFrom": [
-            "dismissed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "dismissals_restored_by_users_id_fk": {
-          "name": "dismissals_restored_by_users_id_fk",
-          "tableFrom": "dismissals",
-          "tableTo": "users",
-          "columnsFrom": [
-            "restored_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "dismissals_reason_check": {
-          "name": "dismissals_reason_check",
-          "value": "btrim(\"dismissals\".\"reason\") <> ''"
-        },
-        "dismissals_restore_check": {
-          "name": "dismissals_restore_check",
-          "value": "(\"dismissals\".\"restored_by\" IS NULL) = (\"dismissals\".\"restored_at\" IS NULL)"
-        }
-      },
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.exemptions": {
@@ -837,6 +670,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "due_on": {
+          "name": "due_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "stations": {
+          "name": "stations",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "buyer": {
           "name": "buyer",
           "type": "jsonb",
@@ -956,7 +801,7 @@
         },
         "invoices_state_check": {
           "name": "invoices_state_check",
-          "value": "CASE \"invoices\".\"state\"\n        WHEN 'draft' THEN num_nonnulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"logo_id\", \"invoices\".\"payment_term_days\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n        ELSE num_nulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n      END"
+          "value": "CASE \"invoices\".\"state\"\n        WHEN 'draft' THEN num_nonnulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"logo_id\", \"invoices\".\"payment_term_days\", \"invoices\".\"due_on\", \"invoices\".\"stations\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n        ELSE num_nulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n      END"
         }
       },
       "isRLSEnabled": false

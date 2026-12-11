@@ -33,6 +33,7 @@ import {
   exemptions,
   type FrozenBuyer,
   type FrozenSeller,
+  type FrozenStation,
   invoiceLines,
   invoices,
   logos,
@@ -44,6 +45,7 @@ import {
 import { type InvoiceDocument, type Logo, renderInvoicePdf } from '../documents/invoice-pdf.ts'
 import { germany, type MissingForIssue } from '../jurisdiction/germany.ts'
 import { assignNumber } from './number-ranges.ts'
+import { dueDate, epcQrPayload } from './payment.ts'
 import { type InvoiceTotals, invoiceTotals, type PricedLine, priceLines } from './pricing.ts'
 import { tariffResolution } from './tariffs.ts'
 
@@ -95,6 +97,8 @@ export type InvoiceView = {
    * issued Invoice. Absent where the Operator has set none.
    */
   paymentTermDays: number | null
+  /** The due date of an issued Invoice: its date plus the payment term. */
+  dueOn: Day | null
   /** The Customer: as of now on a Draft, as frozen on an issued Invoice. */
   customer: FrozenBuyer
   /** The Operator: as of now on a Draft, as frozen on an issued Invoice. */
@@ -155,7 +159,50 @@ const buyerOf = (customer: typeof customers.$inferSelect): FrozenBuyer => ({
   postalCode: customer.postalCode,
   city: customer.city,
   country: customer.country,
+  customerReference: customer.customerReference,
 })
+
+/**
+ * The Stations of the lines in the order of the lines, each once with its
+ * Location as the Transaction copies hold it.
+ */
+function stationsOf(
+  lines: readonly {
+    stationName: string
+    locationName: string | null
+    locationStreet: string | null
+    locationPostalCode: string | null
+    locationCity: string | null
+    locationCountry: string | null
+  }[],
+): FrozenStation[] {
+  const stations = new Map<string, FrozenStation>()
+  for (const line of lines) {
+    const parts = [
+      line.locationName,
+      line.locationStreet,
+      line.locationPostalCode,
+      line.locationCity,
+      line.locationCountry,
+    ]
+    const station: FrozenStation = {
+      name: line.stationName,
+      location: parts.every((part) => part === null)
+        ? null
+        : {
+            name: line.locationName ?? '',
+            street: line.locationStreet ?? '',
+            postalCode: line.locationPostalCode ?? '',
+            city: line.locationCity ?? '',
+            country: line.locationCountry ?? '',
+          },
+    }
+    // A Station whose Location changed between two of its Transactions is named with both.
+    const key = JSON.stringify(station)
+    if (!stations.has(key)) stations.set(key, station)
+  }
+  return [...stations.values()]
+}
 
 type InvoiceRow = Omit<typeof invoices.$inferSelect, 'pdf'>
 
@@ -171,6 +218,11 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
       startedAt: transactions.startedAt,
       endedAt: transactions.endedAt,
       stationName: transactions.stationName,
+      locationName: transactions.locationName,
+      locationStreet: transactions.locationStreet,
+      locationPostalCode: transactions.locationPostalCode,
+      locationCity: transactions.locationCity,
+      locationCountry: transactions.locationCountry,
       meterStartWh: transactions.meterStartWh,
       meterStopWh: transactions.meterStopWh,
       citrineosTotalKwh: transactions.citrineosTotalKwh,
@@ -223,6 +275,8 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
   ]
   return {
     lines,
+    // Of the lines a document prints: those that have an amount.
+    stations: stationsOf(lines.filter((line) => line.priced)),
     totals: invoiceTotals(lines),
     seller,
     logo,
@@ -263,6 +317,22 @@ function documentOf(
     seller: content.seller,
     logo: content.logo,
     buyer: content.buyer,
+    stations: content.stations,
+    payment: {
+      termDays: content.paymentTermDays,
+      dueOn:
+        issue && content.paymentTermDays !== null
+          ? dueDate(issue.issuedOn, content.paymentTermDays)
+          : null,
+      epcQrPayload: issue
+        ? epcQrPayload({
+            bank: content.seller.bank,
+            currency: germany.currency,
+            totalCents: content.totals.grossCents,
+            reference: issue.number,
+          })
+        : null,
+    },
     lines: content.lines.flatMap((line) =>
       line.priced && line.endedAt && line.meterStartWh !== null && line.meterStopWh !== null
         ? [
@@ -403,6 +473,7 @@ export function invoicing(db: Database, clock: Clock) {
           ...base,
           issuedBy: null,
           paymentTermDays: content.paymentTermDays,
+          dueOn: null,
           customer: content.buyer,
           operator: content.seller,
           lines: content.lines.map(lineView),
@@ -427,6 +498,7 @@ export function invoicing(db: Database, clock: Clock) {
         ...base,
         issuedBy: issuer?.displayName ?? null,
         paymentTermDays: invoice.paymentTermDays,
+        dueOn: invoice.dueOn,
         customer: invoice.buyer,
         operator: invoice.seller,
         lines: frozen.map((line) => ({
@@ -550,9 +622,8 @@ export function invoicing(db: Database, clock: Clock) {
             .where(eq(invoiceLines.id, line.lineId))
         }
 
-        const pdf = await renderInvoicePdf(
-          documentOf(invoice, content, { number, issuedOn }, clock.timeZone),
-        )
+        const document = documentOf(invoice, content, { number, issuedOn }, clock.timeZone)
+        const pdf = await renderInvoicePdf(document)
         await tx
           .update(invoices)
           .set({
@@ -569,6 +640,8 @@ export function invoicing(db: Database, clock: Clock) {
             seller: content.seller,
             logoId: content.logo?.id ?? null,
             paymentTermDays: content.paymentTermDays,
+            dueOn: document.payment.dueOn,
+            stations: content.stations,
             buyer: content.buyer,
             totalGrossCents: content.totals.grossCents,
             totalVatCents: content.totals.vatCents,

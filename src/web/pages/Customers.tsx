@@ -20,6 +20,7 @@ export type CustomerData = Address & {
   email: string | null
   defaultBillingMode: 'invoiced'
   taxIdentifiers: { scheme: string; value: string }[]
+  customerReference: string
 }
 
 const blank: CustomerData = {
@@ -33,6 +34,7 @@ const blank: CustomerData = {
   email: null,
   defaultBillingMode: 'invoiced',
   taxIdentifiers: [],
+  customerReference: '',
 }
 
 /** The one tax identifier a Customer can have: the VAT ID of a business. */
@@ -144,6 +146,16 @@ export function CustomerForm({
         value={data.defaultBillingMode}
         onChange={(defaultBillingMode) => setData({ ...data, defaultBillingMode })}
       />
+      <Field label={t('customers.customerReference')} hint={t('customers.customerReferenceHint')}>
+        {(id) => (
+          <Input
+            id={id}
+            maxLength={200}
+            value={data.customerReference}
+            onChange={(event) => setData({ ...data, customerReference: event.target.value })}
+          />
+        )}
+      </Field>
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <Button type="submit" disabled={pending}>
           {submitLabel}

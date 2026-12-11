@@ -20,16 +20,16 @@ import {
   transactions,
 } from '../db/schema.ts'
 import { germany } from '../jurisdiction/germany.ts'
-import { address, day, id, name } from './inputs.ts'
+import { address, day, id, line, name } from './inputs.ts'
 import { procedure, refuse, router } from './trpc.ts'
 
 /** The Billing Modes that can be chosen: only invoiced until receipt-only Assignments exist. */
 const billingMode = z.enum(['invoiced'])
 
 /**
- * The master data of a Customer (spec section 2.1), without document language
- * and Customer Reference. What only a business has is dropped for a private
- * person: the contact person and the tax identifiers.
+ * The master data of a Customer (spec section 2.1), without document
+ * language. What only a business has is dropped for a private person: the
+ * contact person and the tax identifiers.
  */
 const masterData = z
   .object({
@@ -53,6 +53,8 @@ const masterData = z
       )
       .max(germany.customerTaxIdentifierSchemes.length)
       .default([]),
+    /** The Customer Reference: free text, for either kind; empty for none. */
+    customerReference: line.default(''),
   })
   .transform((data) => ({
     ...data,
