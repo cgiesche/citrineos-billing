@@ -3,7 +3,10 @@ import type { GraphqlTransport } from '../../src/server/citrineos/adapter.ts'
 import { loadCitrineosFixture } from './citrineos-fixtures.ts'
 
 type Row = Record<string, unknown>
-type Tables = Record<'Transactions' | 'Authorizations' | 'ChargingStations' | 'Locations', Row[]>
+type Tables = Record<
+  'Transactions' | 'Authorizations' | 'ChargingStations' | 'Locations' | 'OCPPMessages',
+  Row[]
+>
 
 /** The rows the capture recorded, by table. */
 export function recordedTables(version: string): Tables {
@@ -14,6 +17,7 @@ export function recordedTables(version: string): Tables {
     Authorizations: rows('authorizations', 'Authorizations'),
     ChargingStations: rows('stations', 'ChargingStations'),
     Locations: rows('locations', 'Locations'),
+    OCPPMessages: rows('ocpp-messages', 'OCPPMessages'),
   }
 }
 
@@ -45,8 +49,8 @@ export function withoutField(
  * Stands in for the Hasura of a recorded CitrineOS version: it checks each
  * query against the recorded introspection result, as Hasura would, and
  * answers it from the given rows (by default the recorded ones). Of Hasura's
- * filters it knows `where: {column: {_eq: value}}` and `order_by` on columns;
- * a query that needs more fails. An altered introspection result makes it the
+ * filters it knows `where: {column: {_eq: value}}`, `_has_key` on a JSON
+ * column and `order_by` on columns; a query that needs more fails. An altered introspection result makes it the
  * Hasura of a CitrineOS whose schema has moved on.
  */
 export function fakeHasura(
@@ -58,19 +62,35 @@ export function fakeHasura(
   /** Every query received, oldest first. */
   const queries: string[] = []
 
-  const table = (rows: Row[]) => (args: { where?: Row; order_by?: Row | Row[] }) => {
+  /** The `id` of every row the latest query got of a table. */
+  const answered = new Map<string, unknown[]>()
+
+  const matches: Record<string, (value: unknown, operand: unknown) => boolean> = {
+    _eq: (value, operand) => value === operand,
+    _has_key: (value, operand) =>
+      typeof value === 'object' && value !== null && Object.hasOwn(value, operand as string),
+  }
+
+  const table = (name: string, rows: Row[]) => (args: { where?: Row; order_by?: Row | Row[] }) => {
     const { where = {}, order_by: orderBy = [], ...others } = args
     if (Object.keys(others).length > 0) {
       throw new Error(`the fake Hasura does not know ${Object.keys(others).join(', ')}`)
     }
     let found = rows
     for (const [column, condition] of Object.entries(where)) {
-      const operators = Object.keys(condition as Row)
-      if (operators.length !== 1 || operators[0] !== '_eq') {
-        throw new Error(`the fake Hasura only filters with _eq, not ${operators.join(', ')}`)
+      const [[operator, operand] = [], ...more] = Object.entries(condition as Row)
+      const match = operator === undefined ? undefined : matches[operator]
+      if (!match || more.length > 0) {
+        throw new Error(
+          `the fake Hasura filters with one of ${Object.keys(matches).join(', ')}, not ${Object.keys(condition as Row).join(', ')}`,
+        )
       }
-      found = found.filter((row) => row[column] === (condition as Row)._eq)
+      found = found.filter((row) => match(row[column], operand))
     }
+    answered.set(
+      name,
+      found.map((row) => row.id),
+    )
     const order = [orderBy].flat().flatMap((entry) => Object.entries(entry))
     return [...found].sort((a, b) => {
       for (const [column, direction] of order) {
@@ -87,11 +107,17 @@ export function fakeHasura(
     const problems = validate(schema, document)
     if (problems.length > 0) return { errors: problems.map(({ message }) => ({ message })) }
     const rootValue = Object.fromEntries(
-      Object.entries(tables).map(([name, rows]) => [name, table(rows)]),
+      Object.entries(tables).map(([name, rows]) => [name, table(name, rows)]),
     )
     const result = await execute({ schema, document, rootValue })
     return JSON.parse(JSON.stringify(result))
   }
 
-  return { transport, queries, tables }
+  return {
+    transport,
+    queries,
+    tables,
+    /** The `id` of every row the latest query of a table found, before ordering. */
+    answered: (name: keyof Tables) => answered.get(name) ?? [],
+  }
 }

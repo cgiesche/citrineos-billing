@@ -85,6 +85,9 @@ export const en: Partially<Messages> = {
     transactionOnDraft: 'This Transaction is on a Draft. Delete the Draft first.',
     transactionAlreadyDismissed: 'This Transaction is already dismissed.',
     transactionNotDismissed: 'This Transaction is not dismissed.',
+    transactionNotHeld: 'This Transaction is not held.',
+    transactionNotReleasable:
+      'This Transaction cannot be released: a meter reading is missing, or the end reading is below the start reading. It can only be dismissed.',
     priceVersionOnIssuedInvoice:
       'An Invoice has been issued with this price. It can no longer be changed or deleted.',
     tariffIsDefault:
@@ -132,6 +135,21 @@ export const en: Partially<Messages> = {
     dismissReason: 'Reason',
     restore: 'Restore',
     dismissedBy: '{{reason}} ({{user}}, {{time}})',
+    holdReasons: {
+      readingMissing: 'A meter reading is missing.',
+      readingsBackwards: 'The end reading is below the start reading.',
+      totalContradicts:
+        'The reading difference is more than 0.01 kWh away from the total CitrineOS reports.',
+    },
+    citrineosTotal: 'CitrineOS reports {{total}} kWh.',
+    releasedBy: 'Released by {{user}}, {{time}}. Reason for the hold:',
+    release: 'Release',
+    releaseTitle: 'Release Transaction',
+    releaseIntro:
+      'The release accepts the reading difference as the quantity: {{quantity}} kWh. A quantity is never entered by hand. The User and the time are recorded; a release cannot be taken back, but the Transaction can still be dismissed.',
+    releaseStale: 'If a later sync brings other readings, the release does not count for them.',
+    heldHint:
+      'Held: the quantity is in doubt, so the Transaction reaches no Draft. It leaves this condition by itself once a sync brings consistent data. With both readings, not running backwards, you can release it; otherwise only dismiss it.',
     notPriceableHint:
       'Not priceable: the Tariff of the Assignment has no price for the start day. Such Transactions reach no Draft until a price is added under “Tariffs”.',
   },
@@ -149,6 +167,15 @@ export const en: Partially<Messages> = {
     assignTitle: 'Assign {{label}}',
     exemptTitle: 'Exempt {{label}}',
     noCustomers: 'There are no Customers yet. Create one under “Customers” first.',
+    withoutAuthorization: 'Without an Authorization',
+    noRawToken: 'no token recorded',
+    withoutAuthorizationHint:
+      'Transactions without an Authorization were started with a token CitrineOS does not know. They can be neither assigned nor exempted, only dismissed. Create the Authorization in CitrineOS so that future Transactions of this token can be assigned.',
+    dismissGroupTitle: 'Dismiss Transactions without an Authorization',
+    dismissGroupIntro_one:
+      'Dismisses the one Unassigned Transaction of this token ({{token}}). The reason, the User and the time are recorded.',
+    dismissGroupIntro_other:
+      'Dismisses the {{count}} Unassigned Transactions of this token ({{token}}). The reason, the User and the time are recorded.',
   },
   customers: {
     companyName: 'Company name',

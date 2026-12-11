@@ -28,7 +28,9 @@ const dismissable: readonly TransactionCondition[] = [
 
 /**
  * The copied Transactions with the condition each is in, filtered by
- * condition, with "dismiss" and "restore"; and the button that syncs.
+ * condition, with "dismiss", "restore" and "release"; and the button that
+ * syncs. A held or released Transaction says what puts its quantity in doubt.
+ * Nothing here enters or edits a quantity.
  */
 export function Transactions() {
   const { t } = useTranslation()
@@ -43,6 +45,7 @@ export function Transactions() {
   const sync = useSyncNow()
   const restore = useMutation(api.transactions.restore.mutationOptions())
   const [dismissing, setDismissing] = useState<string>()
+  const [releasing, setReleasing] = useState<{ id: string; quantityWh: number }>()
 
   return (
     <>
@@ -140,6 +143,21 @@ export function Transactions() {
                 ) : (
                   t(`transactions.conditions.${transaction.condition}`)
                 )}
+                {transaction.hold && (
+                  <span className="block max-w-xs text-xs">
+                    {transaction.hold.release &&
+                      `${t('transactions.releasedBy', {
+                        user: transaction.hold.release.releasedBy,
+                        time: format.time(transaction.hold.release.releasedAt),
+                      })} `}
+                    {t(`transactions.holdReasons.${transaction.hold.reason}`)}
+                    {transaction.hold.reason === 'totalContradicts' &&
+                      transaction.citrineosTotalKwh !== null &&
+                      ` ${t('transactions.citrineosTotal', {
+                        total: format.kwh(String(transaction.citrineosTotalKwh)),
+                      })}`}
+                  </span>
+                )}
                 {transaction.condition === 'dismissed' && transaction.dismissal && (
                   <span className="block text-xs">
                     {t('transactions.dismissedBy', {
@@ -161,14 +179,28 @@ export function Transactions() {
                   {t('transactions.restore')}
                 </Button>
               ) : dismissable.includes(transaction.condition) ? (
-                <Button
-                  key="dismiss"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setDismissing(transaction.id)}
-                >
-                  {t('transactions.dismiss')}
-                </Button>
+                <span key="actions" className="inline-flex gap-2">
+                  {transaction.condition === 'held' &&
+                    transaction.hold?.releasable &&
+                    transaction.meterStartWh !== null &&
+                    transaction.meterStopWh !== null && (
+                      <Button
+                        size="sm"
+                        onClick={() =>
+                          setReleasing({
+                            id: transaction.id,
+                            quantityWh:
+                              (transaction.meterStopWh ?? 0) - (transaction.meterStartWh ?? 0),
+                          })
+                        }
+                      >
+                        {t('transactions.release')}
+                      </Button>
+                    )}
+                  <Button variant="outline" size="sm" onClick={() => setDismissing(transaction.id)}>
+                    {t('transactions.dismiss')}
+                  </Button>
+                </span>
               ) : (
                 ''
               ),
@@ -178,11 +210,62 @@ export function Transactions() {
         {transactions.data?.some((transaction) => transaction.condition === 'notPriceable') && (
           <p className="mt-4 text-xs text-muted-foreground">{t('transactions.notPriceableHint')}</p>
         )}
+        {transactions.data?.some((transaction) => transaction.condition === 'held') && (
+          <p className="mt-4 text-xs text-muted-foreground">{t('transactions.heldHint')}</p>
+        )}
       </Card>
+      {releasing && (
+        <ReleaseDialog
+          transactionId={releasing.id}
+          quantityWh={releasing.quantityWh}
+          onClose={() => setReleasing(undefined)}
+        />
+      )}
       {dismissing && (
         <DismissDialog transactionId={dismissing} onClose={() => setDismissing(undefined)} />
       )}
     </>
+  )
+}
+
+/**
+ * Releases a Held Transaction. It shows the quantity the release accepts, the
+ * reading difference, and offers nothing to change it.
+ */
+function ReleaseDialog({
+  transactionId,
+  quantityWh,
+  onClose,
+}: {
+  transactionId: string
+  quantityWh: number
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const format = useFormat()
+  const failureText = useFailureText()
+  const release = useMutation(api.transactions.release.mutationOptions({ onSuccess: onClose }))
+
+  return (
+    <Dialog title={t('transactions.releaseTitle')} onClose={onClose}>
+      <p className="mb-2 text-sm text-muted-foreground">
+        {t('transactions.releaseIntro', { quantity: format.reading(quantityWh) })}
+      </p>
+      <p className="mb-4 text-sm text-muted-foreground">{t('transactions.releaseStale')}</p>
+      <div className="flex gap-2">
+        <Button disabled={release.isPending} onClick={() => release.mutate({ id: transactionId })}>
+          {t('transactions.release')}
+        </Button>
+        <Button variant="outline" disabled={release.isPending} onClick={onClose}>
+          {t('common.cancel')}
+        </Button>
+      </div>
+      {release.isError && (
+        <div className="mt-4">
+          <Notice tone="error">{failureText(release.error)}</Notice>
+        </div>
+      )}
+    </Dialog>
   )
 }
 
