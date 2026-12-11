@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray, isNull, not } from 'drizzle-orm'
+import type { BillingMode } from '../../shared/billing-mode.ts'
 import { refuse } from '../api/trpc.ts'
 import type { SessionUser } from '../auth/sessions.ts'
 import { dayOf } from '../billing/rules.ts'
@@ -291,7 +292,7 @@ export type DiscrepancyValueView =
       /** As the Customer is named now. */
       customerName: string
       customerNumber: number | null
-      billingMode: 'invoiced' | 'receiptOnly'
+      billingMode: BillingMode
     }
 
 export type DiscrepancyView = {

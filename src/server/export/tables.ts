@@ -1,3 +1,4 @@
+import type { PriceKind } from '../../shared/price-kind.ts'
 import type { Day, Period } from '../billing/rules.ts'
 import type {
   FrozenBuyer,
@@ -99,7 +100,7 @@ export type ExportInvoice = {
   period: Period
   buyer: FrozenBuyer
   taxRegime: string
-  priceKind: 'gross' | 'net'
+  priceKind: PriceKind
   currency: string
   totalNetCents: number
   totalVatCents: number

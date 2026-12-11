@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
 import { useFailureText } from '@/lib/refusal'
+import type { BillingMode } from '../../shared/billing-mode.ts'
 
 /** The old or the new value of a Discrepancy, as the API hands it out. */
 type Value =
@@ -20,7 +21,7 @@ type Value =
       kind: 'assigned'
       customerName: string
       customerNumber: number | null
-      billingMode: 'invoiced' | 'receiptOnly'
+      billingMode: BillingMode
     }
 
 export type Discrepancy = {

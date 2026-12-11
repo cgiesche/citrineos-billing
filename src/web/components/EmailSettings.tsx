@@ -9,6 +9,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
 import { useLanguage } from '@/lib/jurisdiction'
 import { useFailureText } from '@/lib/refusal'
+import { languages } from '../../shared/i18n/index.ts'
 
 type Settings = { replyTo: string; bcc: string; signatures: { de: string; en: string } }
 
@@ -93,7 +94,7 @@ function SettingsForm({
           />
         )}
       </Field>
-      {(['de', 'en'] as const).map((language) => (
+      {languages.map((language) => (
         <div key={language}>
           <Field
             label={t(`delivery.settings.signatures.${language}`)}

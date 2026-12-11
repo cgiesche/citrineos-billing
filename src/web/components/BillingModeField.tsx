@@ -1,8 +1,9 @@
 import { useTranslation } from 'react-i18next'
 import { Field } from '@/components/Field'
 import { Select } from '@/components/ui/input'
+import type { BillingMode } from '../../shared/billing-mode.ts'
 
-export type BillingMode = 'invoiced' | 'receiptOnly'
+export type { BillingMode }
 
 /** The choice of a Billing Mode: invoiced or receipt-only. */
 export function BillingModeField({

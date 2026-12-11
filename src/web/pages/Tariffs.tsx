@@ -11,6 +11,7 @@ import { Input, Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
 import { useFailureText } from '@/lib/refusal'
+import type { PriceKind } from '../../shared/price-kind.ts'
 
 /** The Tariffs with the prices in force today, and the form that creates one. */
 export function Tariffs() {
@@ -20,7 +21,7 @@ export function Tariffs() {
   const failureText = useFailureText()
   const tariffs = useQuery(api.tariffs.list.queryOptions())
   const [name, setName] = useState('')
-  const [priceKind, setPriceKind] = useState<'gross' | 'net'>('gross')
+  const [priceKind, setPriceKind] = useState<PriceKind>('gross')
   const create = useMutation(
     api.tariffs.create.mutationOptions({
       onSuccess: (tariff) => navigate(`/tariffs/${tariff.id}`),

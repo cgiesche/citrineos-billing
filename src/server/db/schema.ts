@@ -20,9 +20,12 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core'
+import { billingModes } from '../../shared/billing-mode.ts'
 import type { CostBasisMethod } from '../../shared/cost-basis.ts'
+import { type CustomerKind, customerKinds } from '../../shared/customer-kind.ts'
 import type { Language } from '../../shared/i18n/index.ts'
 import { type MeteringStatement, meteringStatements } from '../../shared/metering-statement.ts'
+import { priceKinds } from '../../shared/price-kind.ts'
 import type { DiscrepancyCause, DiscrepancyValue } from '../discrepancies/rules.ts'
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
@@ -184,12 +187,12 @@ export const syncStatus = pgTable(
   (t) => [check('sync_status_single_row_check', sql`${t.id}`)],
 )
 
-export const customerKind = pgEnum('customer_kind', ['private', 'business'])
+export const customerKind = pgEnum('customer_kind', customerKinds)
 
 /** Customer Numbers run from 10001; a sequence never hands a number out again. */
 export const customerNumbers = pgSequence('customer_number_seq', { startWith: 10001 })
 
-export const billingMode = pgEnum('billing_mode', ['invoiced', 'receiptOnly'])
+export const billingMode = pgEnum('billing_mode', billingModes)
 
 /** An identifier of a party under a scheme its Jurisdiction declares. */
 export type PartyIdentifier = { scheme: string; value: string }
@@ -424,7 +427,7 @@ export const releases = pgTable(
 )
 
 /** Whether the prices of a Tariff are gross or net; set at creation, never changed (ADR 0003). */
-export const priceKind = pgEnum('price_kind', ['gross', 'net'])
+export const priceKind = pgEnum('price_kind', priceKinds)
 
 /**
  * A Tariff. Exactly one is the default at all times: a migration creates it,
@@ -620,7 +623,7 @@ export type FrozenSeller = FrozenParty & {
  */
 export type FrozenBuyer = FrozenParty & {
   customerNumber: number
-  kind: 'private' | 'business'
+  kind: CustomerKind
   /** Of a business: its contact person; empty for none. */
   contactPerson?: string
   /** The buyer identifiers of the model, as the Jurisdiction declares them; a private person has none. */

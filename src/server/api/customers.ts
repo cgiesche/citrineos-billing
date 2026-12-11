@@ -1,7 +1,9 @@
 import { TRPCError } from '@trpc/server'
 import { and, asc, eq, ilike, isNotNull, isNull, min, not, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { billingModes } from '../../shared/billing-mode.ts'
 import { coreCostBasisMethods } from '../../shared/cost-basis.ts'
+import { customerKinds } from '../../shared/customer-kind.ts'
 import { languages } from '../../shared/i18n/index.ts'
 import { claimPeriod } from '../billing/authorization-entries.ts'
 import {
@@ -49,7 +51,7 @@ import {
 import { address, day, id, line, name } from './inputs.ts'
 import { procedure, refuse, router } from './trpc.ts'
 
-const billingMode = z.enum(['invoiced', 'receiptOnly'])
+const billingMode = z.enum(billingModes)
 
 /** A Cost Basis method by its code; which ones the instance offers is checked against the Jurisdiction. */
 const costBasisMethod = z.string().max(50)
@@ -78,7 +80,7 @@ const receiptDetails = {
  */
 const masterData = z
   .object({
-    kind: z.enum(['private', 'business']),
+    kind: z.enum(customerKinds),
     name,
     contactPerson: z.string().trim().max(200).default(''),
     ...address,

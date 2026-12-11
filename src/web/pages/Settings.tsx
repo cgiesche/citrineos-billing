@@ -17,8 +17,7 @@ import { useCancellationInvoiceName } from '@/lib/jurisdiction'
 import { useFailureText } from '@/lib/refusal'
 import { cn } from '@/lib/utils'
 import { yearOf } from '../../shared/days.ts'
-
-type DocumentLanguage = 'de' | 'en'
+import { type Language, languages } from '../../shared/i18n/index.ts'
 
 type MasterData = {
   companyName: string
@@ -37,7 +36,7 @@ type MasterData = {
   bic: string
   bankName: string
   paymentTermDays: number | null
-  footerTexts: Record<DocumentLanguage, string>
+  footerTexts: Record<Language, string>
 }
 type StoredLogo = { mediaType: string; dataUrl: string }
 
@@ -49,8 +48,6 @@ type NumberRange = {
   nextCounter: number
   nextNumber: string
 }
-
-const documentLanguages: DocumentLanguage[] = ['de', 'en']
 
 /**
  * The business settings: company master data, logo, the Tax Regime, the two
@@ -249,7 +246,7 @@ function MasterDataForm({ initial }: { initial: MasterData }) {
 
       <Card title={t('settings.footer')} intro={t('settings.footerIntro')}>
         <div className="grid gap-4 sm:grid-cols-2">
-          {documentLanguages.map((language) => (
+          {languages.map((language) => (
             <Field key={language} label={t(`settings.footerTexts.${language}`)}>
               {(id) => (
                 <Textarea

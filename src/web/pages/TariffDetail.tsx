@@ -12,6 +12,7 @@ import { api } from '@/lib/api'
 import { centsAsInput, parseCents, useFormat } from '@/lib/format'
 import { useCurrency } from '@/lib/jurisdiction'
 import { useFailureText } from '@/lib/refusal'
+import type { PriceKind } from '../../shared/price-kind.ts'
 import { NotFound } from './NotFound.tsx'
 
 type PriceVersion = {
@@ -180,7 +181,7 @@ function PriceVersions({
   versions,
 }: {
   tariffId: string
-  priceKind: 'gross' | 'net'
+  priceKind: PriceKind
   versions: PriceVersion[]
 }) {
   const { t } = useTranslation()
