@@ -76,13 +76,11 @@ export const en: Partially<Messages> = {
   refusals: {
     assignmentOnIssuedInvoice:
       'Transactions of this Assignment are on an issued Invoice. It can no longer be deleted.',
-    assignmentOnDraft: 'Transactions of this Assignment are on a Draft. Delete the Draft first.',
     assignmentLeavesIssuedTransaction:
       'Transactions of this Assignment are on an issued Invoice. The Assignment must keep covering them: it can end no earlier than the day of the last of them.',
     assignmentEndsBeforeItStarts: 'The Assignment ends before it starts.',
     transactionOnIssuedDocument:
       'This Transaction is on an issued Invoice. It cannot be dismissed.',
-    transactionOnDraft: 'This Transaction is on a Draft. Delete the Draft first.',
     transactionAlreadyDismissed: 'This Transaction is already dismissed.',
     transactionNotDismissed: 'This Transaction is not dismissed.',
     transactionNotHeld: 'This Transaction is not held.',
@@ -374,7 +372,16 @@ export const en: Partially<Messages> = {
     blockers: {
       customerName: 'The name of the Customer is missing.',
       paymentTerm: 'The payment term is missing.',
+      lineWithoutAmount:
+        'The Draft has a blocked line. Fix the cause or remove the line from the Draft.',
     },
+    blockedLine: 'blocked line',
+    blockedHeld: 'Blocked: the Transaction is held. {{reason}}',
+    blockedNoPrice: 'Blocked: the Transaction has no price for its start day.',
+    removeLine: 'Remove',
+    refreshHint:
+      'The Billing Period has Uninvoiced Transactions of this Customer that are not on the Draft (count: {{count}}).',
+    refresh: 'Refresh Draft',
     flatFee: 'Flat fee (gross)',
     invoice: 'Invoice',
     cancellationInvoice: 'Cancellation Invoice',

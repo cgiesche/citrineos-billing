@@ -10,6 +10,7 @@ import {
   syncStatus,
   transactions,
 } from '../db/schema.ts'
+import { settleDrafts } from '../invoicing/drafts.ts'
 
 /** What a sync did: Transactions newly copied, Authorizations and Stations seen. */
 export type SyncResult = { transactions: number; authorizations: number; stations: number }
@@ -46,7 +47,13 @@ const proposed = (column: AnyColumn) => sql.raw(`excluded."${column.name}"`)
  * carries no User. A Postgres advisory lock, held for the length of a sync,
  * keeps two from overlapping, also across processes.
  */
-export function syncOperation(db: Database, citrineos: CitrineosReader, now: () => Date) {
+export function syncOperation(
+  db: Database,
+  citrineos: CitrineosReader,
+  now: () => Date,
+  /** Decides the start day of a Transaction, and so what a Draft keeps of what the sync changed. */
+  timeZone: string,
+) {
   return {
     /**
      * Checks CitrineOS's schema, then copies what CitrineOS holds into the
@@ -75,7 +82,12 @@ export function syncOperation(db: Database, citrineos: CitrineosReader, now: () 
           }
           const snapshot = await citrineos.read()
           // A savepoint: a copy that fails halfway is undone, and the reason can still be stored.
-          const result = await tx.transaction((copying) => copy(copying, snapshot))
+          const result = await tx.transaction(async (copying) => {
+            const copied = await copy(copying, snapshot)
+            // A Transaction whose quantity dropped to zero leaves its Draft (spec section 3.4).
+            await settleDrafts(copying, timeZone)
+            return copied
+          })
           await record({ lastSuccessAt: now(), problem: null })
           return { outcome: 'done', ...result }
         } catch (error) {

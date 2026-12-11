@@ -97,8 +97,6 @@ export const de = {
       'Eine Zuordnung nennt diesen Tarif. Geben Sie ihr zuerst einen anderen Tarif.',
     assignmentOnIssuedInvoice:
       'Ladevorgänge dieser Zuordnung stehen auf einer ausgestellten Rechnung. Sie kann nicht mehr gelöscht werden.',
-    assignmentOnDraft:
-      'Ladevorgänge dieser Zuordnung stehen auf einem Entwurf. Löschen Sie zuerst den Entwurf.',
     assignmentLeavesIssuedTransaction:
       'Ladevorgänge dieser Zuordnung stehen auf einer ausgestellten Rechnung. Die Zuordnung muss diese Ladevorgänge weiter abdecken: Sie kann frühestens am Tag des letzten von ihnen enden.',
     assignmentEndsBeforeItStarts: 'Das Ende der Zuordnung liegt vor ihrem Beginn.',
@@ -107,8 +105,6 @@ export const de = {
       'Der Zeitraum überschneidet sich mit einer anderen Zuordnung oder Befreiung dieser Autorisierung.',
     transactionOnIssuedDocument:
       'Dieser Ladevorgang steht auf einer ausgestellten Rechnung. Er kann nicht verworfen werden.',
-    transactionOnDraft:
-      'Dieser Ladevorgang steht auf einem Entwurf. Löschen Sie zuerst den Entwurf.',
     transactionAlreadyDismissed: 'Dieser Ladevorgang ist bereits verworfen.',
     transactionNotDismissed: 'Dieser Ladevorgang ist nicht verworfen.',
     transactionNotHeld: 'Dieser Ladevorgang ist nicht zurückgehalten.',
@@ -457,7 +453,6 @@ export const de = {
     unitPrice: 'Preis je kWh (brutto)',
     flatFee: 'Pauschale (brutto)',
     amount: 'Betrag (brutto)',
-    noAmount: 'kein Betrag',
     review: 'Prüfen',
     preview: 'Vorschau',
     openPreview: 'Vorschau öffnen',
@@ -476,8 +471,15 @@ export const de = {
       customerAddress: 'Die Anschrift des Kunden ist unvollständig.',
       paymentTerm: 'Das Zahlungsziel fehlt.',
       lineWithoutAmount:
-        'Ein Ladevorgang hat keinen Betrag mehr, weil sein Preis oder seine Zählerstände fehlen.',
+        'Der Entwurf hat eine gesperrte Zeile. Beheben Sie die Ursache oder entfernen Sie die Zeile vom Entwurf.',
     },
+    blockedLine: 'gesperrte Zeile',
+    blockedHeld: 'Gesperrt: Der Ladevorgang ist zurückgehalten. {{reason}}',
+    blockedNoPrice: 'Gesperrt: Der Ladevorgang hat keinen Preis für seinen Starttag.',
+    removeLine: 'Entfernen',
+    refreshHint:
+      'Im Abrechnungszeitraum gibt es nicht abgerechnete Ladevorgänge dieses Kunden, die nicht auf dem Entwurf stehen (Anzahl: {{count}}).',
+    refresh: 'Entwurf aktualisieren',
     deleteDraft: 'Entwurf löschen',
     issued: 'Ausgestellte Rechnungen',
     noIssued: 'Noch keine ausgestellten Rechnungen.',

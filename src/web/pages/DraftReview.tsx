@@ -11,7 +11,11 @@ import { useFormat } from '@/lib/format'
 import { useFailureText } from '@/lib/refusal'
 import { NotFound } from './NotFound.tsx'
 
-/** The review of a Draft: its lines and totals as of now, the preview, Issue and delete. */
+/**
+ * The review of a Draft: its lines and totals as of now, the preview, Issue
+ * and delete. A line can be removed and the Draft refreshed; nothing on it
+ * can be edited, and there is no free-text line (spec section 5.1).
+ */
 export function DraftReview() {
   const { id = '' } = useParams()
   const { t } = useTranslation()
@@ -27,8 +31,16 @@ export function DraftReview() {
     api.invoices.deleteDraft.mutationOptions({ onSuccess: () => navigate('/invoicing-run') }),
   )
 
+  const removeLine = useMutation(
+    api.invoices.removeLine.mutationOptions({
+      // The Draft went with its last line.
+      onSuccess: ({ draftDeleted }) => draftDeleted && navigate('/invoicing-run'),
+    }),
+  )
+  const refresh = useMutation(api.invoices.refresh.mutationOptions())
+
   // Once deleted, the Draft is gone before the browser has left this page.
-  if (remove.isSuccess || issue.isSuccess) return null
+  if (remove.isSuccess || issue.isSuccess || removeLine.data?.draftDeleted) return null
   if (invoice.isError) return <NotFound />
   if (!invoice.data) return <p className="text-sm text-muted-foreground">{t('app.loading')}</p>
   const { data } = invoice
@@ -85,6 +97,23 @@ export function DraftReview() {
         </div>
       )}
 
+      {data.refreshable > 0 && (
+        <div className="mb-5">
+          <Notice tone="warning">
+            <p>{t('invoices.refreshHint', { count: data.refreshable })}</p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="mt-2"
+              disabled={refresh.isPending}
+              onClick={() => refresh.mutate({ id })}
+            >
+              {t('invoices.refresh')}
+            </Button>
+          </Notice>
+        </div>
+      )}
+
       <Card title={t('invoices.lines')}>
         <DataTable
           empty={t('common.none')}
@@ -99,6 +128,7 @@ export function DraftReview() {
             { label: t('invoices.unitPrice'), align: 'right' },
             ...(withFlatFee ? [{ label: t('invoices.flatFee'), align: 'right' as const }] : []),
             { label: t('invoices.amount'), align: 'right' },
+            { label: '' },
           ]}
           rows={data.lines.map((line) => ({
             key: line.transactionId,
@@ -113,7 +143,26 @@ export function DraftReview() {
               line.quantity === null ? '–' : format.kwh(line.quantity),
               line.unitPrice === null ? '–' : format.price(line.unitPrice),
               ...(withFlatFee ? [line.flatFeeCents ? format.money(line.flatFeeCents) : '–'] : []),
-              line.amountCents === null ? t('invoices.noAmount') : format.money(line.amountCents),
+              line.amountCents === null ? (
+                <span key="blocked" className="block max-w-xs text-xs font-medium text-amber-900">
+                  {line.blockedBy?.reason === 'held'
+                    ? t('invoices.blockedHeld', {
+                        reason: t(`transactions.holdReasons.${line.blockedBy.hold}`),
+                      })
+                    : t('invoices.blockedNoPrice')}
+                </span>
+              ) : (
+                format.money(line.amountCents)
+              ),
+              <Button
+                key="remove"
+                variant="outline"
+                size="sm"
+                disabled={removeLine.isPending}
+                onClick={() => removeLine.mutate({ id, transactionId: line.transactionId })}
+              >
+                {t('invoices.removeLine')}
+              </Button>,
             ],
           }))}
         />
@@ -166,9 +215,11 @@ export function DraftReview() {
             </Button>
           </div>
         )}
-        {(issue.isError || remove.isError) && (
+        {(issue.isError || remove.isError || removeLine.isError || refresh.isError) && (
           <div className="mt-3">
-            <Notice tone="error">{failureText(issue.error ?? remove.error)}</Notice>
+            <Notice tone="error">
+              {failureText(issue.error ?? remove.error ?? removeLine.error ?? refresh.error)}
+            </Notice>
           </div>
         )}
       </Card>

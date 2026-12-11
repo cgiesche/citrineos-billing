@@ -19,6 +19,7 @@ import {
   tariffs,
   transactions,
 } from '../db/schema.ts'
+import { settleDrafts } from '../invoicing/drafts.ts'
 import { germany } from '../jurisdiction/germany.ts'
 import { address, day, id, line, name } from './inputs.ts'
 import { procedure, refuse, router } from './trpc.ts'
@@ -281,7 +282,7 @@ export const assignmentsRouter = router({
    * Assignment only the period and the Tariff can be changed. The period must keep covering every
    * Transaction of it that is on an issued Invoice, so it ends no earlier than
    * the day of the last one: what is issued keeps its Customer. A Transaction
-   * that is on a Draft holds it the same way until the Draft is gone.
+   * on a Draft that the period no longer covers leaves the Draft at once.
    */
   update: procedure
     .input(id.extend({ validFrom: day, validTo: day.nullish() }))
@@ -303,13 +304,14 @@ export const assignmentsRouter = router({
         if (refusal) return refuse(refusal)
         await claimPeriod(tx, assignment.authorizationId, period, assignment)
         await tx.update(assignments).set(period).where(eq(assignments.id, input.id))
+        await settleDrafts(tx, ctx.timeZone)
       })
     }),
 
   /**
    * Deletes an Assignment, unless one of its Transactions is on an issued
-   * Invoice: then it can only be ended. While one is on a Draft, the Draft
-   * has to go first: a Draft does not yet lose a line by itself.
+   * Invoice: then it can only be ended. Its Transactions that are on a Draft
+   * leave the Draft at once.
    */
   delete: procedure.input(id).mutation(async ({ ctx, input }) => {
     await ctx.db.transaction(async (tx) => {
@@ -325,6 +327,7 @@ export const assignmentsRouter = router({
       )
       if (refusal) return refuse(refusal)
       await tx.delete(assignments).where(eq(assignments.id, input.id))
+      await settleDrafts(tx, ctx.timeZone)
     })
   }),
 })
