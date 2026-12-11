@@ -107,6 +107,18 @@ function PreCheckLine({ item }: { item: PreCheckItem }) {
           {fix('/settings', t('run.fix.noCostBasisValue'))}
         </li>
       )
+    case 'ofArchivedCustomer':
+      return (
+        <li>
+          {t('run.items.ofArchivedCustomer', { count: item.transactions })}
+          {item.customers.map((customer) => (
+            <Fix key={customer.id} to={`/customers/${customer.id}`}>
+              {customer.name}
+            </Fix>
+          ))}
+          {fix('/transactions?condition=ofArchivedCustomer', t('run.fix.ofArchivedCustomer'))}
+        </li>
+      )
     case 'bareTokenLabel':
       return (
         <li>

@@ -18,6 +18,7 @@ import { alias } from 'drizzle-orm/pg-core'
 import type { LineBlock } from '../../shared/conditions.ts'
 import type { Language } from '../../shared/i18n/index.ts'
 import type { MeteringStatement } from '../../shared/metering-statement.ts'
+import { refuseArchivedCustomer } from '../api/customer-removal.ts'
 import { postgresErrorCode, refuse } from '../api/trpc.ts'
 import type { SessionUser } from '../auth/sessions.ts'
 import { releaseInForce } from '../billing/releases.ts'
@@ -597,6 +598,8 @@ async function uninvoiced(db: Db, period: Period, clock: Clock, customerId?: str
     .where(
       and(
         eq(assignments.billingMode, 'invoiced'),
+        // Nothing is created for an Archived Customer (spec section 12.1).
+        isNull(customers.archivedAt),
         customerId ? eq(assignments.customerId, customerId) : undefined,
       ),
     )
@@ -793,8 +796,7 @@ export function invoicing(db: Database, clock: Clock) {
       missing = false,
     ): Promise<{ id: string }[]> {
       return db.transaction(async (tx) => {
-        const [customer] = await tx.select().from(customers).where(eq(customers.id, customerId))
-        if (!customer) refuse('notFound')
+        await refuseArchivedCustomer(tx, customerId)
         const plans = missing
           ? await draftsToCreate(tx, period, clock, customerId)
           : await uninvoiced(tx, period, clock, customerId)

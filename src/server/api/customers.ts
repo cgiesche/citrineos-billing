@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server'
-import { and, asc, eq, ilike, min, not, or, sql } from 'drizzle-orm'
+import { and, asc, eq, ilike, isNotNull, isNull, min, not, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { coreCostBasisMethods } from '../../shared/cost-basis.ts'
 import { languages } from '../../shared/i18n/index.ts'
@@ -41,6 +41,11 @@ import { settleDrafts } from '../invoicing/drafts.ts'
 import { customersWithBothPriceKinds } from '../invoicing/price-kind-warnings.ts'
 import { tariffResolution } from '../invoicing/tariffs.ts'
 import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
+import {
+  customerRemovalProcedures,
+  refuseArchivedCustomer,
+  removalView,
+} from './customer-removal.ts'
 import { address, day, id, line, name } from './inputs.ts'
 import { procedure, refuse, router } from './trpc.ts'
 
@@ -206,22 +211,33 @@ const containing = (text: string) => `%${text.replace(/[\\%_]/g, (special) => `\
 export const customersRouter = router({
   /**
    * The Customers by Customer Number; with a search text, those whose name
-   * or Customer Number contains it.
+   * or Customer Number contains it. An Archived Customer is hidden from it:
+   * asked for the archived ones, it holds those and no others.
    */
   list: procedure
-    .input(z.object({ search: z.string().trim().max(200).optional() }).optional())
+    .input(
+      z
+        .object({
+          search: z.string().trim().max(200).optional(),
+          archived: z.boolean().optional(),
+        })
+        .optional(),
+    )
     .query(({ ctx, input }) => {
       const pattern = input?.search ? containing(input.search) : undefined
       return ctx.db
         .select()
         .from(customers)
         .where(
-          pattern
-            ? or(
-                ilike(customers.name, pattern),
-                ilike(sql`${customers.customerNumber}::text`, pattern),
-              )
-            : undefined,
+          and(
+            input?.archived ? isNotNull(customers.archivedAt) : isNull(customers.archivedAt),
+            pattern
+              ? or(
+                  ilike(customers.name, pattern),
+                  ilike(sql`${customers.customerNumber}::text`, pattern),
+                )
+              : undefined,
+          ),
         )
         .orderBy(asc(customers.customerNumber))
     }),
@@ -242,6 +258,8 @@ export const customersRouter = router({
     const costBases = await costBasisResolution(ctx.db, ctx.jurisdiction)
     return {
       ...customer,
+      /** Whether it is deleted or archived, and what an archiving waits for (spec section 12.1). */
+      removal: await removalView(ctx.db, ctx, customer.id),
       /**
        * Its current Assignments resolve to both Price Kinds: it gets two
        * Invoices per period, which the UI warns of (spec section 14.3).
@@ -308,6 +326,8 @@ export const customersRouter = router({
       .returning()
     return customer ?? refuse('notFound')
   }),
+
+  ...customerRemovalProcedures,
 })
 
 /**
@@ -443,6 +463,7 @@ export const assignmentsRouter = router({
       }
       const tariffId = await offeredTariff(ctx.db, input.tariffId ?? null)
       return ctx.db.transaction(async (tx) => {
+        await refuseArchivedCustomer(tx, input.customerId)
         await claimPeriod(tx, input.authorizationId, { validFrom, validTo })
         const [assignment] = await tx
           .insert(assignments)
@@ -649,6 +670,8 @@ export const assignmentsRouter = router({
           .where(eq(assignments.id, input.id))
           .for('update')
         if (!assignment) return refuse('notFound')
+        // The Assignments of an Archived Customer have ended, and stay ended.
+        await refuseArchivedCustomer(tx, assignment.customerId)
         const refusal = assignmentChangeRefusal(
           period,
           await invoicedDays(tx, assignment, ctx.timeZone),

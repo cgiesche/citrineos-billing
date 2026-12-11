@@ -1,5 +1,5 @@
 {
-  "id": "e308283c-e0d0-4bf1-89c0-c6f1159ec5f8",
+  "id": "0bc9ecc4-bec6-4a90-9c56-ea7919863366",
   "prevId": "0fa691ba-fe7c-4e0c-ba73-ccce448c8a15",
   "version": "7",
   "dialect": "postgresql",
@@ -891,6 +891,12 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -918,233 +924,6 @@
         "customers_email_check": {
           "name": "customers_email_check",
           "value": "\"customers\".\"email\" IS NULL OR \"customers\".\"email\" <> ''"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.discrepancies": {
-      "name": "discrepancies",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "invoice_line_id": {
-          "name": "invoice_line_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "charging_receipt_line_id": {
-          "name": "charging_receipt_line_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "cause": {
-          "name": "cause",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "field": {
-          "name": "field",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "old_value": {
-          "name": "old_value",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "new_value": {
-          "name": "new_value",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "raised_at": {
-          "name": "raised_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "acknowledged_at": {
-          "name": "acknowledged_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "acknowledged_by": {
-          "name": "acknowledged_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "acknowledgement_note": {
-          "name": "acknowledgement_note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "ended_at": {
-          "name": "ended_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "discrepancies_invoice_line_idx": {
-          "name": "discrepancies_invoice_line_idx",
-          "columns": [
-            {
-              "expression": "invoice_line_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "discrepancies_charging_receipt_line_idx": {
-          "name": "discrepancies_charging_receipt_line_idx",
-          "columns": [
-            {
-              "expression": "charging_receipt_line_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "discrepancies_open_invoice_line_key": {
-          "name": "discrepancies_open_invoice_line_key",
-          "columns": [
-            {
-              "expression": "invoice_line_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "cause",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "field",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"discrepancies\".\"ended_at\" IS NULL AND \"discrepancies\".\"acknowledged_at\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "discrepancies_open_charging_receipt_line_key": {
-          "name": "discrepancies_open_charging_receipt_line_key",
-          "columns": [
-            {
-              "expression": "charging_receipt_line_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "cause",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "field",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"discrepancies\".\"ended_at\" IS NULL AND \"discrepancies\".\"acknowledged_at\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "discrepancies_invoice_line_id_invoice_lines_id_fk": {
-          "name": "discrepancies_invoice_line_id_invoice_lines_id_fk",
-          "tableFrom": "discrepancies",
-          "tableTo": "invoice_lines",
-          "columnsFrom": [
-            "invoice_line_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "discrepancies_charging_receipt_line_id_charging_receipt_lines_id_fk": {
-          "name": "discrepancies_charging_receipt_line_id_charging_receipt_lines_id_fk",
-          "tableFrom": "discrepancies",
-          "tableTo": "charging_receipt_lines",
-          "columnsFrom": [
-            "charging_receipt_line_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "discrepancies_acknowledged_by_users_id_fk": {
-          "name": "discrepancies_acknowledged_by_users_id_fk",
-          "tableFrom": "discrepancies",
-          "tableTo": "users",
-          "columnsFrom": [
-            "acknowledged_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "discrepancies_line_check": {
-          "name": "discrepancies_line_check",
-          "value": "num_nonnulls(\"discrepancies\".\"invoice_line_id\", \"discrepancies\".\"charging_receipt_line_id\") = 1"
-        },
-        "discrepancies_cause_check": {
-          "name": "discrepancies_cause_check",
-          "value": "\"discrepancies\".\"cause\" IN ('sync', 'assignment', 'householdPrice')"
-        },
-        "discrepancies_acknowledgement_check": {
-          "name": "discrepancies_acknowledgement_check",
-          "value": "(\"discrepancies\".\"acknowledged_at\" IS NULL) = (\"discrepancies\".\"acknowledged_by\" IS NULL) AND (\"discrepancies\".\"acknowledgement_note\" = '' OR \"discrepancies\".\"acknowledged_at\" IS NOT NULL)"
         }
       },
       "isRLSEnabled": false

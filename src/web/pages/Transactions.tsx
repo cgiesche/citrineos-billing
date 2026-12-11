@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
 import { Dialog } from '@/components/Dialog'
@@ -29,19 +29,25 @@ const dismissable: readonly TransactionCondition[] = [
   'notPriceable',
   'uninvoiced',
   'unreceipted',
+  'ofArchivedCustomer',
 ]
 
 /**
  * The copied Transactions with the condition each is in, filtered by
  * condition, with "dismiss", "restore" and "release"; and the button that
  * syncs. A held or released Transaction says what puts its quantity in doubt.
+ * A Transaction of an Archived Customer has two options: restore the
+ * Customer, or dismiss the Transaction. A link can name the condition to show.
  * Nothing here enters or edits a quantity.
  */
 export function Transactions() {
   const { t } = useTranslation()
   const format = useFormat()
   const failureText = useFailureText()
-  const [condition, setCondition] = useState<TransactionCondition>()
+  const [searchParams] = useSearchParams()
+  const [condition, setCondition] = useState<TransactionCondition | undefined>(() =>
+    transactionConditions.find((each) => each === searchParams.get('condition')),
+  )
   const transactions = useQuery(
     api.transactions.list.queryOptions(condition ? { condition } : undefined, {
       placeholderData: keepPreviousData,
@@ -49,6 +55,7 @@ export function Transactions() {
   )
   const sync = useSyncNow()
   const restore = useMutation(api.transactions.restore.mutationOptions())
+  const restoreCustomer = useMutation(api.customers.restore.mutationOptions())
   const [dismissing, setDismissing] = useState<string>()
   const [releasing, setReleasing] = useState<{ id: string; quantityWh: number }>()
 
@@ -74,6 +81,9 @@ export function Transactions() {
           </Notice>
         )}
         {restore.isError && <Notice tone="error">{failureText(restore.error)}</Notice>}
+        {restoreCustomer.isError && (
+          <Notice tone="error">{failureText(restoreCustomer.error)}</Notice>
+        )}
       </div>
       <Card>
         <div className="mb-4 max-w-xs">
@@ -141,9 +151,10 @@ export function Transactions() {
               transaction.meterStopWh === null ? '–' : format.reading(transaction.meterStopWh),
               transaction.quantity === null ? '–' : format.kwh(transaction.quantity),
               <span key="condition">
-                {transaction.condition === 'notPriceable' ? (
+                {transaction.condition === 'notPriceable' ||
+                transaction.condition === 'ofArchivedCustomer' ? (
                   <span className="rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900">
-                    {t('transactions.conditions.notPriceable')}
+                    {t(`transactions.conditions.${transaction.condition}`)}
                   </span>
                 ) : (
                   t(`transactions.conditions.${transaction.condition}`)
@@ -203,6 +214,15 @@ export function Transactions() {
                         {t('transactions.release')}
                       </Button>
                     )}
+                  {transaction.condition === 'ofArchivedCustomer' && transaction.customer && (
+                    <Button
+                      size="sm"
+                      disabled={restoreCustomer.isPending}
+                      onClick={() => restoreCustomer.mutate({ id: transaction.customer?.id ?? '' })}
+                    >
+                      {t('transactions.restoreCustomer')}
+                    </Button>
+                  )}
                   <Button variant="outline" size="sm" onClick={() => setDismissing(transaction.id)}>
                     {t('transactions.dismiss')}
                   </Button>
@@ -215,6 +235,13 @@ export function Transactions() {
         />
         {transactions.data?.some((transaction) => transaction.condition === 'notPriceable') && (
           <p className="mt-4 text-xs text-muted-foreground">{t('transactions.notPriceableHint')}</p>
+        )}
+        {transactions.data?.some(
+          (transaction) => transaction.condition === 'ofArchivedCustomer',
+        ) && (
+          <p className="mt-4 text-xs text-muted-foreground">
+            {t('transactions.ofArchivedCustomerHint')}
+          </p>
         )}
         {transactions.data?.some((transaction) => transaction.condition === 'held') && (
           <p className="mt-4 text-xs text-muted-foreground">{t('transactions.heldHint')}</p>

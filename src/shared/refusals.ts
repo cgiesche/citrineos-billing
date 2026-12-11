@@ -48,6 +48,11 @@ export const refusals = [
   'numberFormatNotAllowed',
   'overrideExists',
   'overrideNotForAYear',
+  'customerArchived',
+  'customerNotArchived',
+  'customerHasIssuedDocuments',
+  'customerWithoutIssuedDocuments',
+  'customerArchiveBlocked',
 ] as const
 
 export type Refusal = (typeof refusals)[number]

@@ -235,6 +235,12 @@ export function assignmentCovering<A extends AssignmentPeriod>(
  * zero and an Assignment that covers its start day. Under a receipt-only
  * Assignment it is an Unreceipted Transaction where an invoiced one makes it
  * an Uninvoiced Transaction.
+ *
+ * Under an Assignment of an Archived Customer it is a Transaction of an
+ * Archived Customer instead, whatever else it would be without a valid
+ * document: nothing is settled or created for such a Customer (spec section
+ * 12.1). Only what needs no action stays what it is: a Transaction on a
+ * document, a dismissed one and one of zero quantity.
  */
 export function conditionOf<A extends AssignmentPeriod>(
   transaction: MeterReadings & {
@@ -256,6 +262,8 @@ export function conditionOf<A extends AssignmentPeriod>(
      * Transaction that started on the day; nothing for an invoiced Assignment.
      */
     valuedByCostBasis?: (assignment: A, startDay: Day) => boolean | undefined
+    /** Whether the Customer of an Assignment is an Archived Customer. */
+    archivedCustomer?: (assignment: A) => boolean
     timeZone: string
   },
 ): TransactionCondition {
@@ -263,11 +271,13 @@ export function conditionOf<A extends AssignmentPeriod>(
   if (facts.document === 'draft') return 'onDraft'
   if (facts.dismissed) return 'dismissed'
   const quantityWh = billedQuantityWh(transaction)
+  const startDay = dayOf(transaction.startedAt, facts.timeZone)
+  const assignment = assignmentCovering(facts.assignments, transaction.authorizationId, startDay)
+  if (quantityWh !== 0 && assignment && facts.archivedCustomer?.(assignment))
+    return 'ofArchivedCustomer'
   if (quantityWh === undefined) return 'held'
   if (quantityWh === 0) return 'zeroQuantity'
-  const startDay = dayOf(transaction.startedAt, facts.timeZone)
   if (assignmentCovering(facts.exemptions, transaction.authorizationId, startDay)) return 'exempt'
-  const assignment = assignmentCovering(facts.assignments, transaction.authorizationId, startDay)
   if (!assignment) return 'unassigned'
   // A receipt-only Assignment has no Tariff and no VAT: its Cost Basis decides.
   const valued = facts.valuedByCostBasis?.(assignment, startDay)
