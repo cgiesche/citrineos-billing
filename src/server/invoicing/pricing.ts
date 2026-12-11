@@ -25,6 +25,8 @@ export type LinePrice = {
   quantityWh: number
   /** In ten-thousandths of the currency unit. */
   unitPriceE4: number
+  /** The flat fee of the Transaction; 0 where the Price Version has none. */
+  flatFeeCents: number
   priceVersionId: string
   amountCents: number
   vatCategory: string
@@ -41,37 +43,52 @@ export type InvoiceTotals = {
   vatBreakdown: VatBreakdownEntry[]
 }
 
-type PricingRules = {
-  /** The Price Versions of the Tariff. */
-  priceVersions: readonly { id: string; validFrom: Day; energyPrice: string }[]
+/** The prices of a Tariff from a day on. */
+export type PriceVersion = {
+  id: string
+  validFrom: Day
+  /** Per kWh, a decimal number with up to 4 decimals. */
+  energyPrice: string
+  /** Per Transaction; 0 for none. */
+  flatFeeCents: number
+}
+
+type PricingRules<S> = {
+  /** The Price Versions of the Tariff that applies to the Transaction of a line. */
+  priceVersionsOf: (source: S) => readonly PriceVersion[]
   timeZone: string
   vat: { category: string; rateBasisPointsOn: (day: Day) => number }
 }
 
 /**
  * Prices the lines of an Invoice with gross prices, in the order of their
- * start times. The start day of a Transaction decides its Price Version, the
- * end day its VAT rate (spec section 4.1).
+ * start times. The start day of a Transaction decides its Price Version, which
+ * prices the whole Transaction; the end day decides its VAT rate (spec
+ * section 4.1).
  */
 export function priceLines<S extends LineSource>(
   sources: readonly S[],
-  rules: PricingRules,
+  rules: PricingRules<S>,
 ): (S & PricedLine)[] {
   return [...sources]
     .sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
     .map((source) => ({ ...source, priced: priceOf(source, rules) }))
 }
 
-function priceOf(source: LineSource, rules: PricingRules): LinePrice | undefined {
+function priceOf<S extends LineSource>(source: S, rules: PricingRules<S>): LinePrice | undefined {
   const quantityWh = billedQuantityWh(source)
-  const version = priceVersionFor(dayOf(source.startedAt, rules.timeZone), rules.priceVersions)
+  const version = priceVersionFor(
+    dayOf(source.startedAt, rules.timeZone),
+    rules.priceVersionsOf(source),
+  )
   const unitPriceE4 = version && parseUnitPrice(version.energyPrice)
   if (!quantityWh || !version || unitPriceE4 === undefined || !source.endedAt) return undefined
   return {
     quantityWh,
     unitPriceE4,
+    flatFeeCents: version.flatFeeCents,
     priceVersionId: version.id,
-    amountCents: lineAmountCents(quantityWh, unitPriceE4),
+    amountCents: lineAmountCents(quantityWh, unitPriceE4, version.flatFeeCents),
     vatCategory: rules.vat.category,
     vatRateBasisPoints: rules.vat.rateBasisPointsOn(dayOf(source.endedAt, rules.timeZone)),
   }

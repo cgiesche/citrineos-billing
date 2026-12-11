@@ -199,6 +199,8 @@ export const assignments = pgTable(
       .notNull()
       .references(() => customers.id),
     billingMode: billingMode('billing_mode').notNull(),
+    /** The Tariff it names; without one the default Tariff applies. */
+    tariffId: uuid('tariff_id').references(() => tariffs.id),
     validFrom: day('valid_from').notNull(),
     /** The last day it covers; absent while it is open-ended. */
     validTo: day('valid_to'),
@@ -234,7 +236,11 @@ export const exemptions = pgTable(
 
 export const priceKind = pgEnum('price_kind', ['gross'])
 
-/** A Tariff. Exactly one is the default; a migration creates it. */
+/**
+ * A Tariff. Exactly one is the default at all times: a migration creates it,
+ * and a database trigger refuses a commit that leaves none or two. An archived
+ * Tariff is hidden from new Assignments and is never the default.
+ */
 export const tariffs = pgTable(
   'tariffs',
   {
@@ -242,11 +248,19 @@ export const tariffs = pgTable(
     name: text('name').notNull(),
     priceKind: priceKind('price_kind').notNull(),
     isDefault: boolean('is_default').notNull().default(false),
+    archived: boolean('archived').notNull().default(false),
   },
-  (t) => [uniqueIndex('tariffs_one_default_key').on(t.isDefault).where(sql`${t.isDefault}`)],
+  (t) => [
+    uniqueIndex('tariffs_one_default_key').on(t.isDefault).where(sql`${t.isDefault}`),
+    check('tariffs_default_not_archived_check', sql`NOT (${t.isDefault} AND ${t.archived})`),
+  ],
 )
 
-/** The prices of a Tariff from a given day on. */
+/**
+ * The prices of a Tariff from a given day on. A database trigger keeps a
+ * Price Version from changing once a line of an issued Invoice was priced
+ * with it; the foreign key of the line keeps it from being deleted.
+ */
 export const priceVersions = pgTable(
   'price_versions',
   {
@@ -257,10 +271,13 @@ export const priceVersions = pgTable(
     validFrom: day('valid_from').notNull(),
     /** Per kWh, in the currency unit, with up to 4 decimals. */
     energyPrice: numeric('energy_price', { precision: 10, scale: 4 }).notNull(),
+    /** Per Transaction, in whole cents; 0 where there is none. */
+    flatFeeCents: integer('flat_fee_cents').notNull().default(0),
   },
   (t) => [
     uniqueIndex('price_versions_tariff_valid_from_key').on(t.tariffId, t.validFrom),
     check('price_versions_price_check', sql`${t.energyPrice} >= 0`),
+    check('price_versions_flat_fee_check', sql`${t.flatFeeCents} >= 0`),
   ],
 )
 
@@ -449,6 +466,8 @@ export const invoiceLines = pgTable(
     /** UN/ECE Recommendation 20, e.g. `KWH`. */
     unitCode: text('unit_code'),
     unitPrice: numeric('unit_price', { precision: 10, scale: 4 }),
+    /** The flat fee of the Transaction; 0 where its Price Version has none. */
+    flatFeeCents: integer('flat_fee_cents'),
     priceVersionId: uuid('price_version_id').references(() => priceVersions.id),
     vatCategory: text('vat_category'),
     vatRateBasisPoints: integer('vat_rate_basis_points'),

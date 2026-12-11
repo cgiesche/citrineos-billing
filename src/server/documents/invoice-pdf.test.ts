@@ -41,6 +41,7 @@ const document: InvoiceDocument = {
       meterStopWh: 1_507_250,
       quantityWh: 7250,
       unitPriceE4: 4567,
+      flatFeeCents: 0,
       amountCents: 331,
     },
     {
@@ -52,6 +53,7 @@ const document: InvoiceDocument = {
       meterStopWh: 1_527_250,
       quantityWh: 20_000,
       unitPriceE4: 4500,
+      flatFeeCents: 0,
       amountCents: 900,
     },
   ],
@@ -135,6 +137,45 @@ describe('the PDF of an issued Invoice', () => {
 
     expect(await textOf(await renderInvoicePdf(abroad))).toContain('Österreich')
     expect(await textOf(await renderInvoicePdf(document))).not.toContain('Deutschland')
+  })
+})
+
+describe('the flat fee column', () => {
+  const [first, second] = document.lines as [
+    InvoiceDocument['lines'][number],
+    InvoiceDocument['lines'][number],
+  ]
+
+  it('is not printed while no line has a flat fee', async () => {
+    const text = await textOf(await renderInvoicePdf(document))
+
+    expect(text).not.toContain('Pauschale')
+    expect(text).toContain('Preis je kWh (inkl. USt.) Betrag (inkl. USt.)')
+  })
+
+  it('is printed between unit price and amount where a line has a flat fee, and states the Price Kind', async () => {
+    const withFee = {
+      ...document,
+      lines: [{ ...first, flatFeeCents: 150, amountCents: 481 }, second],
+    }
+    const text = await textOf(await renderInvoicePdf(withFee))
+
+    expect(text).toContain('Preis je kWh (inkl. USt.) Pauschale (inkl. USt.) Betrag (inkl. USt.)')
+    expect(text).toContain('1.500,000 1.507,250 7,250 0,4567 € 1,50 € 4,81 €')
+    // A line without a flat fee leaves the column empty.
+    expect(text).toContain('1.507,250 1.527,250 20,000 0,45 € 9,00 €')
+  })
+
+  it('stands beside readings and quantity under a Tariff with only a flat fee', async () => {
+    const feeOnly = {
+      ...document,
+      lines: [{ ...first, unitPriceE4: 0, flatFeeCents: 500, amountCents: 500 }],
+    }
+    const text = await textOf(await renderInvoicePdf(feeOnly))
+
+    expect(text).toContain(
+      '11.12.2026, 04:13 11.12.2026, 05:43 SIM-16 Testkarte Blau 1.500,000 1.507,250 7,250 0,00 € 5,00 € 5,00 €',
+    )
   })
 })
 

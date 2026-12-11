@@ -33,8 +33,15 @@
     {
       "idx": 4,
       "version": "7",
-      "when": 1796977541626,
-      "tag": "0004_operator_master_data",
+      "when": 1796977447103,
+      "tag": "0004_tariffs_in_full",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796977731869,
+      "tag": "0005_operator_master_data",
       "breakpoints": true
     }
   ]

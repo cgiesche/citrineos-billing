@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { invoiceTotals, type LineSource, priceLines } from './pricing.ts'
+import { invoiceTotals, type LineSource, type PriceVersion, priceLines } from './pricing.ts'
 
 const berlin = 'Europe/Berlin'
 const standardRate = { category: 'S', rateBasisPointsOn: () => 1900 }
@@ -20,13 +20,13 @@ const source = (
   citrineosTotalKwh: (stopWh - startWh) / 1000,
 })
 
-const priceVersions = [
-  { id: 'old', validFrom: '2026-01-01', energyPrice: '0.4000' },
-  { id: 'new', validFrom: '2026-12-11', energyPrice: '0.4567' },
+const priceVersions: PriceVersion[] = [
+  { id: 'old', validFrom: '2026-01-01', energyPrice: '0.4000', flatFeeCents: 0 },
+  { id: 'new', validFrom: '2026-12-11', energyPrice: '0.4567', flatFeeCents: 0 },
 ]
 
-const price = (sources: LineSource[]) =>
-  priceLines(sources, { priceVersions, timeZone: berlin, vat: standardRate })
+const price = (sources: LineSource[], versions = priceVersions) =>
+  priceLines(sources, { priceVersionsOf: () => versions, timeZone: berlin, vat: standardRate })
 
 describe('the lines of an Invoice', () => {
   it('carry quantity, unit price and amount of their Transaction', () => {
@@ -35,6 +35,7 @@ describe('the lines of an Invoice', () => {
     expect(line?.priced).toEqual({
       quantityWh: 7250,
       unitPriceE4: 4567,
+      flatFeeCents: 0,
       priceVersionId: 'new',
       amountCents: 331, // 7.250 kWh at 0.4567 = 3.311075
       vatCategory: 'S',
@@ -51,6 +52,76 @@ describe('the lines of an Invoice', () => {
 
     expect(before?.priced).toMatchObject({ priceVersionId: 'old', amountCents: 400 })
     expect(after?.priced).toMatchObject({ priceVersionId: 'new', amountCents: 457 })
+  })
+
+  it('are priced whole by the Price Version of the start day, wherever the Transaction ends', () => {
+    // Starts at 23:30 local time on 10 December and ends at 01:00 on the 11th, the day of the new price.
+    const [line] = price([source('over-midnight', '2026-12-10T22:30:00Z', 0, 10_000)])
+
+    expect(line?.priced).toMatchObject({
+      priceVersionId: 'old',
+      unitPriceE4: 4000,
+      amountCents: 400,
+    })
+  })
+
+  it('are priced by the Price Versions of the Tariff that applies to their Transaction', () => {
+    const night: PriceVersion[] = [
+      { id: 'night', validFrom: '2026-01-01', energyPrice: '0.2500', flatFeeCents: 0 },
+    ]
+    const lines = priceLines(
+      [
+        source('standard', '2026-12-11T08:00:00Z', 0, 10_000),
+        source('night', '2026-12-11T09:00:00Z', 0, 10_000),
+      ],
+      {
+        priceVersionsOf: (line) => (line.transactionId === 'night' ? night : priceVersions),
+        timeZone: berlin,
+        vat: standardRate,
+      },
+    )
+
+    expect(lines.map((line) => line.priced?.priceVersionId)).toEqual(['new', 'night'])
+    expect(lines.map((line) => line.priced?.amountCents)).toEqual([457, 250])
+  })
+
+  it('add the flat fee of the Price Version to quantity times unit price', () => {
+    const [line] = price(
+      [source('t1', '2026-12-11T03:13:00Z', 1_500_000, 1_507_250)],
+      [{ id: 'fee', validFrom: '2026-01-01', energyPrice: '0.4567', flatFeeCents: 150 }],
+    )
+
+    // 7.250 kWh at 0.4567 = 3.311075 → 3.31, plus 1.50
+    expect(line?.priced).toMatchObject({ unitPriceE4: 4567, flatFeeCents: 150, amountCents: 481 })
+  })
+
+  it('are normal lines of 0 for a price of 0', () => {
+    const [line] = price(
+      [source('free', '2026-12-11T03:13:00Z', 0, 7250)],
+      [{ id: 'free', validFrom: '2026-01-01', energyPrice: '0.0000', flatFeeCents: 0 }],
+    )
+
+    expect(line?.priced).toMatchObject({
+      quantityWh: 7250,
+      unitPriceE4: 0,
+      flatFeeCents: 0,
+      amountCents: 0,
+      priceVersionId: 'free',
+    })
+  })
+
+  it('keep their quantity under a Tariff with only a flat fee', () => {
+    const [line] = price(
+      [source('fee-only', '2026-12-11T03:13:00Z', 0, 7250)],
+      [{ id: 'fee-only', validFrom: '2026-01-01', energyPrice: '0.0000', flatFeeCents: 500 }],
+    )
+
+    expect(line?.priced).toMatchObject({
+      quantityWh: 7250,
+      unitPriceE4: 0,
+      flatFeeCents: 500,
+      amountCents: 500,
+    })
   })
 
   it('are in the order of their start times', () => {
@@ -105,7 +176,7 @@ describe('the totals of an Invoice with gross prices', () => {
         // Starts in 2026 and ends in 2027: the end day decides the rate.
         source('new-rate', '2026-12-31T22:30:00Z', 0, 26_495), // 12.10
       ],
-      { priceVersions, timeZone: berlin, vat },
+      { priceVersionsOf: () => priceVersions, timeZone: berlin, vat },
     )
 
     expect(invoiceTotals(lines)).toEqual({

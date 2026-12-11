@@ -46,6 +46,8 @@ export type InvoiceDocumentLine = {
   meterStopWh: number
   quantityWh: number
   unitPriceE4: number
+  /** The flat fee of the Transaction; 0 for none. */
+  flatFeeCents: number
   amountCents: number
 }
 
@@ -161,6 +163,9 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     bold: true,
   })
   const columns = texts.columns
+  // The flat fee has a column where a line has one, and none otherwise.
+  const withFlatFee = document.lines.some((line) => line.flatFeeCents > 0)
+  const flatFeeCell = (cell: TableCell): TableCell[] => (withFlatFee ? [cell] : [])
   const lineRows: TableCell[][] = document.lines.map((line) => [
     time.format(line.startedAt),
     time.format(line.endedAt),
@@ -170,6 +175,7 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     right(kwh.format(line.meterStopWh / 1000)),
     right(kwh.format(line.quantityWh / 1000)),
     right(unitPrice.format(line.unitPriceE4 / 10_000)),
+    ...flatFeeCell(right(line.flatFeeCents > 0 ? money.format(line.flatFeeCents / 100) : '')),
     right(money.format(line.amountCents / 100)),
   ])
 
@@ -227,10 +233,14 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     { text: texts.supply, margin: [0, 12, 0, 8] },
     {
       layout: lineTable,
+      // The tenth column fits a portrait page only in a smaller type.
+      ...(withFlatFee ? { fontSize: 7 } : {}),
       table: {
         headerRows: 1,
-        // Nine columns on a portrait page: the two texts share what the numbers leave.
-        widths: [58, 58, '*', '*', 46, 46, 30, 46, 40],
+        // Nine or ten columns on a portrait page: the two texts share what the numbers leave.
+        widths: withFlatFee
+          ? [40, 40, '*', '*', 40, 40, 28, 40, 36, 36]
+          : [58, 58, '*', '*', 46, 46, 30, 46, 40],
         body: [
           [
             head(columns.start),
@@ -241,6 +251,7 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
             head(columns.meterStop, 'right'),
             head(columns.quantity, 'right'),
             head(columns.unitPrice, 'right'),
+            ...flatFeeCell(head(columns.flatFee, 'right')),
             head(columns.amount, 'right'),
           ],
           ...lineRows,

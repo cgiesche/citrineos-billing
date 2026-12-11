@@ -112,6 +112,7 @@ export const germany = {
       quantity: 'Menge (kWh)',
       // The headers state the Price Kind: the prices are gross.
       unitPrice: 'Preis je kWh (inkl. USt.)',
+      flatFee: 'Pauschale (inkl. USt.)',
       amount: 'Betrag (inkl. USt.)',
     },
     totals: {

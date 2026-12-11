@@ -1,5 +1,5 @@
 {
-  "id": "72acfa72-b047-4e45-a73b-f1980986d1ab",
+  "id": "494a45a2-01ac-4c1d-a8d8-4ee2c363cb01",
   "prevId": "2d6fdbca-a597-4ded-8d87-451fe3cae3e6",
   "version": "7",
   "dialect": "postgresql",
@@ -33,6 +33,12 @@
           "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
+        },
+        "tariff_id": {
+          "name": "tariff_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "valid_from": {
           "name": "valid_from",
@@ -99,6 +105,19 @@
           "tableTo": "customers",
           "columnsFrom": [
             "customer_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "assignments_tariff_id_tariffs_id_fk": {
+          "name": "assignments_tariff_id_tariffs_id_fk",
+          "tableFrom": "assignments",
+          "tableTo": "tariffs",
+          "columnsFrom": [
+            "tariff_id"
           ],
           "columnsTo": [
             "id"
@@ -425,6 +444,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "flat_fee_cents": {
+          "name": "flat_fee_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "price_version_id": {
           "name": "price_version_id",
           "type": "uuid",
@@ -518,6 +543,31 @@
           ]
         }
       },
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.invoice_number_counters": {
+      "name": "invoice_number_counters",
+      "schema": "",
+      "columns": {
+        "year": {
+          "name": "year",
+          "type": "integer",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "last_counter": {
+          "name": "last_counter",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -626,18 +676,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "logo_id": {
-          "name": "logo_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "payment_term_days": {
-          "name": "payment_term_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "buyer": {
           "name": "buyer",
           "type": "jsonb",
@@ -724,19 +762,6 @@
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
-        },
-        "invoices_logo_id_logos_id_fk": {
-          "name": "invoices_logo_id_logos_id_fk",
-          "tableFrom": "invoices",
-          "tableTo": "logos",
-          "columnsFrom": [
-            "logo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -757,7 +782,7 @@
         },
         "invoices_state_check": {
           "name": "invoices_state_check",
-          "value": "CASE \"invoices\".\"state\"\n        WHEN 'draft' THEN num_nonnulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"logo_id\", \"invoices\".\"payment_term_days\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n        ELSE num_nulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n      END"
+          "value": "CASE \"invoices\".\"state\"\n        WHEN 'draft' THEN num_nonnulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n        ELSE num_nulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n      END"
         }
       },
       "isRLSEnabled": false
@@ -799,138 +824,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.logos": {
-      "name": "logos",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "media_type": {
-          "name": "media_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "data": {
-          "name": "data",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.number_counters": {
-      "name": "number_counters",
-      "schema": "",
-      "columns": {
-        "range": {
-          "name": "range",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "series": {
-          "name": "series",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "last_counter": {
-          "name": "last_counter",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "number_counters_range_number_ranges_range_fk": {
-          "name": "number_counters_range_number_ranges_range_fk",
-          "tableFrom": "number_counters",
-          "tableTo": "number_ranges",
-          "columnsFrom": [
-            "range"
-          ],
-          "columnsTo": [
-            "range"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "number_counters_range_series_pk": {
-          "name": "number_counters_range_series_pk",
-          "columns": [
-            "range",
-            "series"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "number_counters_counter_check": {
-          "name": "number_counters_counter_check",
-          "value": "\"number_counters\".\"last_counter\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.number_ranges": {
-      "name": "number_ranges",
-      "schema": "",
-      "columns": {
-        "range": {
-          "name": "range",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "prefix": {
-          "name": "prefix",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "with_year": {
-          "name": "with_year",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "counter_digits": {
-          "name": "counter_digits",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "number_ranges_digits_check": {
-          "name": "number_ranges_digits_check",
-          "value": "\"number_ranges\".\"counter_digits\" BETWEEN 1 AND 10"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.operator": {
       "name": "operator",
       "schema": "",
@@ -944,13 +837,6 @@
         },
         "company_name": {
           "name": "company_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "name_line_2": {
-          "name": "name_line_2",
           "type": "text",
           "primaryKey": false,
           "notNull": true,
@@ -990,93 +876,10 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'[]'::jsonb"
-        },
-        "email": {
-          "name": "email",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "phone": {
-          "name": "phone",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "website": {
-          "name": "website",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "logo_id": {
-          "name": "logo_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "account_holder": {
-          "name": "account_holder",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "iban": {
-          "name": "iban",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "bic": {
-          "name": "bic",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "bank_name": {
-          "name": "bank_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "payment_term_days": {
-          "name": "payment_term_days",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "default": 14
-        },
-        "footer_texts": {
-          "name": "footer_texts",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{\"de\":\"\",\"en\":\"\"}'::jsonb"
         }
       },
       "indexes": {},
-      "foreignKeys": {
-        "operator_logo_id_logos_id_fk": {
-          "name": "operator_logo_id_logos_id_fk",
-          "tableFrom": "operator",
-          "tableTo": "logos",
-          "columnsFrom": [
-            "logo_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
+      "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
@@ -1084,10 +887,6 @@
         "operator_single_row_check": {
           "name": "operator_single_row_check",
           "value": "\"operator\".\"id\""
-        },
-        "operator_payment_term_check": {
-          "name": "operator_payment_term_check",
-          "value": "\"operator\".\"payment_term_days\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -1120,6 +919,13 @@
           "type": "numeric(10, 4)",
           "primaryKey": false,
           "notNull": true
+        },
+        "flat_fee_cents": {
+          "name": "flat_fee_cents",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {
@@ -1167,6 +973,10 @@
         "price_versions_price_check": {
           "name": "price_versions_price_check",
           "value": "\"price_versions\".\"energy_price\" >= 0"
+        },
+        "price_versions_flat_fee_check": {
+          "name": "price_versions_flat_fee_check",
+          "value": "\"price_versions\".\"flat_fee_cents\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -1363,6 +1173,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "archived": {
+          "name": "archived",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         }
       },
       "indexes": {
@@ -1387,7 +1204,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "tariffs_default_not_archived_check": {
+          "name": "tariffs_default_not_archived_check",
+          "value": "NOT (\"tariffs\".\"is_default\" AND \"tariffs\".\"archived\")"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.transactions": {

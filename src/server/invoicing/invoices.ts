@@ -3,6 +3,7 @@ import { and, asc, desc, eq, getTableColumns, gte, inArray, lt, notExists, sql }
 import { refuse } from '../api/trpc.ts'
 import type { SessionUser } from '../auth/sessions.ts'
 import {
+  assignmentCovering,
   type Day,
   dayOf,
   formatKwh,
@@ -11,7 +12,7 @@ import {
   type Period,
   transactionsForDraft,
 } from '../billing/rules.ts'
-import type { Database } from '../db/client.ts'
+import type { Database, Db } from '../db/client.ts'
 import {
   assignments,
   authorizations,
@@ -24,7 +25,6 @@ import {
   logos,
   operator,
   priceVersions,
-  tariffs,
   transactions,
   users,
 } from '../db/schema.ts'
@@ -32,6 +32,7 @@ import { type InvoiceDocument, type Logo, renderInvoicePdf } from '../documents/
 import { germany, type MissingForIssue } from '../jurisdiction/germany.ts'
 import { assignNumber } from './number-ranges.ts'
 import { type InvoiceTotals, invoiceTotals, type PricedLine, priceLines } from './pricing.ts'
+import { tariffResolution } from './tariffs.ts'
 
 /**
  * Invoices from Draft to Issue (spec sections 5.1 to 5.3). A Draft names its
@@ -41,9 +42,6 @@ import { type InvoiceTotals, invoiceTotals, type PricedLine, priceLines } from '
  */
 
 type Clock = { timeZone: string; now: () => Date }
-
-/** The database, or a transaction on it. */
-type Db = Database | Parameters<Parameters<Database['transaction']>[0]>[0]
 
 /**
  * Why a Draft cannot be issued: content the Jurisdiction demands is missing,
@@ -63,6 +61,8 @@ export type InvoiceLineView = {
   quantity: string | null
   /** Per kWh, with 4 decimals. */
   unitPrice: string | null
+  /** The flat fee of the Transaction; 0 where its Price Version has none. */
+  flatFeeCents: number | null
   amountCents: number | null
 }
 
@@ -144,19 +144,6 @@ const buyerOf = (customer: typeof customers.$inferSelect): FrozenBuyer => ({
   country: customer.country,
 })
 
-/** The Price Versions of the default Tariff, the only Tariff there is so far. */
-function defaultPriceVersions(db: Db) {
-  return db
-    .select({
-      id: priceVersions.id,
-      validFrom: priceVersions.validFrom,
-      energyPrice: priceVersions.energyPrice,
-    })
-    .from(priceVersions)
-    .innerJoin(tariffs, eq(tariffs.id, priceVersions.tariffId))
-    .where(eq(tariffs.isDefault, true))
-}
-
 type InvoiceRow = Omit<typeof invoices.$inferSelect, 'pdf'>
 
 /** A Draft as it stands now: priced lines, totals, parties and what blocks Issue. */
@@ -167,6 +154,7 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
     .select({
       lineId: invoiceLines.id,
       transactionId: transactions.id,
+      authorizationId: transactions.authorizationId,
       startedAt: transactions.startedAt,
       endedAt: transactions.endedAt,
       stationName: transactions.stationName,
@@ -182,6 +170,11 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
     .innerJoin(transactions, eq(transactions.id, invoiceLines.transactionId))
     .leftJoin(authorizations, eq(authorizations.id, transactions.authorizationId))
     .where(eq(invoiceLines.invoiceId, invoice.id))
+  const ofCustomer = await db
+    .select()
+    .from(assignments)
+    .where(eq(assignments.customerId, invoice.customerId))
+  const tariffs = await tariffResolution(db)
 
   const lines = priceLines(
     sources.map(
@@ -194,7 +187,19 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
             : labelOf({ operatorLabel, citrineosName, tokenValue }),
       }),
     ),
-    { priceVersions: await defaultPriceVersions(db), timeZone: clock.timeZone, vat: germany.vat },
+    {
+      // The Tariff of the Assignment that covers the start day, as it is now.
+      priceVersionsOf: (source) =>
+        tariffs.priceVersionsOf(
+          assignmentCovering(
+            ofCustomer,
+            source.authorizationId,
+            dayOf(source.startedAt, clock.timeZone),
+          ),
+        ),
+      timeZone: clock.timeZone,
+      vat: germany.vat,
+    },
   )
   const { seller, logo, paymentTermDays } = await currentOperator(db)
   const buyer = buyerOf(customer)
@@ -226,6 +231,7 @@ const lineView = (line: PricedLine): InvoiceLineView => ({
   meterStopWh: line.meterStopWh,
   quantity: line.priced ? formatKwh(line.priced.quantityWh) : null,
   unitPrice: line.priced ? formatUnitPrice(line.priced.unitPriceE4) : null,
+  flatFeeCents: line.priced?.flatFeeCents ?? null,
   amountCents: line.priced?.amountCents ?? null,
 })
 
@@ -256,6 +262,7 @@ function documentOf(
               meterStopWh: line.meterStopWh,
               quantityWh: line.priced.quantityWh,
               unitPriceE4: line.priced.unitPriceE4,
+              flatFeeCents: line.priced.flatFeeCents,
               amountCents: line.priced.amountCents,
             },
           ]
@@ -327,7 +334,7 @@ export function invoicing(db: Database, clock: Clock) {
                 ofCustomer.map((assignment) => assignment.authorizationId),
               ),
             ),
-          priceVersions: await defaultPriceVersions(tx),
+          priceVersionsOf: (await tariffResolution(tx)).priceVersionsOf,
           period,
           timeZone: clock.timeZone,
         })
@@ -407,6 +414,7 @@ export function invoicing(db: Database, clock: Clock) {
           meterStopWh: line.meterStopWh,
           quantity: line.quantity,
           unitPrice: line.unitPrice,
+          flatFeeCents: line.flatFeeCents,
           amountCents: line.amountCents,
         })),
         totals: {
@@ -483,6 +491,9 @@ export function invoicing(db: Database, clock: Clock) {
       await db.transaction(async (tx) => {
         const invoice = await invoiceRow(tx, id, true)
         if (invoice.state !== 'draft') refuse('notADraft')
+        // No Price Version changes from here on: what is frozen is what it says
+        // when the Issue is done, and an edit that waited finds the line it priced.
+        await tx.select({ id: priceVersions.id }).from(priceVersions).for('share')
         const content = await draftContent(tx, invoice, clock)
         if (content.issueBlockedBy.length > 0) refuse('issueBlocked')
 
@@ -505,6 +516,7 @@ export function invoicing(db: Database, clock: Clock) {
               quantity: formatKwh(line.priced.quantityWh),
               unitCode: UNIT_CODE,
               unitPrice: formatUnitPrice(line.priced.unitPriceE4),
+              flatFeeCents: line.priced.flatFeeCents,
               priceVersionId: line.priced.priceVersionId,
               vatCategory: line.priced.vatCategory,
               vatRateBasisPoints: line.priced.vatRateBasisPoints,
