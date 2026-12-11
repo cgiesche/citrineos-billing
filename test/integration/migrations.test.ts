@@ -19,6 +19,7 @@ it('applies the checked-in migrations to an empty database, and again without ch
     'charging_receipts',
     'cost_basis_changes',
     'customers',
+    'discrepancies',
     'dismissals',
     'exemptions',
     'household_prices',

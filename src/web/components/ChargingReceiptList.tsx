@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { DataTable } from '@/components/DataTable'
+import { DiscrepancyBadge } from '@/components/Discrepancies'
 import { useFormat } from '@/lib/format'
 
 export type ChargingReceiptSummary = {
@@ -19,6 +20,8 @@ export type ChargingReceiptSummary = {
   issueBlocked: boolean
   /** A Draft with a blocked line. */
   blockedLine: boolean
+  /** How many Discrepancies of the document are open. */
+  openDiscrepancies: number
 }
 
 /**
@@ -70,6 +73,7 @@ export function ChargingReceiptList({
                   {t('chargingReceipts.withdrawn')}
                 </span>
               )}
+              <DiscrepancyBadge count={receipt.openDiscrepancies} />
             </span>
           ),
           receipt.issuedOn ? format.day(receipt.issuedOn) : '–',

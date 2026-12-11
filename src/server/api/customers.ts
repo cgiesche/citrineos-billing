@@ -36,6 +36,7 @@ import {
   tariffs,
   transactions,
 } from '../db/schema.ts'
+import { reviewDiscrepancies } from '../discrepancies/discrepancies.ts'
 import { settleDrafts } from '../invoicing/drafts.ts'
 import { customersWithBothPriceKinds } from '../invoicing/price-kind-warnings.ts'
 import { tariffResolution } from '../invoicing/tariffs.ts'
@@ -470,6 +471,7 @@ export const assignmentsRouter = router({
             .set({ operatorLabel: input.label === '' ? null : input.label })
             .where(eq(authorizations.id, input.authorizationId))
         }
+        await reviewDiscrepancies(tx, { timeZone: ctx.timeZone, now: ctx.now() })
         return assignment
       })
     }),
@@ -595,22 +597,27 @@ export const assignmentsRouter = router({
             target: [householdPrices.assignmentId, householdPrices.validFrom],
             set: { price: input.price },
           })
+        // A price that covers the start day of a line on an issued Charging Receipt raises a Discrepancy.
+        await reviewDiscrepancies(tx, { timeZone: ctx.timeZone, now: ctx.now() })
       })
     }),
 
   removeHouseholdPrice: procedure
     .input(id.extend({ validFrom: day }))
     .mutation(async ({ ctx, input }) => {
-      const removed = await ctx.db
-        .delete(householdPrices)
-        .where(
-          and(
-            eq(householdPrices.assignmentId, input.id),
-            eq(householdPrices.validFrom, input.validFrom),
-          ),
-        )
-        .returning({ id: householdPrices.id })
-      if (removed.length === 0) return refuse('notFound')
+      await ctx.db.transaction(async (tx) => {
+        const removed = await tx
+          .delete(householdPrices)
+          .where(
+            and(
+              eq(householdPrices.assignmentId, input.id),
+              eq(householdPrices.validFrom, input.validFrom),
+            ),
+          )
+          .returning({ id: householdPrices.id })
+        if (removed.length === 0) return refuse('notFound')
+        await reviewDiscrepancies(tx, { timeZone: ctx.timeZone, now: ctx.now() })
+      })
     }),
 
   /** Changes the vehicle reference and the employer of a receipt-only Assignment. */
@@ -650,6 +657,7 @@ export const assignmentsRouter = router({
         await claimPeriod(tx, assignment.authorizationId, period, assignment)
         await tx.update(assignments).set(period).where(eq(assignments.id, input.id))
         await settleDrafts(tx, ctx.timeZone)
+        await reviewDiscrepancies(tx, { timeZone: ctx.timeZone, now: ctx.now() })
       })
     }),
 
@@ -688,6 +696,7 @@ export const assignmentsRouter = router({
         )
       await tx.delete(assignments).where(eq(assignments.id, input.id))
       await settleDrafts(tx, ctx.timeZone)
+      await reviewDiscrepancies(tx, { timeZone: ctx.timeZone, now: ctx.now() })
     })
   }),
 })

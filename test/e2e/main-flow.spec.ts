@@ -208,6 +208,75 @@ test('a User runs the invoicing for a receipt-only Assignment, reviews the Charg
   expect(receipts).toMatchObject([{ state: 'issued', number: expect.stringMatching(/\d/) }])
 })
 
+test('a User sees a Discrepancy on an issued Charging Receipt, reads the old and the new value and acknowledges it', async ({
+  page,
+  stack,
+}) => {
+  stack.provider.signInAs({ ...erika, claims: { [accessClaim.name]: [accessClaim.value] } })
+  await page.goto('/')
+  await expect(page.getByRole('navigation')).toBeVisible()
+
+  // An issued Charging Receipt, and then another household supplier price for its line.
+  const api = apiOf(page)
+  await api.mutate('sync.run')
+  await api.mutate('operator.save', operatorMasterData())
+  const authorizations =
+    await api.query<{ id: string; label: string; firstTransactionDay: string }[]>(
+      'authorizations.list',
+    )
+  const authorization = authorizations.find((candidate) => candidate.label === card)
+  if (!authorization) throw new Error(`the fixtures have no Authorization named ${card}`)
+  const chargedOn = authorization.firstTransactionDay
+  const customer = await api.mutate<{ id: string }>('customers.create', {
+    kind: 'private',
+    name: customerName,
+    street: 'Heidestraße 17',
+    postalCode: '51147',
+    city: 'Köln',
+    country: 'DE',
+    defaultBillingMode: 'receiptOnly',
+  })
+  const assignment = await api.mutate<{ id: string }>('assignments.create', {
+    customerId: customer.id,
+    authorizationId: authorization.id,
+    validFrom: chargedOn,
+    costBasis: { method: 'householdSupplierPrice', householdPrice: '0.30' },
+    vehicleReference: 'K-AB 1234 E',
+  })
+  const drafts = await api.mutate<{ ids: string[] }>('chargingReceipts.createDrafts', {
+    assignmentId: assignment.id,
+    period: monthOf(chargedOn),
+  })
+  await api.mutate('chargingReceipts.issue', { id: drafts.ids[0] })
+  await api.mutate('assignments.setHouseholdPrice', {
+    id: assignment.id,
+    validFrom: chargedOn,
+    price: '0.35',
+  })
+
+  // The badge where the document is listed.
+  await navigate(page, m.nav.documents)
+  const row = page.getByRole('row').filter({ hasText: customerName })
+  await expect(row.getByText('1 Abweichung', { exact: true })).toBeVisible()
+
+  // The section on its page: the old and the new value.
+  await row.getByRole('link').first().click()
+  await expect(page.getByRole('heading', { name: m.discrepancies.title })).toBeVisible()
+  const discrepancy = page.getByTestId('discrepancy')
+  await expect(discrepancy).toContainText(m.discrepancies.fields.householdPrice)
+  await expect(discrepancy).toContainText('0,30')
+  await expect(discrepancy).toContainText('0,35')
+
+  // Acknowledge it with a note: it stays, with the User, and the badge is gone.
+  await discrepancy.getByLabel(m.discrepancies.note).fill('Mit dem Kunden geklärt')
+  await discrepancy.getByRole('button', { name: m.discrepancies.acknowledge }).click()
+  await expect(discrepancy).toContainText(`Bestätigt von ${erika.name}`)
+  await expect(discrepancy).toContainText('Mit dem Kunden geklärt')
+  await navigate(page, m.nav.documents)
+  await expect(page.getByRole('row').filter({ hasText: customerName })).toBeVisible()
+  await expect(page.getByText('1 Abweichung', { exact: true })).toHaveCount(0)
+})
+
 test('an account without the access claim reaches the "no access" page', async ({
   page,
   stack,

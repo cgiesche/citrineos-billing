@@ -23,6 +23,7 @@ import {
 import type { CostBasisMethod } from '../../shared/cost-basis.ts'
 import type { Language } from '../../shared/i18n/index.ts'
 import { type MeteringStatement, meteringStatements } from '../../shared/metering-statement.ts'
+import type { DiscrepancyCause, DiscrepancyValue } from '../discrepancies/rules.ts'
 
 const instant = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' })
 
@@ -1023,6 +1024,61 @@ export const chargingReceiptLines = pgTable(
     check(
       'charging_receipt_lines_amount_check',
       sql`(${t.unitPrice} IS NULL) = (${t.amountCents} IS NULL)`,
+    ),
+  ],
+)
+
+/**
+ * A Discrepancy: a recorded difference between a line of an issued document
+ * and the current data, with the old value, the new value and its cause
+ * (spec section 5.9). It is on a line of an Invoice or of a Charging Receipt
+ * and never changes the document. It has ended once `endedAt` is set: its
+ * document was cancelled or withdrawn, or the data returned to what the
+ * document says. An acknowledgement names the User and the time.
+ */
+export const discrepancies = pgTable(
+  'discrepancies',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    invoiceLineId: uuid('invoice_line_id').references(() => invoiceLines.id, {
+      onDelete: 'cascade',
+    }),
+    chargingReceiptLineId: uuid('charging_receipt_line_id').references(
+      () => chargingReceiptLines.id,
+      { onDelete: 'cascade' },
+    ),
+    cause: text('cause').$type<DiscrepancyCause>().notNull(),
+    /** What differs: a copied field of the Transaction, `belonging` or `householdPrice`. */
+    field: text('field').notNull(),
+    /** What the document says; absent where it says nothing. */
+    oldValue: jsonb('old_value').$type<DiscrepancyValue>(),
+    /** What the current data says; absent where it says nothing. */
+    newValue: jsonb('new_value').$type<DiscrepancyValue>(),
+    raisedAt: instant('raised_at').notNull(),
+    acknowledgedAt: instant('acknowledged_at'),
+    acknowledgedBy: uuid('acknowledged_by').references(() => users.id),
+    /** The User's note on the acknowledgement; empty for none. */
+    acknowledgementNote: text('acknowledgement_note').notNull().default(''),
+    endedAt: instant('ended_at'),
+  },
+  (t) => [
+    index('discrepancies_invoice_line_idx').on(t.invoiceLineId),
+    index('discrepancies_charging_receipt_line_idx').on(t.chargingReceiptLineId),
+    // At most one open Discrepancy per line, cause and field.
+    uniqueIndex('discrepancies_open_invoice_line_key')
+      .on(t.invoiceLineId, t.cause, t.field)
+      .where(sql`${t.endedAt} IS NULL AND ${t.acknowledgedAt} IS NULL`),
+    uniqueIndex('discrepancies_open_charging_receipt_line_key')
+      .on(t.chargingReceiptLineId, t.cause, t.field)
+      .where(sql`${t.endedAt} IS NULL AND ${t.acknowledgedAt} IS NULL`),
+    check(
+      'discrepancies_line_check',
+      sql`num_nonnulls(${t.invoiceLineId}, ${t.chargingReceiptLineId}) = 1`,
+    ),
+    check('discrepancies_cause_check', sql`${t.cause} IN ('sync', 'assignment', 'householdPrice')`),
+    check(
+      'discrepancies_acknowledgement_check',
+      sql`(${t.acknowledgedAt} IS NULL) = (${t.acknowledgedBy} IS NULL) AND (${t.acknowledgementNote} = '' OR ${t.acknowledgedAt} IS NOT NULL)`,
     ),
   ],
 )

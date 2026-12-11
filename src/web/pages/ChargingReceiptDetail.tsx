@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Card, Notice } from '@/components/Card'
 import { useCostBasisMethods } from '@/components/CostBasis'
 import { DataTable } from '@/components/DataTable'
+import { Discrepancies } from '@/components/Discrepancies'
 import { Field } from '@/components/Field'
 import { PageTitle } from '@/components/PageTitle'
 import { Button } from '@/components/ui/button'
@@ -308,6 +309,8 @@ export function ChargingReceiptDetail({
           </Button>
         </Card>
       )}
+
+      <Discrepancies discrepancies={data.discrepancies} />
 
       {data.state === 'issued' && <Withdraw id={data.id} />}
 

@@ -53,6 +53,12 @@ import {
   users,
 } from '../db/schema.ts'
 import {
+  type DiscrepancyView,
+  discrepanciesOf,
+  endDiscrepanciesOf,
+  openDiscrepancyCounts,
+} from '../discrepancies/discrepancies.ts'
+import {
   type ChargingReceiptDocument,
   chargingReceiptLegal,
   renderChargingReceiptPdf,
@@ -172,6 +178,11 @@ export type ChargingReceiptView = {
   replaces: NamedChargingReceipt | null
   /** On a withdrawn Charging Receipt: the one issued in its place, where there is one. */
   replacedBy: NamedChargingReceipt | null
+  /**
+   * The Discrepancies of an issued document that have not ended: the open
+   * ones and the acknowledged ones (spec section 5.9).
+   */
+  discrepancies: DiscrepancyView[]
 }
 
 /** The unit of every quantity: kWh, by UN/ECE Recommendation 20. */
@@ -783,6 +794,8 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
         issuedAt: receipt.issuedAt?.toISOString() ?? null,
         pdfSha256: receipt.pdfSha256,
         assignmentId: receipt.assignmentId,
+        discrepancies:
+          receipt.state === 'draft' ? [] : await discrepanciesOf(db, { chargingReceiptId: id }),
       }
       if (receipt.state === 'draft') {
         const content = await draftContent(db, receipt, clock)
@@ -904,6 +917,7 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
         .innerJoin(customers, eq(customers.id, assignments.customerId))
         .where(filter.customerId ? eq(assignments.customerId, filter.customerId) : undefined)
         .orderBy(desc(chargingReceipts.createdAt), desc(chargingReceipts.number))
+      const open = (await openDiscrepancyCounts(db)).chargingReceipts
       return Promise.all(
         rows.map(async ({ receipt, customer, vehicleReference }) => {
           const draft =
@@ -924,6 +938,8 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
             issueBlocked: draft ? draft.issueBlockedBy.length > 0 : false,
             /** A Draft with a blocked line: it cannot be issued until the line is dealt with. */
             blockedLine: draft ? draft.lines.some((line) => !line.valued) : false,
+            /** How many Discrepancies of the document are open: what its badge counts. */
+            openDiscrepancies: open.get(receipt.id) ?? 0,
           }
         }),
       )
@@ -1135,10 +1151,13 @@ export function chargingReceiptsOf(db: Database, clock: Clock) {
         const receipt = await receiptRow(tx, id, true)
         if (receipt.state !== 'issued') refuse('notAnIssuedChargingReceipt')
         if (receipt.withdrawnAt) refuse('chargingReceiptAlreadyWithdrawn')
+        const withdrawnAt = clock.now()
         await tx
           .update(chargingReceipts)
-          .set({ withdrawnAt: clock.now(), withdrawnBy: user.id, withdrawalReason: reason })
+          .set({ withdrawnAt, withdrawnBy: user.id, withdrawalReason: reason })
           .where(eq(chargingReceipts.id, id))
+        // Its Discrepancies are closed with it (spec section 5.9).
+        await endDiscrepanciesOf(tx, { chargingReceiptId: id }, withdrawnAt)
         await tx
           .update(chargingReceiptLines)
           .set({ released: true })
