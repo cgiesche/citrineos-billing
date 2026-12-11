@@ -2,11 +2,12 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import type { Content, TableCell } from 'pdfmake'
 import pdfmake from 'pdfmake'
+import type { Language } from '../../shared/i18n/index.ts'
 import type { Day, Period } from '../billing/rules.ts'
 import type { FrozenBuyer, FrozenSeller, FrozenStation } from '../db/schema.ts'
 import type { InvoiceTotals } from '../invoicing/pricing.ts'
 import type { Jurisdiction, TaxRegime } from '../jurisdiction/jurisdiction.ts'
-import { addressLines, DOCUMENT_LANGUAGE, invoiceTexts as texts } from './invoice-texts.ts'
+import { addressLines, invoiceTexts } from './invoice-texts.ts'
 
 /**
  * The Invoice layout: code shipped with the service and rendered in-process
@@ -19,6 +20,12 @@ import { addressLines, DOCUMENT_LANGUAGE, invoiceTexts as texts } from './invoic
  * on the preview of a Draft.
  */
 export type InvoiceDocument = {
+  /**
+   * The one language of the document: its texts, and how its dates, numbers
+   * and money are written. The Label of an Authorization and the Operator's
+   * own texts are printed as they are in either.
+   */
+  language: Language
   number: string | null
   /** The Invoice date. */
   issuedOn: Day | null
@@ -72,22 +79,26 @@ export type InvoiceLegal = {
   }
 }
 
-/** What a Jurisdiction and one of its Tax Regimes decide of an Invoice. */
-export function invoiceLegal(jurisdiction: Jurisdiction, taxRegime: TaxRegime): InvoiceLegal {
+/** What a Jurisdiction and one of its Tax Regimes decide of an Invoice in one language. */
+export function invoiceLegal(
+  jurisdiction: Jurisdiction,
+  taxRegime: TaxRegime,
+  language: Language,
+): InvoiceLegal {
   return {
     currency: jurisdiction.currency,
     homeCountry: jurisdiction.country,
     taxIdentifierLabels: Object.fromEntries(
       [...jurisdiction.operatorTaxIdentifiers, ...jurisdiction.customerTaxIdentifiers].map(
-        ({ scheme, label }) => [scheme, label[DOCUMENT_LANGUAGE]],
+        ({ scheme, label }) => [scheme, label[language]],
       ),
     ),
     chargesVat: taxRegime.chargesVat,
-    notices: taxRegime.notice ? [taxRegime.notice[DOCUMENT_LANGUAGE]] : [],
-    disclosureText: jurisdiction.disclosureText[DOCUMENT_LANGUAGE],
+    notices: taxRegime.notice ? [taxRegime.notice[language]] : [],
+    disclosureText: jurisdiction.disclosureText[language],
     cancellation: {
-      title: jurisdiction.cancellationInvoice.title[DOCUMENT_LANGUAGE],
-      statement: jurisdiction.cancellationInvoice.statement[DOCUMENT_LANGUAGE],
+      title: jurisdiction.cancellationInvoice.title[language],
+      statement: jurisdiction.cancellationInvoice.statement[language],
     },
   }
 }
@@ -143,14 +154,6 @@ pdfmake.setFonts({
 // A layout loads the fonts above and nothing else: no address, no other file.
 pdfmake.setUrlAccessPolicy(() => false)
 pdfmake.setLocalAccessPolicy((file) => path.resolve(file).startsWith(fontFolder + path.sep))
-
-const { locale } = texts
-
-const kwh = new Intl.NumberFormat(locale, { minimumFractionDigits: 3, maximumFractionDigits: 3 })
-const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 })
-// A day is written without regard to any time zone: it is a calendar date.
-const dayFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
-const day = (value: Day) => dayFormat.format(new Date(`${value}T00:00:00Z`))
 
 /** The type of an image file the layout can print, told by its first bytes. */
 export function imageTypeOf(file: Buffer): 'image/png' | 'image/jpeg' | undefined {
@@ -212,6 +215,13 @@ const lineTable = {
  * preview of a Draft, with a watermark.
  */
 export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
+  const texts = invoiceTexts[document.language]
+  const { locale } = texts
+  const kwh = new Intl.NumberFormat(locale, { minimumFractionDigits: 3, maximumFractionDigits: 3 })
+  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 })
+  // A day is written without regard to any time zone: it is a calendar date.
+  const dayFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
+  const day = (value: Day) => dayFormat.format(new Date(`${value}T00:00:00Z`))
   const time = new Intl.DateTimeFormat(locale, {
     dateStyle: 'medium',
     timeStyle: 'short',
@@ -229,7 +239,7 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     maximumFractionDigits: 4,
   })
   const address = (party: Parameters<typeof addressLines>[0]) =>
-    addressLines(party, legal.homeCountry)
+    addressLines(party, legal.homeCountry, document.language)
   const title = document.cancels ? legal.cancellation.title : texts.title
 
   const header: [string, string][] = [

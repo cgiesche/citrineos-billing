@@ -1,5 +1,5 @@
 {
-  "id": "3c7addbd-aa10-4103-83e3-3cae80cbee28",
+  "id": "9ed1f24f-eca4-4418-92d8-2b12802b9ad0",
   "prevId": "2ba9395c-c4b1-4c3a-b9ec-7c7e454aeb43",
   "version": "7",
   "dialect": "postgresql",
@@ -51,33 +51,6 @@
           "type": "date",
           "primaryKey": false,
           "notNull": false
-        },
-        "cost_basis_method": {
-          "name": "cost_basis_method",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "vehicle_reference": {
-          "name": "vehicle_reference",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "employer_name": {
-          "name": "employer_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        },
-        "employer_address": {
-          "name": "employer_address",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
         }
       },
       "indexes": {
@@ -160,18 +133,6 @@
         "assignments_period_check": {
           "name": "assignments_period_check",
           "value": "\"assignments\".\"valid_to\" IS NULL OR \"assignments\".\"valid_to\" >= \"assignments\".\"valid_from\""
-        },
-        "assignments_cost_basis_check": {
-          "name": "assignments_cost_basis_check",
-          "value": "(\"assignments\".\"billing_mode\" = 'invoiced') = (\"assignments\".\"cost_basis_method\" IS NULL)"
-        },
-        "assignments_tariff_check": {
-          "name": "assignments_tariff_check",
-          "value": "\"assignments\".\"billing_mode\" = 'invoiced' OR \"assignments\".\"tariff_id\" IS NULL"
-        },
-        "assignments_receipt_details_check": {
-          "name": "assignments_receipt_details_check",
-          "value": "\"assignments\".\"billing_mode\" <> 'invoiced' OR (\"assignments\".\"vehicle_reference\" = '' AND \"assignments\".\"employer_name\" = '' AND \"assignments\".\"employer_address\" = '')"
         }
       },
       "isRLSEnabled": false
@@ -243,67 +204,6 @@
           "value": "\"authorizations\".\"operator_label\" IS NULL OR (\"authorizations\".\"operator_label\" <> '' AND \"authorizations\".\"operator_label\" = btrim(\"authorizations\".\"operator_label\"))"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.cost_basis_changes": {
-      "name": "cost_basis_changes",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "assignment_id": {
-          "name": "assignment_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "valid_from": {
-          "name": "valid_from",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "method": {
-          "name": "method",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "cost_basis_changes_assignment_id_assignments_id_fk": {
-          "name": "cost_basis_changes_assignment_id_assignments_id_fk",
-          "tableFrom": "cost_basis_changes",
-          "tableTo": "assignments",
-          "columnsFrom": [
-            "assignment_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "cost_basis_changes_day_key": {
-          "name": "cost_basis_changes_day_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "assignment_id",
-            "valid_from"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.customers": {
@@ -400,6 +300,13 @@
           "notNull": true,
           "default": "''"
         },
+        "document_language": {
+          "name": "document_language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'de'"
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -421,6 +328,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "customers_document_language_check": {
+          "name": "customers_document_language_check",
+          "value": "\"customers\".\"document_language\" IN ('de', 'en')"
+        },
         "customers_business_only_check": {
           "name": "customers_business_only_check",
           "value": "\"customers\".\"kind\" = 'business' OR (\"customers\".\"contact_person\" = '' AND \"customers\".\"tax_identifiers\" = '[]'::jsonb)"
@@ -638,72 +549,6 @@
         "exemptions_period_check": {
           "name": "exemptions_period_check",
           "value": "\"exemptions\".\"valid_to\" IS NULL OR \"exemptions\".\"valid_to\" >= \"exemptions\".\"valid_from\""
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.household_prices": {
-      "name": "household_prices",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "assignment_id": {
-          "name": "assignment_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "valid_from": {
-          "name": "valid_from",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "price": {
-          "name": "price",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "household_prices_assignment_id_assignments_id_fk": {
-          "name": "household_prices_assignment_id_assignments_id_fk",
-          "tableFrom": "household_prices",
-          "tableTo": "assignments",
-          "columnsFrom": [
-            "assignment_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "household_prices_day_key": {
-          "name": "household_prices_day_key",
-          "nullsNotDistinct": false,
-          "columns": [
-            "assignment_id",
-            "valid_from"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "household_prices_price_check": {
-          "name": "household_prices_price_check",
-          "value": "\"household_prices\".\"price\" >= 0"
         }
       },
       "isRLSEnabled": false
@@ -1019,6 +864,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "language": {
+          "name": "language",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "tax_regime": {
           "name": "tax_regime",
           "type": "text",
@@ -1205,9 +1056,13 @@
           "name": "invoices_period_check",
           "value": "\"invoices\".\"period_to\" >= \"invoices\".\"period_from\""
         },
+        "invoices_language_check": {
+          "name": "invoices_language_check",
+          "value": "\"invoices\".\"language\" IN ('de', 'en')"
+        },
         "invoices_state_check": {
           "name": "invoices_state_check",
-          "value": "CASE \"invoices\".\"state\"\n        WHEN 'draft' THEN num_nonnulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"logo_id\", \"invoices\".\"payment_term_days\", \"invoices\".\"due_on\", \"invoices\".\"stations\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"overrides_used\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n        ELSE num_nulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n      END"
+          "value": "CASE \"invoices\".\"state\"\n        WHEN 'draft' THEN num_nonnulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"language\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"logo_id\", \"invoices\".\"payment_term_days\", \"invoices\".\"due_on\", \"invoices\".\"stations\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"overrides_used\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n        ELSE num_nulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"language\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n      END"
         },
         "invoices_cancellation_check": {
           "name": "invoices_cancellation_check",
@@ -2432,8 +2287,7 @@
       "name": "billing_mode",
       "schema": "public",
       "values": [
-        "invoiced",
-        "receiptOnly"
+        "invoiced"
       ]
     },
     "public.customer_kind": {
