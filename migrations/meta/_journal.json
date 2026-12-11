@@ -15,6 +15,13 @@
       "when": 1796974187454,
       "tag": "0001_first_slice",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796976786677,
+      "tag": "0002_authorizations_screen",
+      "breakpoints": true
     }
   ]
 }

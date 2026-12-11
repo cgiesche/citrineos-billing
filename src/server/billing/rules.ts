@@ -8,11 +8,16 @@
  */
 
 /**
- * The Label of an Authorization, as shown and printed: the name CitrineOS
- * holds for it where there is one, otherwise the token value.
+ * The Label of an Authorization, as shown and printed: the Operator's own
+ * text where given, otherwise the name CitrineOS holds for it, otherwise the
+ * token value (spec section 2.2).
  */
-export function labelOf(authorization: { citrineosName: string | null; tokenValue: string }) {
-  return authorization.citrineosName ?? authorization.tokenValue
+export function labelOf(authorization: {
+  operatorLabel: string | null
+  citrineosName: string | null
+  tokenValue: string
+}): string {
+  return authorization.operatorLabel ?? authorization.citrineosName ?? authorization.tokenValue
 }
 
 /** Whether a text is a calendar day that exists, written `YYYY-MM-DD`. */
@@ -135,19 +140,47 @@ export function priceVersionFor<V extends { validFrom: Day }>(
   return found
 }
 
-export type AssignmentPeriod = { authorizationId: string; validFrom: Day; validTo: Day | null }
+/** The period of an Assignment or an Exemption: whole days, the last one absent while open-ended. */
+export type DayRange = { validFrom: Day; validTo: Day | null }
 
-/** Whether an Assignment covers a day; valid-from and valid-to are both included. */
-export function covers(assignment: { validFrom: Day; validTo: Day | null }, day: Day): boolean {
-  return assignment.validFrom <= day && (assignment.validTo === null || day <= assignment.validTo)
+export type AssignmentPeriod = DayRange & { authorizationId: string }
+
+/** Whether an Assignment or an Exemption covers a day; valid-from and valid-to are both included. */
+export function covers(range: DayRange, day: Day): boolean {
+  return range.validFrom <= day && (range.validTo === null || day <= range.validTo)
+}
+
+/** Whether two periods share a day. An open-ended one reaches every later day. */
+export function overlaps(a: DayRange, b: DayRange): boolean {
+  return (
+    (b.validTo === null || a.validFrom <= b.validTo) &&
+    (a.validTo === null || b.validFrom <= a.validTo)
+  )
+}
+
+/**
+ * The entry that keeps a period from being saved: the earliest of the
+ * Assignments and Exemptions of the same Authorization that it overlaps, or
+ * none (spec section 2.3). An entry being edited is not among `entries`.
+ */
+export function conflictingEntry<E extends DayRange>(
+  period: DayRange,
+  entries: readonly E[],
+): E | undefined {
+  let found: E | undefined
+  for (const entry of entries) {
+    if (overlaps(period, entry) && (!found || entry.validFrom < found.validFrom)) found = entry
+  }
+  return found
 }
 
 /**
  * The Transactions a new Draft holds, out of those on no Draft and no issued
  * Invoice: the ones an Assignment of the Customer covers on their start day,
  * whose start day lies in the Billing Period, that have a Price Version for
- * that day, a quantity above zero and consistent readings. The others are
- * left out without comment.
+ * that day, a quantity above zero and consistent readings. An exempt
+ * Transaction, one an Exemption covers on its start day, is never among
+ * them. The others are left out without comment.
  */
 export function transactionsForDraft<
   T extends MeterReadings & {
@@ -159,19 +192,21 @@ export function transactionsForDraft<
   transactions: readonly T[]
   /** The Customer's Assignments. */
   assignments: readonly AssignmentPeriod[]
+  /** The Exemptions of the Authorizations concerned. */
+  exemptions: readonly AssignmentPeriod[]
   priceVersions: readonly { validFrom: Day }[]
   period: Period
   timeZone: string
 }): T[] {
-  const { assignments, priceVersions, period, timeZone } = input
+  const { assignments, exemptions, priceVersions, period, timeZone } = input
   return input.transactions
     .filter((transaction) => {
       const startDay = dayOf(transaction.startedAt, timeZone)
       if (startDay < period.from || startDay > period.to) return false
-      const assigned = assignments.some(
-        (a) => a.authorizationId === transaction.authorizationId && covers(a, startDay),
-      )
-      if (!assigned) return false
+      const covered = (entry: AssignmentPeriod) =>
+        entry.authorizationId === transaction.authorizationId && covers(entry, startDay)
+      if (!assignments.some(covered)) return false
+      if (exemptions.some(covered)) return false
       if (!priceVersionFor(startDay, priceVersions)) return false
       // The end day decides the VAT rate: without an end there is no line.
       if (transaction.endedAt === null) return false
