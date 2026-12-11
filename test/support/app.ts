@@ -3,6 +3,7 @@ import { buildApp } from '../../src/server/app.ts'
 import type { CitrineosReader } from '../../src/server/citrineos/adapter.ts'
 import type { Config } from '../../src/server/config.ts'
 import { openDatabase } from '../../src/server/db/client.ts'
+import type { Mailer } from '../../src/server/delivery/mailer.ts'
 import type { Jurisdiction } from '../../src/server/jurisdiction/jurisdiction.ts'
 import { openBrowser } from './browser.ts'
 import { type FakeOidcProvider, startFakeOidcProvider } from './fake-oidc-provider.ts'
@@ -25,6 +26,8 @@ export async function startTestApp(
     poll?: boolean
     /** Stands in for the Jurisdiction the configuration names: the fictional one. */
     jurisdiction?: Jurisdiction
+    /** Hands emails to a mail server; without one the instance is download-only. */
+    mailer?: Mailer
   } = {},
 ) {
   const provider = await startFakeOidcProvider({ logoutEndpoint: options.providerLogoutEndpoint })
@@ -42,6 +45,7 @@ export async function startTestApp(
     now: () => now,
     poll: options.poll,
     jurisdiction: options.jurisdiction,
+    mailer: options.mailer,
   })
 
   return {

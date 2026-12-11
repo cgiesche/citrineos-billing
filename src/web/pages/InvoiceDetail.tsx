@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams } from 'react-router'
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
+import { Deliveries } from '@/components/Deliveries'
 import { Discrepancies } from '@/components/Discrepancies'
 import { Field } from '@/components/Field'
 import { useInvoiceStatusText } from '@/components/InvoiceList'
@@ -164,6 +165,12 @@ export function InvoiceDetail() {
         />
         <InvoiceTotals totals={data.totals} priceKind={data.priceKind} />
       </Card>
+
+      <Deliveries
+        document={{ kind: 'invoice', id: data.id }}
+        number={data.number ?? ''}
+        pdfPath={`/files/invoices/${data.id}/invoice.pdf`}
+      />
 
       {data.payment && <Payment key={data.payment.status} id={data.id} payment={data.payment} />}
       {data.state === 'issued' && !isCancellation && (

@@ -164,6 +164,14 @@ export const en: Messages = {
       'This document itself cancels an Invoice ({{cancellationInvoice}}). It cannot be cancelled.',
     noPaymentStatus:
       'A cancelled Invoice and the document that cancels it ({{cancellationInvoice}}) have no payment status.',
+    emailNotConfigured: 'This instance sends no email: no SMTP settings are configured.',
+    cancelledInvoiceNotEmailed:
+      'A cancelled Invoice can no longer be emailed. It stays downloadable.',
+    withdrawnChargingReceiptNotEmailed:
+      'A withdrawn Charging Receipt can no longer be emailed. It stays downloadable.',
+    archivedCustomerNotEmailed:
+      'The documents of an Archived Customer cannot be emailed. They stay downloadable.',
+    userWithoutEmail: 'No email address is known for your User.',
   },
   transactions: {
     intro:
@@ -928,6 +936,81 @@ export const en: Messages = {
         'This Invoice is marked as paid. A refund has to be made outside this application.',
       reasonHint: 'The reason is stored and printed on no document.',
       now: 'Cancel for good',
+    },
+  },
+  delivery: {
+    title: 'Delivery',
+    intro:
+      'Every email and every download is recorded. Only what the mail server answers at send time is known: whether the email arrives, the application never learns.',
+    notYetSent: 'Not yet sent',
+    download: 'Download',
+    send: 'Send by email',
+    none: 'No Delivery yet.',
+    blocked: {
+      cancelled: 'A cancelled Invoice can no longer be emailed. It stays downloadable.',
+      withdrawn: 'A withdrawn Charging Receipt can no longer be emailed. It stays downloadable.',
+      customerArchived:
+        'The documents of an Archived Customer cannot be emailed. They stay downloadable.',
+    },
+    columns: {
+      time: 'Time',
+      user: 'User',
+      channel: 'Channel',
+      recipients: 'Recipients',
+      outcome: 'Outcome',
+    },
+    channels: { email: 'Email', download: 'Download' },
+    outcomes: { accepted: 'Handed to the mail server', failed: 'Failed' },
+    bcc: 'BCC: {{address}}',
+    dialog: {
+      title: 'Send {{number}} by email',
+      recipients: 'Recipients',
+      recipientsHint:
+        'Separate several addresses with commas. They hold for this one send only; the address of the Customer stays as it is.',
+      noCustomerEmail: 'The Customer has no email address.',
+      bccNote: 'A blind copy goes to {{address}}.',
+      attachment:
+        'The PDF is attached. The text of the email is fixed and in the language of the document.',
+      sendNow: 'Send',
+      close: 'Close',
+    },
+    result: {
+      accepted: 'Handed to the mail server.',
+      failed: 'Sending failed. Answer of the mail server: {{response}}',
+    },
+    sendAll: {
+      title: 'Send all',
+      intro:
+        'The documents just issued that are not yet sent go out as one email each, to the address of the Customer.',
+      action: 'Send all',
+      confirm_one: '{{count}} document is emailed now:',
+      confirm_other: '{{count}} documents are emailed now:',
+      nothingToSend: 'No document of the list has a recipient.',
+      downloadOnly: 'no email address: download-only, skipped',
+      now: 'Send now',
+      sending: 'Sending …',
+      done: '{{accepted}} handed to the mail server, {{failed}} failed, {{skipped}} skipped.',
+      skipped: 'skipped: download-only',
+      forget: 'Clear list',
+    },
+    settings: {
+      title: 'Email',
+      intro:
+        'Documents go to the Customer as the PDF attachment of an email with a fixed text. The sender is {{from}}, with the company name as display name.',
+      downloadOnly:
+        'This instance has no SMTP settings: documents can only be downloaded. What is set here holds once sending email is set up.',
+      replyTo: 'Reply-To address (optional)',
+      replyToHint: 'Empty: replies go to the sender address.',
+      bcc: 'BCC address (optional)',
+      bccHint: 'Receives a blind copy of every outgoing email.',
+      signatures: { de: 'Signature, German', en: 'Signature, English' },
+      signatureHint:
+        'Empty: a signature is generated from company name, address and Reply-To address.',
+      generated: 'Generated signature:',
+      test: 'Send test email',
+      testIntro: 'The test email goes to your own address.',
+      testAccepted: 'Handed to the mail server, for {{recipient}}.',
+      testFailed: 'The test email failed. Answer of the mail server: {{response}}',
     },
   },
 }

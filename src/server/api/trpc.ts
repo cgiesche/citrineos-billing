@@ -3,6 +3,7 @@ import type { FastifyBaseLogger } from 'fastify'
 import type { PeriodConflict, Refusal } from '../../shared/refusals.ts'
 import type { SessionUser } from '../auth/sessions.ts'
 import type { Database } from '../db/client.ts'
+import type { Mailer } from '../delivery/mailer.ts'
 import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
 import type { SyncOperation } from '../sync/sync.ts'
 
@@ -15,6 +16,8 @@ export type Services = {
   /** The Jurisdiction of the instance: everything that depends on a country's law. */
   jurisdiction: Jurisdiction
   now: () => Date
+  /** Hands emails to the mail server; absent on a download-only instance. */
+  mailer: Mailer | undefined
   log: FastifyBaseLogger
 }
 

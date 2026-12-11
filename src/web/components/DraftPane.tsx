@@ -8,6 +8,7 @@ import { InvoiceTotals, priceLabels } from '@/components/InvoiceTotals'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
+import { rememberIssued } from '@/lib/just-issued'
 import { useFailureText } from '@/lib/refusal'
 
 /**
@@ -27,7 +28,15 @@ export function DraftPane({ id }: { id: string }) {
   const failureText = useFailureText()
   const invoice = useQuery(api.invoices.get.queryOptions({ id }, { retry: false }))
   const [confirming, setConfirming] = useState(false)
-  const issue = useMutation(api.invoices.issue.mutationOptions({ onSuccess: () => navigate(list) }))
+  const issue = useMutation(
+    api.invoices.issue.mutationOptions({
+      onSuccess: () => {
+        // "Send all" of the Invoicing run covers it.
+        rememberIssued([{ kind: 'invoice', id }])
+        navigate(list)
+      },
+    }),
+  )
   const remove = useMutation(
     api.invoices.deleteDraft.mutationOptions({ onSuccess: () => navigate(list) }),
   )

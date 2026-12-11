@@ -12,6 +12,8 @@ import { sessionStore } from './auth/sessions.ts'
 import type { CitrineosReader } from './citrineos/adapter.ts'
 import type { Config } from './config.ts'
 import type { Database } from './db/client.ts'
+import { deliveriesOf } from './delivery/deliveries.ts'
+import { type Mailer, smtpMailer } from './delivery/mailer.ts'
 import { registerDocumentFiles } from './documents/routes.ts'
 import { bookkeepingExport } from './export/bookkeeping-export.ts'
 import { registerBookkeepingExport } from './export/routes.ts'
@@ -36,6 +38,11 @@ export type AppOptions = {
   jurisdiction?: Jurisdiction
   /** Runs the background poll: a sync at startup and at every configured interval. */
   poll?: boolean
+  /**
+   * Stands in for the mail server of the configuration. Absent: the SMTP
+   * settings decide, and without them the instance is download-only.
+   */
+  mailer?: Mailer
   /** Absent: nothing is logged. */
   logger?: FastifyBaseLogger
   now?: () => Date
@@ -53,6 +60,7 @@ export async function buildApp(options: AppOptions) {
     // names each procedure: longer than the 100 characters a parameter may have by default.
     routerOptions: { maxParamLength: 5000 },
   })
+  const mailer = options.mailer ?? (config.smtp ? smtpMailer(config.smtp) : undefined)
   const sessions = sessionStore(db, now)
   const sync = syncOperation(db, citrineos, now, config.timeZone)
 
@@ -74,6 +82,7 @@ export async function buildApp(options: AppOptions) {
   registerDocumentFiles(app, {
     invoicing: invoicing(db, { timeZone: config.timeZone, now, jurisdiction }),
     chargingReceipts: chargingReceiptsOf(db, { timeZone: config.timeZone, now, jurisdiction }),
+    deliveries: deliveriesOf(db, { now, jurisdiction, mailer }),
     jurisdiction,
     userOf: async (request) => sessionUserOf(sessions, request),
   })
@@ -93,6 +102,7 @@ export async function buildApp(options: AppOptions) {
         timeZone: config.timeZone,
         jurisdiction,
         now,
+        mailer,
         log: req.log,
       }),
       onError({ error, path }) {

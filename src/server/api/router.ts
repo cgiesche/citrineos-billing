@@ -1,6 +1,7 @@
 import { authorizationsRouter, exemptionsRouter } from './authorizations.ts'
 import { chargingReceiptsRouter } from './charging-receipts.ts'
 import { assignmentsRouter, customersRouter } from './customers.ts'
+import { deliveriesRouter } from './deliveries.ts'
 import { discrepanciesRouter } from './discrepancies.ts'
 import { documentsRouter } from './documents.ts'
 import { invoicesRouter } from './invoices.ts'
@@ -52,6 +53,7 @@ export const appRouter = router({
   discrepancies: discrepanciesRouter,
   documents: documentsRouter,
   invoicingRun: invoicingRunRouter,
+  deliveries: deliveriesRouter,
   taxRegime: taxRegimeRouter,
   referenceValues: referenceValuesRouter,
 })

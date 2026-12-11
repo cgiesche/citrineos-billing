@@ -155,6 +155,15 @@ export const de = {
       'Dieses Dokument storniert selbst eine Rechnung ({{cancellationInvoice}}). Es kann nicht storniert werden.',
     noPaymentStatus:
       'Eine stornierte Rechnung und das Dokument, das sie storniert ({{cancellationInvoice}}), haben keinen Zahlungsstatus.',
+    emailNotConfigured:
+      'Diese Instanz versendet keine E-Mails: Es sind keine SMTP-Einstellungen hinterlegt.',
+    cancelledInvoiceNotEmailed:
+      'Eine stornierte Rechnung kann nicht mehr per E-Mail versendet werden. Sie bleibt herunterladbar.',
+    withdrawnChargingReceiptNotEmailed:
+      'Ein zurückgezogener Ladebeleg kann nicht mehr per E-Mail versendet werden. Er bleibt herunterladbar.',
+    archivedCustomerNotEmailed:
+      'Die Dokumente eines archivierten Kunden können nicht per E-Mail versendet werden. Sie bleiben herunterladbar.',
+    userWithoutEmail: 'Zu Ihrem Benutzer ist keine E-Mail-Adresse bekannt.',
   } satisfies Record<Refusal, string>,
   sync: {
     run: 'Jetzt synchronisieren',
@@ -946,6 +955,83 @@ export const de = {
         'Diese Rechnung ist als bezahlt markiert. Eine Erstattung müssen Sie außerhalb dieser Anwendung vornehmen.',
       reasonHint: 'Der Grund wird gespeichert und auf kein Dokument gedruckt.',
       now: 'Endgültig stornieren',
+    },
+  },
+  delivery: {
+    title: 'Zustellung',
+    intro:
+      'Jeder Versand per E-Mail und jeder Download wird festgehalten. Bekannt ist nur, was der Mailserver beim Versand antwortet: ob die E-Mail ankommt, erfährt die Anwendung nicht.',
+    notYetSent: 'Noch nicht versendet',
+    download: 'Herunterladen',
+    send: 'Per E-Mail senden',
+    none: 'Noch keine Zustellung.',
+    blocked: {
+      cancelled:
+        'Eine stornierte Rechnung kann nicht mehr per E-Mail versendet werden. Sie bleibt herunterladbar.',
+      withdrawn:
+        'Ein zurückgezogener Ladebeleg kann nicht mehr per E-Mail versendet werden. Er bleibt herunterladbar.',
+      customerArchived:
+        'Die Dokumente eines archivierten Kunden können nicht per E-Mail versendet werden. Sie bleiben herunterladbar.',
+    },
+    columns: {
+      time: 'Zeitpunkt',
+      user: 'Benutzer',
+      channel: 'Weg',
+      recipients: 'Empfänger',
+      outcome: 'Ergebnis',
+    },
+    channels: { email: 'E-Mail', download: 'Download' },
+    outcomes: { accepted: 'An den Mailserver übergeben', failed: 'Fehlgeschlagen' },
+    bcc: 'BCC: {{address}}',
+    dialog: {
+      title: '{{number}} per E-Mail senden',
+      recipients: 'Empfänger',
+      recipientsHint:
+        'Mehrere Adressen mit Komma trennen. Die Angabe gilt nur für diesen Versand; die Adresse des Kunden bleibt, wie sie ist.',
+      noCustomerEmail: 'Beim Kunden ist keine E-Mail-Adresse hinterlegt.',
+      bccNote: 'Eine Blindkopie geht an {{address}}.',
+      attachment:
+        'Das PDF wird angehängt. Der Text der E-Mail ist fest und in der Sprache des Dokuments.',
+      sendNow: 'Senden',
+      close: 'Schließen',
+    },
+    result: {
+      accepted: 'An den Mailserver übergeben.',
+      failed: 'Der Versand ist fehlgeschlagen. Antwort des Mailservers: {{response}}',
+    },
+    sendAll: {
+      title: 'Alle senden',
+      intro:
+        'Die soeben ausgestellten Dokumente, die noch nicht versendet sind, gehen jeweils als eine E-Mail an die Adresse des Kunden.',
+      action: 'Alle senden',
+      confirm_one: '{{count}} Dokument wird jetzt per E-Mail versendet:',
+      confirm_other: '{{count}} Dokumente werden jetzt per E-Mail versendet:',
+      nothingToSend: 'Kein Dokument der Liste hat einen Empfänger.',
+      downloadOnly: 'keine E-Mail-Adresse: nur Download, wird übersprungen',
+      now: 'Jetzt senden',
+      sending: 'Wird gesendet …',
+      done: '{{accepted}} an den Mailserver übergeben, {{failed}} fehlgeschlagen, {{skipped}} übersprungen.',
+      skipped: 'übersprungen: nur Download',
+      forget: 'Liste leeren',
+    },
+    settings: {
+      title: 'E-Mail',
+      intro:
+        'Dokumente gehen als PDF-Anhang einer E-Mail mit festem Text an den Kunden. Absender ist {{from}} mit dem Firmennamen als Anzeigenamen.',
+      downloadOnly:
+        'Für diese Instanz sind keine SMTP-Einstellungen hinterlegt: Dokumente lassen sich nur herunterladen. Die Angaben hier gelten, sobald der E-Mail-Versand eingerichtet ist.',
+      replyTo: 'Antwortadresse (Reply-To, optional)',
+      replyToHint: 'Leer: Antworten gehen an die Absenderadresse.',
+      bcc: 'BCC-Adresse (optional)',
+      bccHint: 'Erhält eine Blindkopie jeder ausgehenden E-Mail.',
+      signatures: { de: 'Signatur, deutsch', en: 'Signatur, englisch' },
+      signatureHint:
+        'Leer: Es wird eine Signatur aus Firmenname, Anschrift und Antwortadresse erzeugt.',
+      generated: 'Erzeugte Signatur:',
+      test: 'Test-E-Mail senden',
+      testIntro: 'Die Test-E-Mail geht an Ihre eigene Adresse.',
+      testAccepted: 'An den Mailserver übergeben, für {{recipient}}.',
+      testFailed: 'Die Test-E-Mail ist fehlgeschlagen. Antwort des Mailservers: {{response}}',
     },
   },
 }
