@@ -247,7 +247,7 @@ describe('Unassigned list, Assignments, dismissals and the Transactions screen',
         { email: 'not an address' },
         { email: 'a@beispiel.example, b@beispiel.example' },
         { taxIdentifiers: [{ scheme: 'steuernummer', value: '12/345/67890' }] },
-        { defaultBillingMode: 'receiptOnly' },
+        { defaultBillingMode: 'both' },
       ]) {
         await expect(api.mutate('customers.update', { ...data, ...wrong })).rejects.toThrow()
       }
@@ -356,12 +356,12 @@ describe('Unassigned list, Assignments, dismissals and the Transactions screen',
       expect(groups.map(({ authorization }) => authorization?.id)).toEqual([spareId, undefined])
     })
 
-    it('offers no Billing Mode but invoiced', async () => {
+    it('offers no Billing Mode but invoiced and receipt-only', async () => {
       await expect(
         api.mutate('assignments.create', {
           customerId: companyId,
           authorizationId: spareId,
-          billingMode: 'receiptOnly',
+          billingMode: 'both',
         }),
       ).rejects.toThrow()
     })

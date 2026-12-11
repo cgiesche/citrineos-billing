@@ -99,6 +99,14 @@ export const en: Partially<Messages> = {
     syncRunning: 'A sync is already running. Wait until it has finished.',
     syncSchemaMismatch:
       'The sync is stopped: CitrineOS no longer provides everything that is read.',
+    receiptOnlyHasNoTariff:
+      'A receipt-only Assignment has no Tariff. Its Transactions are valued by its Cost Basis.',
+    assignmentNotReceiptOnly:
+      'Only a receipt-only Assignment has a Cost Basis, a vehicle and an employer.',
+    costBasisMissing: 'A receipt-only Assignment needs a Cost Basis.',
+    costBasisMethodUnknown: 'This Cost Basis is not available here.',
+    costBasisMethodStart:
+      'A Cost Basis is valid from the start of the Assignment or from the first day of a later year.',
     periodEndsBeforeItStarts: 'The period ends before it starts.',
     periodOverlap: 'The period overlaps another Assignment or Exemption of this Authorization.',
     ibanInvalid: 'The IBAN is not valid. Please check what you entered.',
@@ -135,6 +143,7 @@ export const en: Partially<Messages> = {
       exempt: 'Exempt',
       notPriceable: 'Not priceable',
       uninvoiced: 'Uninvoiced',
+      unreceipted: 'Unreceipted',
       onDraft: 'On a Draft',
       onIssuedDocument: 'On an issued Invoice',
     },
@@ -161,7 +170,7 @@ export const en: Partially<Messages> = {
     heldHint:
       'Held: the quantity is in doubt, so the Transaction reaches no Draft. It leaves this condition by itself once a sync brings consistent data. With both readings, not running backwards, you can release it; otherwise only dismiss it.',
     notPriceableHint:
-      'Not priceable: the Tariff of the Assignment has no price for the start day. Such Transactions reach no Draft until a price is added under “Tariffs”.',
+      "Not priceable: the Tariff of the Assignment has no price for the start day. Such Transactions reach no Draft until a price is added under “Tariffs”. For a receipt-only Assignment the Cost Basis lacks a value: the household's electricity price for the start day (on the Customer, under “Assignments”) or the statutory value for the year (under “Settings”).",
   },
   unassigned: {
     title: 'Unassigned Transactions',
@@ -203,9 +212,10 @@ export const en: Partially<Messages> = {
   },
   assignments: {
     billingMode: 'Billing Mode',
-    billingModes: { invoiced: 'Invoiced', receiptOnly: 'Receipt-only (not available yet)' },
+    billingModes: { invoiced: 'Invoiced', receiptOnly: 'Receipt-only' },
     billingModeHint: 'The Billing Mode cannot be changed afterwards.',
     tariff: 'Tariff',
+    tariffOrCostBasis: 'Tariff or Cost Basis',
     customer: 'Customer',
     chooseCustomer: 'Choose a Customer …',
     label: 'Label of the Authorization',
@@ -219,6 +229,46 @@ export const en: Partially<Messages> = {
       'Without a choice the default Tariff applies. A change affects only Transactions that are on no issued Invoice.',
     defaultTariff: 'Default Tariff ({{name}})',
     archivedTariff: '{{name}} (archived)',
+  },
+  costBasis: {
+    title: 'Cost Basis',
+    change: 'Change Cost Basis',
+    dialogTitle: 'Cost Basis of the Assignment of {{label}}',
+    receiptOnlyExplanation:
+      'Receipt-only is meant for charging at home: the household pays for the electricity itself, and the Charging Receipt serves, for example, reimbursement by the employer. It is not an invoice and creates no receivable. A user who pays you for the electricity should be invoiced and hand the Invoice to the employer.',
+    method: 'Cost Basis',
+    methods: {
+      householdSupplierPrice: "Household's electricity price",
+      quantityOnly: 'Quantity only, no price',
+    },
+    chooseMethod: 'Choose a Cost Basis …',
+    methodHint:
+      'How the energy on the Charging Receipt is valued. No Tariff applies to this Assignment.',
+    householdPrice: 'Electricity price per kWh',
+    firstPriceHint:
+      "From the household's electricity supply contract, valid from the start of the Assignment. Up to 4 decimals. It can be added and changed later.",
+    householdPrices: "Household's electricity prices",
+    householdPriceHint:
+      "The price per kWh from the household's electricity supply contract, each from a day on. You work out any base-fee share or the average of a dynamic tariff yourself. Prices can be changed at any time.",
+    noHouseholdPrice:
+      'No price yet. Until then Transactions with this Cost Basis are not priceable.',
+    setPrice: 'Save price',
+    perKwh: '{{price}} per kWh',
+    noValue: 'no value',
+    vehicleReference: 'Vehicle',
+    vehicleReferenceHint:
+      'For example the licence plate. Without it no Charging Receipt can be issued.',
+    employerName: 'Employer (optional)',
+    employerAddress: 'Address of the employer (optional)',
+    detailsTitle: 'Vehicle and employer',
+    methodsTitle: 'Cost Basis by period',
+    validFrom: 'Valid from',
+    fromStart: '{{day}} (start of the Assignment)',
+    methodStartHint: 'The start of the Assignment or the first day of a later year (1 January).',
+    setMethod: 'Save Cost Basis',
+    changeWithinYear:
+      'You are changing the Cost Basis within a year that has begun. The Transactions of that year will be valued differently from before. A change usually takes effect on a 1 January.',
+    close: 'Close',
   },
   periodConflict: {
     assignment:

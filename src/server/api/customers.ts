@@ -1,20 +1,27 @@
 import { TRPCError } from '@trpc/server'
 import { and, asc, eq, ilike, min, not, or, sql } from 'drizzle-orm'
 import { z } from 'zod'
+import { coreCostBasisMethods } from '../../shared/cost-basis.ts'
 import { claimPeriod } from '../billing/authorization-entries.ts'
+import { isOfferedMethod, methodOn, startsMethodValidity } from '../billing/cost-basis.ts'
+import { costBasisResolution } from '../billing/cost-basis-resolution.ts'
 import {
   assignmentChangeRefusal,
   covers,
   type DayRange,
   dayOf,
+  formatUnitPrice,
   type InvoicedDay,
   labelOf,
+  parseUnitPrice,
 } from '../billing/rules.ts'
 import type { Db } from '../db/client.ts'
 import {
   assignments,
   authorizations,
+  costBasisChanges,
   customers,
+  householdPrices,
   invoiceLines,
   invoices,
   tariffs,
@@ -25,8 +32,28 @@ import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
 import { address, day, id, line, name } from './inputs.ts'
 import { procedure, refuse, router } from './trpc.ts'
 
-/** The Billing Modes that can be chosen: only invoiced until receipt-only Assignments exist. */
-const billingMode = z.enum(['invoiced'])
+const billingMode = z.enum(['invoiced', 'receiptOnly'])
+
+/** A Cost Basis method by its code; which ones the instance offers is checked against the Jurisdiction. */
+const costBasisMethod = z.string().max(50)
+
+/** A price per kWh, written with a decimal point and up to 4 decimals. */
+const pricePerKwh = z.string().transform((text, issue) => {
+  const price = parseUnitPrice(text)
+  if (price === undefined) {
+    issue.addIssue({ code: 'custom', message: 'expected a price with up to 4 decimals' })
+    return z.NEVER
+  }
+  return price
+})
+
+/** What only a receipt-only Assignment has beside its Cost Basis: free text, all of it optional here. */
+const receiptDetails = {
+  vehicleReference: line,
+  employerName: line,
+  /** Several lines. */
+  employerAddress: z.string().trim().max(500),
+}
 
 /**
  * The master data of a Customer (spec section 2.1), without document
@@ -108,6 +135,49 @@ async function invoicedDays(
     .filter(({ day: startDay }) => covers(assignment, startDay))
 }
 
+/**
+ * The Cost Basis of a receipt-only Assignment as the Customer detail page
+ * shows it: the methods by the day their validity starts, the household
+ * supplier prices, and what holds today (on its first day, while the
+ * Assignment has not begun). An invoiced Assignment has none.
+ */
+function costBasisView(
+  assignment: typeof assignments.$inferSelect,
+  costBases: Awaited<ReturnType<typeof costBasisResolution>>,
+  today: string,
+) {
+  const costBasis = costBases.costBasisOf(assignment)
+  if (!costBasis) return null
+  const shownFor = today < assignment.validFrom ? assignment.validFrom : today
+  const valuation = costBases.valuationOn(costBasis, shownFor)
+  return {
+    methods: [
+      { validFrom: assignment.validFrom, method: costBasis.method, fromStart: true },
+      ...costBasis.changes
+        .map(({ validFrom, method }) => ({ validFrom, method, fromStart: false }))
+        .sort((a, b) => a.validFrom.localeCompare(b.validFrom)),
+    ].map((entry) => ({
+      ...entry,
+      /**
+       * Its validity has begun: changing its method now is a change within
+       * a year, which the UI warns about (spec section 14.3).
+       */
+      begun: entry.validFrom <= today,
+    })),
+    householdPrices: costBasis.householdPrices
+      .map(({ validFrom, priceE4 }) => ({ validFrom, price: formatUnitPrice(priceE4) }))
+      .sort((a, b) => a.validFrom.localeCompare(b.validFrom)),
+    current: {
+      method: methodOn(costBasis, shownFor),
+      /** Per kWh; absent with quantity only, and while the method has no value. */
+      price:
+        valuation && valuation.unitPriceE4 !== null ? formatUnitPrice(valuation.unitPriceE4) : null,
+      /** Without a value its Transactions are not priceable. */
+      valued: valuation !== undefined,
+    },
+  }
+}
+
 /** A search text as a pattern that matches it anywhere, taken literally. */
 const containing = (text: string) => `%${text.replace(/[\\%_]/g, (special) => `\\${special}`)}%`
 
@@ -146,6 +216,7 @@ export const customersRouter = router({
       .where(eq(assignments.customerId, input.id))
       .orderBy(asc(assignments.validFrom))
     const today = dayOf(ctx.now(), ctx.timeZone)
+    const costBases = await costBasisResolution(ctx.db, ctx.jurisdiction)
     return {
       ...customer,
       assignments: await Promise.all(
@@ -165,6 +236,11 @@ export const customersRouter = router({
             deletable: issuedDays.length === 0,
             /** The earliest day it can end on: that of its last Transaction on an issued Invoice. */
             lastIssuedDay: issuedDays.sort().at(-1) ?? null,
+            vehicleReference: assignment.vehicleReference,
+            employerName: assignment.employerName,
+            employerAddress: assignment.employerAddress,
+            /** Of a receipt-only Assignment: how its Transactions are valued. */
+            costBasis: costBasisView(assignment, costBases, today),
             authorization: {
               id: authorization.id,
               label: labelOf(authorization),
@@ -210,14 +286,42 @@ async function offeredTariff(db: Db, tariffId: string | null): Promise<string | 
   return tariff.id
 }
 
+/**
+ * A receipt-only Assignment, held for the change that follows. Its Cost
+ * Basis, vehicle and employer are those of no other kind of Assignment.
+ */
+async function receiptOnlyAssignment(db: Db, assignmentId: string) {
+  const [assignment] = await db
+    .select()
+    .from(assignments)
+    .where(eq(assignments.id, assignmentId))
+    .for('update')
+  if (!assignment) return refuse('notFound')
+  if (assignment.billingMode !== 'receiptOnly') return refuse('assignmentNotReceiptOnly')
+  return assignment
+}
+
 export const assignmentsRouter = router({
+  /**
+   * The Cost Basis methods the instance offers: the two of the core, which
+   * the UI names itself, and the statutory ones of the Jurisdiction with
+   * their names.
+   */
+  costBasisMethods: procedure.query(({ ctx }) => [
+    ...coreCostBasisMethods.map((code) => ({ code, name: null })),
+    ...ctx.jurisdiction.statutoryCostBases.map(({ code, name }) => ({ code, name })),
+  ]),
+
   /**
    * Assigns an Authorization to a Customer from a day on, which may lie in
    * the past: by default the day of the Authorization's first Transaction, or
    * today when it has none yet. The Billing Mode is that of the Customer
    * unless given, and stays for the life of the Assignment. A Label given
    * along becomes the Operator's own text for the Authorization. It may name
-   * a Tariff; without one the default Tariff applies. Refused when
+   * a Tariff; without one the default Tariff applies. A receipt-only
+   * Assignment names no Tariff and carries a Cost Basis instead, with a first
+   * household supplier price valid from its start where one is given, a
+   * vehicle reference and an employer. Refused when
    * the period overlaps another Assignment or an Exemption of the
    * Authorization, which the refusal names.
    */
@@ -231,6 +335,12 @@ export const assignmentsRouter = router({
         billingMode: billingMode.optional(),
         tariffId: z.uuid().nullish(),
         label: z.string().trim().max(200).optional(),
+        costBasis: z
+          .object({ method: costBasisMethod, householdPrice: pricePerKwh.optional() })
+          .optional(),
+        vehicleReference: receiptDetails.vehicleReference.default(''),
+        employerName: receiptDetails.employerName.default(''),
+        employerAddress: receiptDetails.employerAddress.default(''),
       }),
     )
     .mutation(async ({ ctx, input }) => {
@@ -250,6 +360,16 @@ export const assignmentsRouter = router({
         input.validFrom ?? dayOf(authorization.firstStart ?? ctx.now(), ctx.timeZone)
       const validTo = input.validTo ?? null
       if (validTo !== null && validTo < validFrom) return refuse('assignmentEndsBeforeItStarts')
+      const mode = input.billingMode ?? customer.defaultBillingMode
+      const { costBasis, vehicleReference, employerName, employerAddress } = input
+      if (mode === 'receiptOnly') {
+        if (input.tariffId) return refuse('receiptOnlyHasNoTariff')
+        if (!costBasis) return refuse('costBasisMissing')
+        if (!isOfferedMethod(costBasis.method, ctx.jurisdiction.statutoryCostBases))
+          return refuse('costBasisMethodUnknown')
+      } else if (costBasis || vehicleReference || employerName || employerAddress) {
+        return refuse('assignmentNotReceiptOnly')
+      }
       const tariffId = await offeredTariff(ctx.db, input.tariffId ?? null)
       return ctx.db.transaction(async (tx) => {
         await claimPeriod(tx, input.authorizationId, { validFrom, validTo })
@@ -258,13 +378,22 @@ export const assignmentsRouter = router({
           .values({
             customerId: input.customerId,
             authorizationId: input.authorizationId,
-            billingMode: input.billingMode ?? customer.defaultBillingMode,
+            billingMode: mode,
             tariffId,
             validFrom,
             validTo,
+            costBasisMethod: costBasis?.method ?? null,
+            vehicleReference,
+            employerName,
+            employerAddress,
           })
           .returning({ id: assignments.id })
         if (!assignment) throw new Error('the Assignment was not written')
+        if (costBasis?.householdPrice !== undefined) {
+          await tx
+            .insert(householdPrices)
+            .values({ assignmentId: assignment.id, validFrom, price: costBasis.householdPrice })
+        }
         if (input.label !== undefined) {
           await tx
             .update(authorizations)
@@ -284,15 +413,117 @@ export const assignmentsRouter = router({
     .input(id.extend({ tariffId: z.uuid().nullable() }))
     .mutation(async ({ ctx, input }) => {
       const [assignment] = await ctx.db
-        .select({ tariffId: assignments.tariffId })
+        .select({ tariffId: assignments.tariffId, billingMode: assignments.billingMode })
         .from(assignments)
         .where(eq(assignments.id, input.id))
       if (!assignment) return refuse('notFound')
+      if (assignment.billingMode === 'receiptOnly') {
+        return input.tariffId === null ? undefined : refuse('receiptOnlyHasNoTariff')
+      }
       // The Tariff it names already stays, archived or not.
       if (assignment.tariffId === input.tariffId) return
       const tariffId = await offeredTariff(ctx.db, input.tariffId)
       await ctx.db.update(assignments).set({ tariffId }).where(eq(assignments.id, input.id))
     }),
+
+  /**
+   * Sets the Cost Basis method of a receipt-only Assignment from a day on:
+   * from its start (no day, or its first day), or from the first day after a
+   * boundary the Jurisdiction sets (Germany: a 1 January). A method already
+   * set for that day is replaced. Nothing blocks a change within a year yet;
+   * the UI warns about it.
+   */
+  setCostBasisMethod: procedure
+    .input(id.extend({ validFrom: day.nullable(), method: costBasisMethod }))
+    .mutation(async ({ ctx, input }) => {
+      if (!isOfferedMethod(input.method, ctx.jurisdiction.statutoryCostBases))
+        return refuse('costBasisMethodUnknown')
+      await ctx.db.transaction(async (tx) => {
+        const assignment = await receiptOnlyAssignment(tx, input.id)
+        const validFrom = input.validFrom ?? assignment.validFrom
+        if (
+          !startsMethodValidity(
+            validFrom,
+            assignment.validFrom,
+            ctx.jurisdiction.chargingReceipt.lastDayOfReceiptPeriod,
+          )
+        )
+          return refuse('costBasisMethodStart')
+        if (validFrom === assignment.validFrom) {
+          await tx
+            .update(assignments)
+            .set({ costBasisMethod: input.method })
+            .where(eq(assignments.id, input.id))
+          return
+        }
+        await tx
+          .insert(costBasisChanges)
+          .values({ assignmentId: input.id, validFrom, method: input.method })
+          .onConflictDoUpdate({
+            target: [costBasisChanges.assignmentId, costBasisChanges.validFrom],
+            set: { method: input.method },
+          })
+      })
+    }),
+
+  /** Takes back a change of the Cost Basis method: the method before it holds on. */
+  removeCostBasisChange: procedure
+    .input(id.extend({ validFrom: day }))
+    .mutation(async ({ ctx, input }) => {
+      const removed = await ctx.db
+        .delete(costBasisChanges)
+        .where(
+          and(
+            eq(costBasisChanges.assignmentId, input.id),
+            eq(costBasisChanges.validFrom, input.validFrom),
+          ),
+        )
+        .returning({ id: costBasisChanges.id })
+      if (removed.length === 0) return refuse('notFound')
+    }),
+
+  /**
+   * Enters the household supplier's price per kWh from a day on, or changes
+   * the one entered for that day. Always possible, whatever the method is.
+   */
+  setHouseholdPrice: procedure
+    .input(id.extend({ validFrom: day, price: pricePerKwh }))
+    .mutation(async ({ ctx, input }) => {
+      await ctx.db.transaction(async (tx) => {
+        await receiptOnlyAssignment(tx, input.id)
+        await tx
+          .insert(householdPrices)
+          .values({ assignmentId: input.id, validFrom: input.validFrom, price: input.price })
+          .onConflictDoUpdate({
+            target: [householdPrices.assignmentId, householdPrices.validFrom],
+            set: { price: input.price },
+          })
+      })
+    }),
+
+  removeHouseholdPrice: procedure
+    .input(id.extend({ validFrom: day }))
+    .mutation(async ({ ctx, input }) => {
+      const removed = await ctx.db
+        .delete(householdPrices)
+        .where(
+          and(
+            eq(householdPrices.assignmentId, input.id),
+            eq(householdPrices.validFrom, input.validFrom),
+          ),
+        )
+        .returning({ id: householdPrices.id })
+      if (removed.length === 0) return refuse('notFound')
+    }),
+
+  /** Changes the vehicle reference and the employer of a receipt-only Assignment. */
+  setReceiptDetails: procedure.input(id.extend(receiptDetails)).mutation(async ({ ctx, input }) => {
+    const { id: assignmentId, ...details } = input
+    await ctx.db.transaction(async (tx) => {
+      await receiptOnlyAssignment(tx, assignmentId)
+      await tx.update(assignments).set(details).where(eq(assignments.id, assignmentId))
+    })
+  }),
 
   /**
    * Gives an Assignment another period, for instance to end it; of an

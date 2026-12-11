@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { type Address, AddressFields } from '@/components/AddressFields'
-import { BillingModeField } from '@/components/BillingModeField'
+import { type BillingMode, BillingModeField } from '@/components/BillingModeField'
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
 import { Field } from '@/components/Field'
@@ -18,7 +18,7 @@ export type CustomerData = Address & {
   name: string
   contactPerson: string
   email: string | null
-  defaultBillingMode: 'invoiced'
+  defaultBillingMode: BillingMode
   taxIdentifiers: { scheme: string; value: string }[]
   customerReference: string
 }

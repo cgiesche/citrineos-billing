@@ -308,7 +308,7 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Clock) {
   const ofCustomer = await db
     .select()
     .from(assignments)
-    .where(eq(assignments.customerId, invoice.customerId))
+    .where(invoicedAssignmentsOf(invoice.customerId))
   const tariffs = await tariffResolution(db)
   const { jurisdiction } = clock
   const tax = await taxRules(db, jurisdiction)
@@ -512,16 +512,21 @@ async function invoiceRow(db: Db, id: string, lock = false): Promise<InvoiceRow>
 }
 
 /**
+ * The invoiced Assignments of a Customer: the only ones whose Transactions
+ * reach an Invoice. A receipt-only Assignment is valued by its Cost Basis and
+ * never by a Tariff (ADR 0002).
+ */
+const invoicedAssignmentsOf = (customerId: string) =>
+  and(eq(assignments.customerId, customerId), eq(assignments.billingMode, 'invoiced'))
+
+/**
  * The Uninvoiced Transactions of a Customer whose start day lies in a period,
  * in the order of their start times: what a new Draft holds, and what a
  * refresh pulls in. A Transaction that is held, has no price, is dismissed or
  * exempt, or is on a Draft or an issued Invoice is never among them.
  */
 async function uninvoicedOf(db: Db, customerId: string, period: Period, timeZone: string) {
-  const ofCustomer = await db
-    .select()
-    .from(assignments)
-    .where(eq(assignments.customerId, customerId))
+  const ofCustomer = await db.select().from(assignments).where(invoicedAssignmentsOf(customerId))
   if (ofCustomer.length === 0) return []
   const ofAuthorizations = ofCustomer.map((assignment) => assignment.authorizationId)
 

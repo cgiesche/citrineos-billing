@@ -100,6 +100,15 @@ export const de = {
     assignmentLeavesIssuedTransaction:
       'Ladevorgänge dieser Zuordnung stehen auf einer ausgestellten Rechnung. Die Zuordnung muss diese Ladevorgänge weiter abdecken: Sie kann frühestens am Tag des letzten von ihnen enden.',
     assignmentEndsBeforeItStarts: 'Das Ende der Zuordnung liegt vor ihrem Beginn.',
+    receiptOnlyHasNoTariff:
+      'Eine Zuordnung mit der Abrechnungsart „Nur Ladebeleg“ hat keinen Tarif. Ihre Ladevorgänge werden mit der Kostenbasis bewertet.',
+    assignmentNotReceiptOnly:
+      'Kostenbasis, Fahrzeug und Arbeitgeber gibt es nur bei einer Zuordnung mit der Abrechnungsart „Nur Ladebeleg“.',
+    costBasisMissing:
+      'Eine Zuordnung mit der Abrechnungsart „Nur Ladebeleg“ braucht eine Kostenbasis.',
+    costBasisMethodUnknown: 'Diese Kostenbasis gibt es hier nicht.',
+    costBasisMethodStart:
+      'Eine Kostenbasis gilt ab dem Beginn der Zuordnung oder ab dem ersten Tag eines späteren Jahres.',
     periodEndsBeforeItStarts: 'Das Ende des Zeitraums liegt vor seinem Beginn.',
     periodOverlap:
       'Der Zeitraum überschneidet sich mit einer anderen Zuordnung oder Befreiung dieser Autorisierung.',
@@ -162,7 +171,7 @@ export const de = {
     quantity: 'Menge (kWh)',
     noAuthorization: 'ohne Autorisierung',
     notPriceableHint:
-      'Nicht bepreisbar: Der Tarif der Zuordnung hat für den Tag des Beginns keinen Preis. Solche Ladevorgänge kommen auf keinen Entwurf, bis unter „Tarife“ ein Preis ergänzt ist.',
+      'Nicht bepreisbar: Der Tarif der Zuordnung hat für den Tag des Beginns keinen Preis. Solche Ladevorgänge kommen auf keinen Entwurf, bis unter „Tarife“ ein Preis ergänzt ist. Bei der Abrechnungsart „Nur Ladebeleg“ fehlt der Kostenbasis ein Wert: der Strompreis des Haushalts für den Tag des Beginns (beim Kunden unter „Zuordnungen“) oder der gesetzliche Wert für das Jahr (unter „Einstellungen“).',
     empty: 'Noch keine Ladevorgänge. Starten Sie eine Synchronisierung.',
     emptyFilter: 'Kein Ladevorgang ist in diesem Zustand.',
     customer: 'Kunde',
@@ -176,6 +185,7 @@ export const de = {
       exempt: 'Befreit',
       notPriceable: 'Nicht bepreisbar',
       uninvoiced: 'Nicht abgerechnet',
+      unreceipted: 'Noch ohne Ladebeleg',
       onDraft: 'Auf einem Entwurf',
       onIssuedDocument: 'Auf einer ausgestellten Rechnung',
     } satisfies Record<TransactionCondition, string>,
@@ -261,9 +271,10 @@ export const de = {
     validTo: 'Gültig bis (optional)',
     period: 'Zeitraum',
     billingMode: 'Abrechnungsart',
-    billingModes: { invoiced: 'Rechnung', receiptOnly: 'Nur Ladebeleg (noch nicht verfügbar)' },
+    billingModes: { invoiced: 'Rechnung', receiptOnly: 'Nur Ladebeleg' },
     billingModeHint: 'Die Abrechnungsart lässt sich später nicht mehr ändern.',
     tariff: 'Tarif',
+    tariffOrCostBasis: 'Tarif oder Kostenbasis',
     customer: 'Kunde',
     chooseCustomer: 'Kunde wählen …',
     label: 'Bezeichnung der Autorisierung',
@@ -283,6 +294,47 @@ export const de = {
     empty: 'Diesem Kunden ist noch keine Autorisierung zugeordnet.',
     noAuthorizations:
       'Es sind noch keine Autorisierungen bekannt. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
+  },
+  costBasis: {
+    title: 'Kostenbasis',
+    change: 'Kostenbasis ändern',
+    dialogTitle: 'Kostenbasis der Zuordnung von {{label}}',
+    receiptOnlyExplanation:
+      '„Nur Ladebeleg“ ist für das Laden zu Hause gedacht: Der Haushalt bezahlt den Strom selbst, und der Ladebeleg dient zum Beispiel der Erstattung durch den Arbeitgeber. Er ist keine Rechnung und begründet keine Forderung. Wer den Strom bei Ihnen bezahlt, sollte eine Rechnung bekommen und diese beim Arbeitgeber einreichen.',
+    method: 'Kostenbasis',
+    methods: {
+      householdSupplierPrice: 'Strompreis des Haushalts',
+      quantityOnly: 'Nur Mengen, ohne Preis',
+    },
+    chooseMethod: 'Kostenbasis wählen …',
+    methodHint:
+      'Womit die Energie auf dem Ladebeleg bewertet wird. Ein Tarif gilt für diese Zuordnung nicht.',
+    householdPrice: 'Strompreis je kWh',
+    firstPriceHint:
+      'Aus dem Stromliefervertrag des Haushalts, gültig ab Beginn der Zuordnung. Bis zu 4 Nachkommastellen. Lässt sich später ergänzen und ändern.',
+    householdPrices: 'Strompreise des Haushalts',
+    householdPriceHint:
+      'Der Preis je kWh aus dem Stromliefervertrag des Haushalts, jeweils ab einem Tag. Einen Grundpreisanteil oder den Durchschnitt eines dynamischen Tarifs rechnen Sie selbst ein. Preise lassen sich jederzeit ändern.',
+    noHouseholdPrice:
+      'Noch kein Preis. Ladevorgänge mit dieser Kostenbasis sind bis dahin nicht bepreisbar.',
+    setPrice: 'Preis speichern',
+    perKwh: '{{price}} je kWh',
+    noValue: 'kein Wert',
+    vehicleReference: 'Fahrzeug',
+    vehicleReferenceHint:
+      'Zum Beispiel das Kennzeichen. Ohne diese Angabe lässt sich kein Ladebeleg ausstellen.',
+    employerName: 'Arbeitgeber (optional)',
+    employerAddress: 'Anschrift des Arbeitgebers (optional)',
+    detailsTitle: 'Fahrzeug und Arbeitgeber',
+    methodsTitle: 'Kostenbasis nach Zeitraum',
+    validFrom: 'Gültig ab',
+    fromStart: '{{day}} (Beginn der Zuordnung)',
+    methodStartHint:
+      'Der Beginn der Zuordnung oder der erste Tag eines späteren Jahres (1. Januar).',
+    setMethod: 'Kostenbasis speichern',
+    changeWithinYear:
+      'Sie ändern die Kostenbasis innerhalb eines laufenden Jahres. Die Ladevorgänge dieses Jahres werden dann anders bewertet als bisher. Üblich ist ein Wechsel zum 1. Januar.',
+    close: 'Schließen',
   },
   periodConflict: {
     assignment:

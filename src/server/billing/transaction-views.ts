@@ -15,6 +15,8 @@ import {
   users,
 } from '../db/schema.ts'
 import { tariffResolution } from '../invoicing/tariffs.ts'
+import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
+import { costBasisResolution } from './cost-basis-resolution.ts'
 import {
   assignmentCovering,
   billedQuantityWh,
@@ -75,10 +77,13 @@ export type TransactionView = {
 /**
  * Every copied Transaction with the condition it is in (spec section 2.9),
  * the latest first. Nothing is stored about a condition: it follows from the
- * copy, the Assignments and Exemptions, the Tariffs, the Invoices, the
+ * copy, the Assignments and Exemptions, the Tariffs and Cost Bases, the Invoices, the
  * dismissals and the releases whenever it is asked for.
  */
-export async function transactionViews(db: Db, timeZone: string): Promise<TransactionView[]> {
+export async function transactionViews(
+  db: Db,
+  { timeZone, jurisdiction }: { timeZone: string; jurisdiction: Jurisdiction },
+): Promise<TransactionView[]> {
   const rows = await db
     .select({ transaction: transactions, authorization: authorizations })
     .from(transactions)
@@ -86,6 +91,8 @@ export async function transactionViews(db: Db, timeZone: string): Promise<Transa
     .orderBy(desc(transactions.startedAt), desc(transactions.citrineosId))
   const assigned = await db
     .select({
+      id: assignments.id,
+      costBasisMethod: assignments.costBasisMethod,
       authorizationId: assignments.authorizationId,
       validFrom: assignments.validFrom,
       validTo: assignments.validTo,
@@ -97,6 +104,7 @@ export async function transactionViews(db: Db, timeZone: string): Promise<Transa
     .innerJoin(customers, eq(customers.id, assignments.customerId))
   const exempt = await db.select().from(exemptions)
   const tariffs = await tariffResolution(db)
+  const costBases = await costBasisResolution(db, jurisdiction)
   const invoiced = new Map(
     (
       await db
@@ -173,6 +181,7 @@ export async function transactionViews(db: Db, timeZone: string): Promise<Transa
       assignments: assigned,
       exemptions: exempt,
       priceVersionsOf: tariffs.priceVersionsOf,
+      valuedByCostBasis: costBases.valuedByCostBasis,
       timeZone,
     })
     const startDay = dayOf(transaction.startedAt, timeZone)
