@@ -295,7 +295,7 @@ function CreateCustomerDrafts() {
         />
         <div className="sm:col-span-3">
           <Button type="submit" variant="outline" disabled={create.isPending}>
-            {t('run.createDrafts')}
+            {t('run.createCustomerDrafts')}
           </Button>
         </div>
         {create.isError && (

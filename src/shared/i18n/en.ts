@@ -735,6 +735,7 @@ export const en: Messages = {
     created_one: '{{count}} Draft created.',
     created_other: '{{count}} Drafts created.',
     singleTitle: 'One Customer with a free period',
+    createCustomerDrafts: 'Create Drafts for this Customer',
     singleIntro:
       'Creates the Drafts of one Customer for the period: Invoice Drafts for its Uninvoiced Transactions, and Charging Receipt Drafts for the Unreceipted Transactions of its receipt-only Assignments, one per Assignment and Receipt Period.',
     reviewTitle: 'Review and issue Drafts',

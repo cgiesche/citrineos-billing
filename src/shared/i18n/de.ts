@@ -755,6 +755,7 @@ export const de = {
     created_one: '{{count}} Entwurf erstellt.',
     created_other: '{{count}} Entwürfe erstellt.',
     singleTitle: 'Einzelner Kunde mit freiem Zeitraum',
+    createCustomerDrafts: 'Entwürfe für diesen Kunden erstellen',
     singleIntro:
       'Erstellt die Entwürfe eines Kunden für den Zeitraum: Rechnungsentwürfe für seine nicht abgerechneten Ladevorgänge und Ladebeleg-Entwürfe für die Ladevorgänge seiner Zuordnungen mit der Abrechnungsart „Nur Ladebeleg“, die noch ohne Ladebeleg sind, je Zuordnung und Belegzeitraum.',
     reviewTitle: 'Entwürfe prüfen und ausstellen',
