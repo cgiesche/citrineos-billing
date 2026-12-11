@@ -50,6 +50,25 @@ function testCitrineos() {
   }
 }
 
+/** The master data of an Operator who has filled in only what an Invoice needs. */
+const operatorWith = (data: { companyName: string; taxIdentifiers: Record<string, string> }) => ({
+  nameLine2: '',
+  street: 'Musterstraße 1',
+  postalCode: '12345',
+  city: 'Musterstadt',
+  country: 'DE',
+  email: '',
+  phone: '',
+  website: '',
+  accountHolder: '',
+  iban: '',
+  bic: '',
+  bankName: '',
+  paymentTermDays: 14,
+  footerTexts: { de: '', en: '' },
+  ...data,
+})
+
 const month = (day: string) => {
   const [year, monthOfYear] = day.split('-').map(Number) as [number, number]
   const last = new Date(Date.UTC(year, monthOfYear, 0)).getUTCDate()
@@ -310,14 +329,13 @@ describe('from copied Transactions to an issued Invoice', () => {
   })
 
   it('lifts the block once the Operator and the address of the Customer are entered', async () => {
-    await api.mutate('operator.save', {
-      companyName: 'Ladepark Musterhof GmbH',
-      street: 'Musterstraße 1',
-      postalCode: '12345',
-      city: 'Musterstadt',
-      country: 'DE',
-      taxIdentifier: { scheme: 'steuernummer', value: '12/345/67890' },
-    })
+    await api.mutate(
+      'operator.save',
+      operatorWith({
+        companyName: 'Ladepark Musterhof GmbH',
+        taxIdentifiers: { steuernummer: '12/345/67890', ustIdNr: '' },
+      }),
+    )
     await api.mutate('customers.update', {
       id: customer.id,
       kind: 'private',
@@ -331,7 +349,7 @@ describe('from copied Transactions to an issued Invoice', () => {
     expect((await api.query<Invoice>('invoices.get', { id: draft.id })).issueBlockedBy).toEqual([])
     expect(await api.query('operator.get')).toMatchObject({
       companyName: 'Ladepark Musterhof GmbH',
-      taxIdentifier: { scheme: 'steuernummer', value: '12/345/67890' },
+      taxIdentifiers: { steuernummer: '12/345/67890', ustIdNr: '' },
     })
   })
 
@@ -397,7 +415,13 @@ describe('from copied Transactions to an issued Invoice', () => {
           postalCode: '12345',
           city: 'Musterstadt',
           country: 'DE',
+          nameLine2: '',
           taxIdentifiers: [{ scheme: 'steuernummer', value: '12/345/67890' }],
+          email: '',
+          phone: '',
+          website: '',
+          bank: null,
+          footerText: '',
         },
         buyer: {
           customerNumber: 10001,
@@ -430,14 +454,13 @@ describe('from copied Transactions to an issued Invoice', () => {
       city: 'Köln',
       country: 'DE',
     })
-    await api.mutate('operator.save', {
-      companyName: 'Umbenannt GmbH',
-      street: 'Musterstraße 1',
-      postalCode: '12345',
-      city: 'Musterstadt',
-      country: 'DE',
-      taxIdentifier: { scheme: 'ustIdNr', value: 'DE123456789' },
-    })
+    await api.mutate(
+      'operator.save',
+      operatorWith({
+        companyName: 'Umbenannt GmbH',
+        taxIdentifiers: { steuernummer: '', ustIdNr: 'DE123456789' },
+      }),
+    )
 
     expect(await api.query<Invoice>('invoices.get', { id: draft.id })).toMatchObject({
       customer: { name: 'Erika Mustermann', customerNumber: 10001 },
@@ -524,7 +547,7 @@ describe('from copied Transactions to an issued Invoice', () => {
 
     it('never hands out a number twice: the database refuses it', async () => {
       // A counter set back by hand would repeat the number of the first Invoice.
-      await t.database.pool.query('UPDATE invoice_number_counters SET last_counter = 0')
+      await t.database.pool.query('UPDATE number_counters SET last_counter = 0')
 
       await expect(api.mutate('invoices.issue', { id: second.id })).rejects.toThrow()
 
@@ -532,7 +555,7 @@ describe('from copied Transactions to an issued Invoice', () => {
         state: 'draft',
         number: null,
       })
-      await t.database.pool.query('UPDATE invoice_number_counters SET last_counter = 1')
+      await t.database.pool.query('UPDATE number_counters SET last_counter = 1')
     })
 
     it('gives the next issued Invoice the next number', async () => {

@@ -13,6 +13,12 @@ export const refusals = [
   'assignmentOnIssuedInvoice',
   'assignmentOnDraft',
   'assignmentEndsBeforeItStarts',
+  'ibanInvalid',
+  'bicInvalid',
+  'logoTooLarge',
+  'logoUnreadable',
+  'numberCouldRepeat',
+  'numberFormatOfOtherRange',
 ] as const
 
 export type Refusal = (typeof refusals)[number]

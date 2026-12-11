@@ -85,6 +85,15 @@ export const de = {
     assignmentOnDraft:
       'Ladevorgänge dieser Zuordnung stehen auf einem Entwurf. Löschen Sie zuerst den Entwurf.',
     assignmentEndsBeforeItStarts: 'Das Ende der Zuordnung liegt vor ihrem Beginn.',
+    ibanInvalid: 'Die IBAN ist nicht gültig. Bitte prüfen Sie die Eingabe.',
+    bicInvalid: 'Der BIC ist nicht gültig. Ein BIC hat 8 oder 11 Zeichen.',
+    logoTooLarge: 'Die Datei ist zu groß. Ein Logo darf höchstens 512 KB haben.',
+    logoUnreadable:
+      'Diese Datei kann nicht als Logo verwendet werden. Erlaubt sind PNG- und JPEG-Dateien.',
+    numberCouldRepeat:
+      'Mit diesem Format und Startwert könnte eine bereits vergebene Nummer noch einmal entstehen. Wählen Sie einen höheren Startwert oder ein anderes Präfix.',
+    numberFormatOfOtherRange:
+      'Der andere Nummernkreis hat bereits dieses Format. Wählen Sie ein anderes Präfix.',
   } satisfies Record<Refusal, string>,
   sync: {
     run: 'Jetzt synchronisieren',
@@ -149,13 +158,58 @@ export const de = {
     priceHint: 'Ein Ladevorgang wird mit dem Preis abgerechnet, der am Tag seines Beginns gilt.',
   },
   settings: {
-    operator: 'Betreiber',
+    operator: 'Firmenstammdaten',
     intro:
-      'Diese Angaben stehen auf jeder Rechnung. Name, Anschrift und eine Steuerkennung sind nötig, um eine Rechnung auszustellen.',
+      'Diese Angaben stehen auf jedem Dokument und werden beim Ausstellen festgeschrieben: Spätere Änderungen wirken nur auf künftige Dokumente. Firmenname, Anschrift und Steuernummer oder USt-IdNr. sind nötig, um eine Rechnung auszustellen.',
     companyName: 'Firmenname',
-    taxIdentifier: 'Steuerkennung',
-    taxIdentifierScheme: 'Art der Steuerkennung',
-    schemes: { steuernummer: 'Steuernummer', ustIdNr: 'USt-IdNr.' },
+    nameLine2: 'Zweite Namenszeile (optional)',
+    nameLine2Hint: 'Zum Beispiel der Inhaber eines Einzelunternehmens.',
+    taxIdentifiers: { steuernummer: 'Steuernummer', ustIdNr: 'USt-IdNr.' },
+    taxIdentifierHint: 'Mindestens eine der beiden Angaben ist nötig.',
+    email: 'E-Mail (optional)',
+    phone: 'Telefon (optional)',
+    website: 'Website (optional)',
+    contactHint: 'E-Mail, Telefon und Website stehen im Absenderblock, wenn sie ausgefüllt sind.',
+    logo: 'Logo',
+    logoIntro:
+      'Optional. Das Logo steht über dem Absenderblock. Erlaubt sind PNG- und JPEG-Dateien bis 512 KB.',
+    logoAlt: 'Logo des Betreibers',
+    logoNone: 'Es ist kein Logo hinterlegt.',
+    logoFile: 'Datei für das Logo',
+    logoRemove: 'Logo entfernen',
+    bank: 'Bankverbindung',
+    bankIntro:
+      'Optional: Eine Rechnung lässt sich auch ohne Bankverbindung ausstellen, etwa bei Barzahlung. Die Bankverbindung steht nur auf Rechnungen.',
+    accountHolder: 'Kontoinhaber',
+    accountHolderHint: 'Leer lassen, wenn der Firmenname der Kontoinhaber ist.',
+    iban: 'IBAN',
+    bic: 'BIC (optional)',
+    bankName: 'Name der Bank (optional)',
+    payment: 'Zahlungsziel',
+    paymentTermDays: 'Zahlungsziel in Tagen',
+    paymentTermHint:
+      'Eine ganze Zahl von Tagen ab dem Rechnungsdatum, für alle Kunden gleich. 0 bedeutet: sofort fällig. Ohne Zahlungsziel kann keine Rechnung ausgestellt werden.',
+    footer: 'Fußtext',
+    footerIntro:
+      'Der Fußtext steht auf Rechnungen, Stornorechnungen und Ladebelegen. Hierher gehören die rechtlichen Angaben einer eingetragenen Gesellschaft: Rechtsform, Sitz, Registergericht und Registernummer, Geschäftsführung. Für den Inhalt sind Sie verantwortlich.',
+    footerTexts: {
+      de: 'Fußtext für deutsche Dokumente',
+      en: 'Fußtext für englische Dokumente',
+    },
+    numberRanges: 'Nummernkreise',
+    numberRangesIntro:
+      'Eine Nummer besteht aus Präfix, Jahr und Zähler, zum Beispiel RE-2026-0001. Das Jahr stammt aus dem Dokumentdatum; enthält das Format das Jahr, beginnt der Zähler in jedem Jahr neu bei 1. Eine Änderung gilt nur für künftige Nummern. Nummern werden erst beim Ausstellen vergeben.',
+    ranges: {
+      invoice: 'Rechnungen und Stornorechnungen',
+      chargingReceipt: 'Ladebelege',
+    },
+    prefix: 'Präfix',
+    withYear: 'Jahr in der Nummer',
+    counterDigits: 'Stellen des Zählers',
+    nextCounter: 'Startwert',
+    nextCounterHint: 'Der Zähler der nächsten Nummer.',
+    nextNumber: 'Nächste Nummer: {{number}}',
+    nextNumberAfterSave: 'Nächste Nummer nach dem Speichern: {{number}}',
   },
   invoices: {
     createDraft: 'Entwurf erstellen',
@@ -191,7 +245,9 @@ export const de = {
       operatorName: 'Der Firmenname des Betreibers fehlt.',
       operatorAddress: 'Die Anschrift des Betreibers ist unvollständig.',
       operatorTaxIdentifier: 'Steuernummer oder USt-IdNr. des Betreibers fehlt (Einstellungen).',
+      customerName: 'Der Name des Kunden fehlt.',
       customerAddress: 'Die Anschrift des Kunden ist unvollständig.',
+      paymentTerm: 'Das Zahlungsziel fehlt.',
       lineWithoutAmount:
         'Ein Ladevorgang hat keinen Betrag mehr, weil sein Preis oder seine Zählerstände fehlen.',
     },
