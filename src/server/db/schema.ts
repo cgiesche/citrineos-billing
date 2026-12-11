@@ -447,6 +447,59 @@ export const operator = pgTable(
   ],
 )
 
+/**
+ * The Tax Regime as a dated setting of the Operator (spec section 6): the
+ * regime of a row is in force from its day until the next row begins. Before
+ * the first row it is the first regime of the Jurisdiction.
+ */
+export const taxRegimeSettings = pgTable('tax_regime_settings', {
+  validFrom: day('valid_from').primaryKey(),
+  /** The code of a Tax Regime of the Jurisdiction. */
+  taxRegime: text('tax_regime').notNull(),
+})
+
+/**
+ * An Override (spec section 13.5): the Operator's own dated value, with a
+ * reason, that replaces a Reference Value or fills in a missing one. Creating
+ * and removing one name the User; a database trigger keeps what is recorded
+ * from ever changing: a row is never deleted, and the only change is the one
+ * removal.
+ */
+export const overrides = pgTable(
+  'overrides',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    /** The key of a series of Reference Values of the Jurisdiction. */
+    series: text('series').notNull(),
+    /**
+     * From this day on, until a later Override of the series begins; for a
+     * series dated by calendar year, the 1 January of the one year it is for.
+     */
+    validFrom: day('valid_from').notNull(),
+    /** A whole number in the unit of the series: basis points, ten-thousandths of the currency unit, years. */
+    value: integer('value').notNull(),
+    reason: text('reason').notNull(),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: instant('created_at').notNull(),
+    removedBy: uuid('removed_by').references(() => users.id),
+    removedAt: instant('removed_at'),
+  },
+  (t) => [
+    // One Override in force per series and day it begins.
+    uniqueIndex('overrides_one_in_force_key')
+      .on(t.series, t.validFrom)
+      .where(sql`${t.removedAt} IS NULL`),
+    check('overrides_value_check', sql`${t.value} >= 0`),
+    check('overrides_reason_check', sql`btrim(${t.reason}) <> ''`),
+    check('overrides_removal_check', sql`(${t.removedBy} IS NULL) = (${t.removedAt} IS NULL)`),
+  ],
+)
+
+/** A value of an issued document that came from an Override, recorded at Issue and never printed. */
+export type OverrideUse = { series: string; overrideId: string; value: number }
+
 export const invoiceState = pgEnum('invoice_state', ['draft', 'issued'])
 
 /** A party as frozen on an issued Invoice. */
@@ -581,6 +634,11 @@ export const invoices = pgTable(
     totalVatCents: integer('total_vat_cents'),
     totalNetCents: integer('total_net_cents'),
     vatBreakdown: jsonb('vat_breakdown').$type<VatBreakdownEntry[]>(),
+    /**
+     * Which values came from an Override; empty where none did. Absent on an
+     * Invoice issued before Overrides existed.
+     */
+    overridesUsed: jsonb('overrides_used').$type<OverrideUse[]>(),
     /** The original: rendered once at Issue and never again. */
     pdf: bytes('pdf'),
     pdfSha256: text('pdf_sha256'),
@@ -591,7 +649,7 @@ export const invoices = pgTable(
     check(
       'invoices_state_check',
       sql`CASE ${t.state}
-        WHEN 'draft' THEN num_nonnulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.taxRegime}, ${t.priceKind}, ${t.seller}, ${t.logoId}, ${t.paymentTermDays}, ${t.dueOn}, ${t.stations}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.pdf}, ${t.pdfSha256}) = 0
+        WHEN 'draft' THEN num_nonnulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.taxRegime}, ${t.priceKind}, ${t.seller}, ${t.logoId}, ${t.paymentTermDays}, ${t.dueOn}, ${t.stations}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.overridesUsed}, ${t.pdf}, ${t.pdfSha256}) = 0
         ELSE num_nulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.taxRegime}, ${t.priceKind}, ${t.seller}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.pdf}, ${t.pdfSha256}) = 0
       END`,
     ),

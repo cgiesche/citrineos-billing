@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { type JurisdictionCode, jurisdictionCodes } from './jurisdiction/index.ts'
 
 /**
  * Instance configuration (spec section 15.4), read from environment variables.
@@ -15,7 +16,7 @@ export type Config = {
   citrineos: { hasuraUrl: string; clientId: string; clientSecret: string }
   pollIntervalMinutes: number
   timeZone: string
-  jurisdiction: Jurisdiction
+  jurisdiction: JurisdictionCode
   /** Absent: the instance is download-only. */
   smtp: SmtpConfig | undefined
 }
@@ -30,9 +31,6 @@ export type SmtpConfig = {
   password: string | undefined
   from: string
 }
-
-const jurisdictions = ['DE'] as const
-export type Jurisdiction = (typeof jurisdictions)[number]
 
 const logLevels = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'] as const
 export type LogLevel = (typeof logLevels)[number]
@@ -125,7 +123,9 @@ export function loadConfig(
       optional('POLL_INTERVAL_MINUTES', integerBetween(1, 24 * 60)) ?? 60,
     ),
     timeZone: required('TIME_ZONE', timeZone),
-    jurisdiction: required('JURISDICTION', oneOf(jurisdictions)) as Jurisdiction | undefined,
+    jurisdiction: required('JURISDICTION', oneOf(jurisdictionCodes)) as
+      | JurisdictionCode
+      | undefined,
     smtp: undefined as SmtpConfig | undefined,
   }
 

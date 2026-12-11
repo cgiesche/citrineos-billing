@@ -716,10 +716,10 @@ describe('from copied Transactions to an issued Invoice', () => {
 
   describe('the time zone of the instance', () => {
     it('is fixed once an Invoice is issued: the service refuses to start with another', async () => {
-      expect(await refusalToStart(t.database.db, { timeZone })).toBeUndefined()
-      expect(await refusalToStart(t.database.db, { timeZone: 'America/New_York' })).toMatch(
-        /TIME_ZONE.*Europe\/Berlin/,
-      )
+      expect(await refusalToStart(t.database.db, { timeZone, jurisdiction: 'DE' })).toBeUndefined()
+      expect(
+        await refusalToStart(t.database.db, { timeZone: 'America/New_York', jurisdiction: 'DE' }),
+      ).toMatch(/TIME_ZONE.*Europe\/Berlin/)
     })
   })
 })
@@ -732,7 +732,9 @@ describe('before the first Issue', () => {
   afterAll(() => t.stop())
 
   it('starts with any time zone', async () => {
-    expect(await refusalToStart(t.database.db, { timeZone: 'America/New_York' })).toBeUndefined()
+    expect(
+      await refusalToStart(t.database.db, { timeZone: 'America/New_York', jurisdiction: 'DE' }),
+    ).toBeUndefined()
   })
 
   it('has a default Tariff with gross prices and no Price Version', async () => {

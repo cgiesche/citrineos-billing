@@ -60,6 +60,34 @@ export function draftsForPeriod<
 }
 
 /**
+ * The periods of the Drafts a run creates: the period itself, cut at every
+ * day in it on which the Tax Regime switches, since an Invoice lies within
+ * one Tax Regime. A switch day begins a period (spec sections 5.4 and 7.1).
+ */
+export function periodsByTaxRegime(
+  period: Period,
+  /** The code of the Tax Regime in force on a day. */
+  regimeOn: (day: Day) => string,
+  /** The days from which the Operator chose a Tax Regime. */
+  settingDays: readonly Day[],
+): Period[] {
+  const periods: Period[] = []
+  let from = period.from
+  for (const day of [...settingDays].sort()) {
+    if (day <= from || day > period.to || regimeOn(day) === regimeOn(from)) continue
+    periods.push({ from, to: dayBefore(day) })
+    from = day
+  }
+  return [...periods, { from, to: period.to }]
+}
+
+function dayBefore(day: Day): Day {
+  const date = new Date(`${day}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() - 1)
+  return date.toISOString().slice(0, 10)
+}
+
+/**
  * What "Issue all" covers: every Draft without missing data. A Draft that
  * lacks something, a blocked line included, is skipped (spec section 7.2).
  */
@@ -80,6 +108,7 @@ export type PreCheckItem =
   | { kind: 'bareTokenLabel'; authorizations: { id: string; tokenValue: string }[] }
   | { kind: 'noIban'; drafts: number }
   | { kind: 'meteringStatement'; stations: PreCheckStation[] }
+  | { kind: 'taxRegimeSwitch'; switchDays: Day[]; customers: { id: string; name: string }[] }
 
 type PreCheckStation = { name: string; meteringStatement: MeteringStatement }
 
@@ -103,6 +132,11 @@ export function preCheckOf(facts: {
   ibanStored: boolean
   /** How many Drafts of the period, existing or about to be created, have a positive total. */
   draftsWithPositiveTotal: number
+  /**
+   * The days in the period on which the Tax Regime switches, and the
+   * Customers who get a Draft on either side of one.
+   */
+  taxRegimeSwitch: { switchDays: Day[]; customers: { id: string; name: string }[] }
 }): PreCheckItem[] {
   const items: PreCheckItem[] = []
   const count = (
@@ -143,6 +177,9 @@ export function preCheckOf(facts: {
       kind: 'meteringStatement',
       stations: [...stations.values()].sort((a, b) => a.name.localeCompare(b.name)),
     })
+  }
+  if (facts.taxRegimeSwitch.customers.length > 0) {
+    items.push({ kind: 'taxRegimeSwitch', ...facts.taxRegimeSwitch })
   }
   return items
 }

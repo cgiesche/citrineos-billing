@@ -119,6 +119,14 @@ export const de = {
       'Mit diesem Format und Startwert könnte eine bereits vergebene Nummer noch einmal entstehen. Wählen Sie einen höheren Startwert oder ein anderes Präfix.',
     numberFormatOfOtherRange:
       'Der andere Nummernkreis hat bereits dieses Format. Wählen Sie ein anderes Präfix.',
+    numberFormatNotAllowed:
+      'Dieses Format ist nach dem Recht, das für diese Instanz gilt, für diesen Nummernkreis nicht zulässig.',
+    draftSpansTaxRegimes:
+      'Die Ladevorgänge dieses Zeitraums fallen unter zwei Besteuerungsarten, weil die Besteuerungsart wechselt. Eine Rechnung liegt immer innerhalb einer Besteuerungsart. Wählen Sie einen Abrechnungszeitraum, der vor dem Wechsel endet oder mit ihm beginnt.',
+    overrideExists:
+      'Für diesen Referenzwert gibt es ab diesem Tag bereits eine Überschreibung. Entfernen Sie sie zuerst.',
+    overrideNotForAYear:
+      'Dieser Referenzwert gilt je Kalenderjahr. Eine Überschreibung gilt für ein ganzes Jahr.',
     notAnIssuedInvoice: 'Diese Rechnung ist noch nicht ausgestellt.',
     invoiceAlreadyCancelled: 'Diese Rechnung ist bereits storniert.',
     cancellationInvoiceCannotBeCancelled: 'Eine Stornorechnung kann nicht storniert werden.',
@@ -234,7 +242,7 @@ export const de = {
     emailHint:
       'Höchstens eine Adresse. Mit ihr erklären Sie, dass der Kunde Dokumente per E-Mail annimmt.',
     defaultBillingMode: 'Abrechnungsart für neue Zuordnungen',
-    vatId: 'USt-IdNr. (optional)',
+    taxIdentifier: '{{label}} (optional)',
     search: 'Name oder Kundennummer',
     noMatch: 'Kein Kunde passt zu dieser Suche.',
     addressHint: 'Die Anschrift ist nötig, um eine Rechnung auszustellen.',
@@ -382,12 +390,57 @@ export const de = {
   settings: {
     operator: 'Firmenstammdaten',
     intro:
-      'Diese Angaben stehen auf jedem Dokument und werden beim Ausstellen festgeschrieben: Spätere Änderungen wirken nur auf künftige Dokumente. Firmenname, Anschrift und Steuernummer oder USt-IdNr. sind nötig, um eine Rechnung auszustellen.',
+      'Diese Angaben stehen auf jedem Dokument und werden beim Ausstellen festgeschrieben: Spätere Änderungen wirken nur auf künftige Dokumente. Firmenname, Anschrift und eine Steuerangabe sind nötig, um eine Rechnung auszustellen.',
     companyName: 'Firmenname',
     nameLine2: 'Zweite Namenszeile (optional)',
     nameLine2Hint: 'Zum Beispiel der Inhaber eines Einzelunternehmens.',
-    taxIdentifiers: { steuernummer: 'Steuernummer', ustIdNr: 'USt-IdNr.' },
-    taxIdentifierHint: 'Mindestens eine der beiden Angaben ist nötig.',
+    taxRegime: {
+      title: 'Besteuerungsart',
+      intro:
+        'Die Besteuerungsart gilt ab einem Tag, bis eine andere beginnt. Der Tag, an dem ein Ladevorgang endet, entscheidet über seine Besteuerungsart und seinen Umsatzsteuersatz. Ausgestellte Rechnungen bleiben unverändert.',
+      current: 'Heute gilt: {{name}}',
+      initial: 'von Anfang an',
+      validFrom: 'Gilt ab',
+      regime: 'Besteuerungsart',
+      withoutVat: 'ohne Umsatzsteuer',
+      add: 'Besteuerungsart festlegen',
+      remove: 'Entfernen',
+      priceWarning:
+        'Eingegebene Preise bleiben unverändert: Ein Wechsel der Besteuerungsart oder des Umsatzsteuersatzes rechnet keinen Preis um. Legen Sie in den Tarifen einen neuen Preis ab dem Tag des Wechsels an, wenn sich der Preis ändern soll.',
+      tariffs: 'Zu den Tarifen',
+    },
+    referenceValues: {
+      title: 'Referenzwerte und Überschreibungen',
+      intro:
+        'Referenzwerte sind Zahlen, die das Gesetz oder eine Behörde veröffentlicht. Sie werden mit jeder Version dieser Anwendung ausgeliefert. Mit einer Überschreibung ersetzen Sie einen Referenzwert oder ergänzen einen fehlenden; sie gilt, bis Sie sie entfernen, auch wenn eine spätere Version einen Wert für denselben Zeitraum ausliefert. Überschreiben lassen sich nur Zahlen, keine Regeln und keine Rechtstexte.',
+      source: 'Quelle: {{source}}',
+      shipped: 'Ausgeliefert',
+      shippedFrom: 'ab {{day}}',
+      shippedYear: '{{year}}',
+      noneShipped: 'kein Wert ausgeliefert',
+      current: 'Heute gilt',
+      currentNone: 'kein Wert',
+      byOverride: 'Überschreibung',
+      overrides: 'Überschreibungen',
+      noOverrides: 'Keine Überschreibungen.',
+      overrideFrom: 'ab {{day}}',
+      overrideYear: 'für {{year}}',
+      reason: 'Grund',
+      besideShipped: 'Ausgeliefert für diesen Zeitraum:',
+      differs: 'weicht vom ausgelieferten Wert ab',
+      sameAsShipped: 'entspricht dem ausgelieferten Wert',
+      createdBy: 'angelegt von {{user}} am {{time}}',
+      removedBy: 'entfernt von {{user}} am {{time}}',
+      removed: 'entfernt',
+      add: 'Überschreibung anlegen',
+      validFrom: 'Gilt ab',
+      year: 'Kalenderjahr',
+      value: { percent: 'Wert in Prozent', pricePerKwh: 'Wert je kWh', years: 'Wert in Jahren' },
+      valueInvalid: 'Bitte geben Sie eine Zahl ein.',
+      remove: 'Entfernen',
+      years_one: '{{count}} Jahr',
+      years_other: '{{count}} Jahre',
+    },
     email: 'E-Mail (optional)',
     phone: 'Telefon (optional)',
     website: 'Website (optional)',
@@ -466,6 +519,8 @@ export const de = {
         '{{count}} Entwürfe haben einen positiven Gesamtbetrag, aber es ist keine IBAN hinterlegt.',
       meteringStatement:
         'Ladestationen mit kWh-Zeilen, deren Messangabe nicht „Signierte Messdatensätze“ ist:',
+      taxRegimeSwitch:
+        'Die Besteuerungsart wechselt am {{days}}. Diese Kunden erhalten deshalb zwei Entwürfe, einen bis zum Tag davor und einen ab diesem Tag:',
     },
     fix: {
       unassigned: 'Zuordnen oder befreien',
@@ -482,6 +537,10 @@ export const de = {
     createDraftsAnyway: 'Entwürfe trotzdem erstellen',
     created_one: '{{count}} Entwurf erstellt.',
     created_other: '{{count}} Entwürfe erstellt.',
+    refused_one:
+      '{{count}} Entwurf wurde nicht erstellt: Ein Ladevorgang hat vor dem Wechsel der Besteuerungsart begonnen und danach geendet.',
+    refused_other:
+      '{{count}} Entwürfe wurden nicht erstellt: Ein Ladevorgang hat vor dem Wechsel der Besteuerungsart begonnen und danach geendet.',
     singleTitle: 'Einzelner Kunde mit freiem Abrechnungszeitraum',
     reviewTitle: 'Entwürfe prüfen und ausstellen',
     selectDraft: 'Wählen Sie einen Entwurf, um ihn mit seiner Vorschau zu prüfen.',
@@ -512,12 +571,19 @@ export const de = {
     number: 'Rechnungsnummer',
     invoiceDate: 'Rechnungsdatum',
     total: 'Gesamtbetrag (brutto)',
+    totalWithoutVat: 'Gesamtbetrag',
     includedVat: 'darin enthaltene Umsatzsteuer ({{rate}})',
     net: 'Nettobetrag',
+    grossAtRate: 'davon zu {{rate}} (brutto)',
+    netAtRate: 'Nettobetrag zu {{rate}}',
+    taxRegime: 'Besteuerungsart',
     lines: 'Ladevorgänge',
     unitPrice: 'Preis je kWh (brutto)',
     flatFee: 'Pauschale (brutto)',
     amount: 'Betrag (brutto)',
+    unitPriceWithoutVat: 'Preis je kWh',
+    flatFeeWithoutVat: 'Pauschale',
+    amountWithoutVat: 'Betrag',
     review: 'Prüfen',
     preview: 'Vorschau',
     openPreview: 'Vorschau öffnen',
@@ -531,13 +597,18 @@ export const de = {
     blockers: {
       operatorName: 'Der Firmenname des Betreibers fehlt.',
       operatorAddress: 'Die Anschrift des Betreibers ist unvollständig.',
-      operatorTaxIdentifier: 'Steuernummer oder USt-IdNr. des Betreibers fehlt (Einstellungen).',
+      operatorTaxIdentifier: 'Eine Steuerangabe des Betreibers fehlt ({{identifiers}}).',
       customerName: 'Der Name des Kunden fehlt.',
       customerAddress: 'Die Anschrift des Kunden ist unvollständig.',
       paymentTerm: 'Das Zahlungsziel fehlt.',
       lineWithoutAmount:
         'Der Entwurf hat eine gesperrte Zeile. Beheben Sie die Ursache oder entfernen Sie die Zeile vom Entwurf.',
+      referenceValueMissing:
+        'Ein Referenzwert, den dieser Entwurf braucht, hat für den Zeitraum weder einen ausgelieferten Wert noch eine Überschreibung. Legen Sie eine Überschreibung an:',
+      twoTaxRegimes:
+        'Die Ladevorgänge fallen unter zwei Besteuerungsarten. Löschen Sie den Entwurf und erstellen Sie ihn für einen Zeitraum innerhalb einer Besteuerungsart neu.',
     },
+    missingReferenceValue: '{{name}} am {{day}}: es fehlt ein Wert.',
     blockedLine: 'gesperrte Zeile',
     blockedHeld: 'Gesperrt: Der Ladevorgang ist zurückgehalten. {{reason}}',
     blockedNoPrice: 'Gesperrt: Der Ladevorgang hat keinen Preis für seinen Starttag.',

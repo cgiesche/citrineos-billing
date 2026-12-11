@@ -16,7 +16,9 @@ import { useFailureText } from '@/lib/refusal'
  * edited, and there is no free-text line (spec sections 5.1 and 7.2).
  */
 export function DraftPane({ id }: { id: string }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
+  const language = i18n.resolvedLanguage === 'de' ? 'de' : 'en'
+  const session = useQuery(api.session.me.queryOptions())
   const format = useFormat()
   const navigate = useNavigate()
   // The list of Drafts, with the period of a started run still in the address.
@@ -59,6 +61,12 @@ export function DraftPane({ id }: { id: string }) {
   const previewUrl = `/files/invoices/${data.id}/preview.pdf`
   // What the preview shows of the Draft that can change on this page.
   const previewOf = `${data.lines.map((line) => line.amountCents).join(' ')} ${data.totals.grossCents}`
+  // Under a Tax Regime without VAT there is one total, and no rate or tax amount anywhere.
+  const { chargesVat } = data.taxRegime
+  const operatorIdentifiers = (session.data?.jurisdiction.operatorTaxIdentifiers ?? [])
+    .map(({ label }) => label[language])
+    .join(' / ')
+  const blocks = data.totals.vatBreakdown
 
   return (
     <>
@@ -72,7 +80,8 @@ export function DraftPane({ id }: { id: string }) {
             {t('customers.customerReference')} {data.customer.customerReference} ·{' '}
           </>
         )}
-        {t('invoices.billingPeriod')} {format.day(data.period.from)} – {format.day(data.period.to)}
+        {t('invoices.billingPeriod')} {format.day(data.period.from)} – {format.day(data.period.to)}{' '}
+        · {t('invoices.taxRegime')} {data.taxRegime.name[language]}
       </p>
 
       {blocked && (
@@ -82,16 +91,30 @@ export function DraftPane({ id }: { id: string }) {
             <ul className="mt-1 list-disc pl-5">
               {data.issueBlockedBy.map((blocker) => (
                 <li key={blocker}>
-                  {t(`invoices.blockers.${blocker}`)}{' '}
+                  {t(`invoices.blockers.${blocker}`, { identifiers: operatorIdentifiers })}{' '}
                   {blocker.startsWith('customer') && (
                     <Link to={`/customers/${data.customerId}`} className="underline">
                       {data.customer.name}
                     </Link>
                   )}
-                  {(blocker.startsWith('operator') || blocker === 'paymentTerm') && (
+                  {(blocker.startsWith('operator') ||
+                    blocker === 'paymentTerm' ||
+                    blocker === 'referenceValueMissing') && (
                     <Link to="/settings" className="underline">
                       {t('nav.settings')}
                     </Link>
+                  )}
+                  {blocker === 'referenceValueMissing' && (
+                    <ul className="mt-1 list-disc pl-5">
+                      {data.missingReferenceValues.map((missing) => (
+                        <li key={`${missing.series} ${missing.day}`}>
+                          {t('invoices.missingReferenceValue', {
+                            name: missing.name[language],
+                            day: format.day(missing.day),
+                          })}
+                        </li>
+                      ))}
+                    </ul>
                   )}
                 </li>
               ))}
@@ -180,9 +203,22 @@ export function DraftPane({ id }: { id: string }) {
               { label: t('transactions.meterStart'), align: 'right' },
               { label: t('transactions.meterStop'), align: 'right' },
               { label: t('transactions.quantity'), align: 'right' },
-              { label: t('invoices.unitPrice'), align: 'right' },
-              ...(withFlatFee ? [{ label: t('invoices.flatFee'), align: 'right' as const }] : []),
-              { label: t('invoices.amount'), align: 'right' },
+              {
+                label: chargesVat ? t('invoices.unitPrice') : t('invoices.unitPriceWithoutVat'),
+                align: 'right',
+              },
+              ...(withFlatFee
+                ? [
+                    {
+                      label: chargesVat ? t('invoices.flatFee') : t('invoices.flatFeeWithoutVat'),
+                      align: 'right' as const,
+                    },
+                  ]
+                : []),
+              {
+                label: chargesVat ? t('invoices.amount') : t('invoices.amountWithoutVat'),
+                align: 'right',
+              },
               { label: '' },
             ]}
             rows={data.lines.map((line) => ({
@@ -223,16 +259,30 @@ export function DraftPane({ id }: { id: string }) {
           />
         </div>
         <dl className="ml-auto mt-4 grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm">
-          <dt className="font-semibold">{t('invoices.total')}</dt>
+          <dt className="font-semibold">
+            {chargesVat ? t('invoices.total') : t('invoices.totalWithoutVat')}
+          </dt>
           <dd className="text-right font-semibold">{format.money(data.totals.grossCents)}</dd>
-          {data.totals.vatBreakdown.map((block) => (
-            <div key={block.rateBasisPoints} className="contents">
-              <dt>{t('invoices.includedVat', { rate: format.rate(block.rateBasisPoints) })}</dt>
-              <dd className="text-right">{format.money(block.vatCents)}</dd>
-            </div>
-          ))}
-          <dt>{t('invoices.net')}</dt>
-          <dd className="text-right">{format.money(data.totals.netCents)}</dd>
+          {chargesVat &&
+            blocks.map((block) => {
+              // As on the Invoice: with two VAT rates each has a block of its own.
+              const rate = format.rate(block.rateBasisPoints)
+              const several = blocks.length > 1
+              return (
+                <div key={block.rateBasisPoints} className="contents">
+                  {several && (
+                    <>
+                      <dt>{t('invoices.grossAtRate', { rate })}</dt>
+                      <dd className="text-right">{format.money(block.grossCents)}</dd>
+                    </>
+                  )}
+                  <dt>{t('invoices.includedVat', { rate })}</dt>
+                  <dd className="text-right">{format.money(block.vatCents)}</dd>
+                  <dt>{several ? t('invoices.netAtRate', { rate }) : t('invoices.net')}</dt>
+                  <dd className="text-right">{format.money(block.netCents)}</dd>
+                </div>
+              )
+            })}
         </dl>
       </Card>
     </>

@@ -92,7 +92,7 @@ describe('the Invoicing run', () => {
   const period = () => ({ from: citrineos.day(0), to: citrineos.day(10) })
   const preCheck = (of = period()) => api.query<PreCheck>('invoicingRun.preCheck', { period: of })
   const createDrafts = (of = period()) =>
-    api.mutate<{ created: number }>('invoicingRun.createDrafts', { period: of })
+    api.mutate<{ created: number; refused: number }>('invoicingRun.createDrafts', { period: of })
   const drafts = async () =>
     (await api.query<Summary[]>('invoices.list')).filter((invoice) => invoice.state === 'draft')
   const draftOf = async (customerId: string) => {
@@ -227,12 +227,15 @@ describe('the Invoicing run', () => {
 
   describe('"Create Drafts for a period"', () => {
     it('creates nothing for a period without Uninvoiced Transactions', async () => {
-      expect(await createDrafts({ from: '2020-01-01', to: '2020-01-31' })).toEqual({ created: 0 })
+      expect(await createDrafts({ from: '2020-01-01', to: '2020-01-31' })).toEqual({
+        created: 0,
+        refused: 0,
+      })
       expect(await drafts()).toEqual([])
     })
 
     it('creates one Draft per Customer with Uninvoiced Transactions, whatever the pre-check lists', async () => {
-      expect(await createDrafts()).toEqual({ created: 2 })
+      expect(await createDrafts()).toEqual({ created: 2, refused: 0 })
 
       expect(await drafts()).toHaveLength(2)
       // Anna: 20 and 2 kWh at 0.45; the held one and the one without a price stay off.
@@ -249,7 +252,7 @@ describe('the Invoicing run', () => {
 
     it('gives no Customer a second Draft for the same period', async () => {
       expect((await preCheck()).drafts).toBe(0)
-      expect(await createDrafts()).toEqual({ created: 0 })
+      expect(await createDrafts()).toEqual({ created: 0, refused: 0 })
       expect(await drafts()).toHaveLength(2)
     })
   })
@@ -290,6 +293,63 @@ describe('the Invoicing run', () => {
 
     it('does nothing where there is no Draft', async () => {
       expect(await api.mutate('invoicingRun.issueAll')).toEqual({ issued: [], skipped: [] })
+    })
+  })
+
+  describe('over a day on which the Tax Regime switches', () => {
+    /** Days 6 to 10: Bert charges on day 6 and on day 8, Anna on day 8 only. */
+    const late = () => ({ from: citrineos.day(6), to: citrineos.day(10) })
+
+    it('says in the pre-check which Customers get two Drafts, with the switch day', async () => {
+      citrineos.charge(96, 2, 6, 4_000)
+      citrineos.charge(97, 2, 8, 6_000)
+      citrineos.charge(98, 1, 8, 2_000)
+      await api.mutate('sync.run')
+      await api.mutate('taxRegime.set', {
+        validFrom: citrineos.day(7),
+        taxRegime: 'kleinunternehmer',
+      })
+
+      expect(await preCheck(late())).toEqual({
+        items: [
+          {
+            kind: 'meteringStatement',
+            stations: [{ name: 'SIM-16', meteringStatement: 'notStated' }],
+          },
+          {
+            kind: 'taxRegimeSwitch',
+            switchDays: [citrineos.day(7)],
+            customers: [{ id: bert, name: 'Bert Beispiel' }],
+          },
+        ],
+        drafts: 3,
+      })
+    })
+
+    it('creates one Draft on either side of the switch day, each with the period cut there', async () => {
+      expect(await createDrafts(late())).toEqual({ created: 3, refused: 0 })
+
+      const created = await Promise.all(
+        (await drafts()).map((draft) => api.query<Draft>('invoices.get', { id: draft.id })),
+      )
+      const of = (customerId: string) =>
+        created
+          .filter((draft) => draft.customerId === customerId)
+          .map((draft) => [draft.period, draft.lines.map((line) => line.amountCents)])
+          .sort(([a], [b]) =>
+            (a as Draft['period']).from.localeCompare((b as Draft['period']).from),
+          )
+      // 4 kWh before the switch, 6 kWh after it, at 0.45.
+      expect(of(bert)).toEqual([
+        [{ from: citrineos.day(6), to: citrineos.day(6) }, [180]],
+        [{ from: citrineos.day(7), to: citrineos.day(10) }, [270]],
+      ])
+      expect(of(anna)).toEqual([[{ from: citrineos.day(7), to: citrineos.day(10) }, [90]]])
+    })
+
+    it('creates nothing when the run is started again', async () => {
+      expect((await preCheck(late())).drafts).toBe(0)
+      expect(await createDrafts(late())).toEqual({ created: 0, refused: 0 })
     })
   })
 

@@ -1,8 +1,8 @@
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import { dayOf, type Period } from '../billing/rules.ts'
 import { transactionViews } from '../billing/transaction-views.ts'
 import type { Db } from '../db/client.ts'
-import { operator, stations, transactions } from '../db/schema.ts'
+import { customers, operator, stations, transactions } from '../db/schema.ts'
 import type { Invoicing } from './invoices.ts'
 import { type PreCheckItem, preCheckOf } from './run.ts'
 
@@ -13,9 +13,10 @@ import { type PreCheckItem, preCheckOf } from './run.ts'
  *
  * It holds the items whose data exists: Unassigned Transactions, Held
  * Transactions, Transactions without a Price Version, bare token Labels, a
- * positive total without an IBAN, and Stations whose Metering Statement is
- * not "signed records". The items on Cost Basis values, Archived Customers,
- * Charging Receipts and a Tax Regime switch come with what they check.
+ * positive total without an IBAN, Stations whose Metering Statement is not
+ * "signed records", and Customers who get two Drafts because of a Tax Regime
+ * switch. The items on Cost Basis values, Archived Customers and Charging
+ * Receipts come with what they check.
  */
 export async function preCheck(
   db: Db,
@@ -40,7 +41,18 @@ export async function preCheck(
   )
   const [master] = await db.select({ iban: operator.iban }).from(operator)
 
-  const due = await invoicing.draftsDue(period)
+  const { switchDays, drafts: due } = await invoicing.draftsDue(period)
+  const twice = [...Map.groupBy(due, (draft) => draft.customerId)]
+    .filter(([, drafts]) => drafts.length > 1)
+    .map(([customerId]) => customerId)
+  const split =
+    twice.length === 0
+      ? []
+      : await db
+          .select({ id: customers.id, name: customers.name })
+          .from(customers)
+          .where(inArray(customers.id, twice))
+          .orderBy(customers.customerNumber)
   const existing = (await invoicing.list()).filter(
     (invoice) =>
       invoice.state === 'draft' &&
@@ -63,6 +75,7 @@ export async function preCheck(
       })),
       ibanStored: Boolean(master?.iban),
       draftsWithPositiveTotal: positive(due) + positive(existing),
+      taxRegimeSwitch: { switchDays, customers: split },
     }),
     drafts: due.length,
   }

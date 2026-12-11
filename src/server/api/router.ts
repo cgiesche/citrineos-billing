@@ -6,19 +6,28 @@ import { numberRangesRouter, operatorRouter } from './operator.ts'
 import { stationsRouter } from './stations.ts'
 import { syncRouter } from './sync.ts'
 import { priceVersionsRouter, tariffsRouter } from './tariffs.ts'
+import { referenceValuesRouter, taxRegimeRouter } from './taxation.ts'
 import { transactionsRouter } from './transactions.ts'
 import { procedure, router } from './trpc.ts'
 
 export const appRouter = router({
   session: router({
     /**
-     * The logged-in User, as the layout shows them, and the time zone of the
-     * instance, in which the UI shows every time, as the documents do.
+     * The logged-in User, as the layout shows them, the time zone of the
+     * instance, in which the UI shows every time, as the documents do, and
+     * what the UI needs of the Jurisdiction: the currency and the tax
+     * identifiers a party can have.
      */
     me: procedure.query(({ ctx }) => ({
       displayName: ctx.user.displayName,
       email: ctx.user.email,
       timeZone: ctx.timeZone,
+      jurisdiction: {
+        code: ctx.jurisdiction.code,
+        currency: ctx.jurisdiction.currency,
+        operatorTaxIdentifiers: ctx.jurisdiction.operatorTaxIdentifiers,
+        customerTaxIdentifiers: ctx.jurisdiction.customerTaxIdentifiers,
+      },
     })),
   }),
   sync: syncRouter,
@@ -34,6 +43,8 @@ export const appRouter = router({
   numberRanges: numberRangesRouter,
   invoices: invoicesRouter,
   invoicingRun: invoicingRunRouter,
+  taxRegime: taxRegimeRouter,
+  referenceValues: referenceValuesRouter,
 })
 
 export type AppRouter = typeof appRouter

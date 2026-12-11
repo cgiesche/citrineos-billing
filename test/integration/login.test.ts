@@ -1,5 +1,23 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { accessClaim, publicUrl, startTestApp, type TestApp, timeZone } from '../support/app.ts'
+
+/** What the UI needs of the Jurisdiction of the instance, which is Germany. */
+const jurisdiction = {
+  code: 'DE',
+  currency: 'EUR',
+  operatorTaxIdentifiers: [
+    { scheme: 'steuernummer', label: { de: 'Steuernummer', en: 'Steuernummer (tax number)' } },
+    { scheme: 'ustIdNr', label: { de: 'USt-IdNr.', en: 'USt-IdNr. (VAT ID)' } },
+  ],
+  customerTaxIdentifiers: [
+    {
+      scheme: 'ustIdNr',
+      label: { de: 'USt-IdNr.', en: 'USt-IdNr. (VAT ID)' },
+      customerKinds: ['business'],
+    },
+  ],
+}
+
 import type { Browser } from '../support/browser.ts'
 
 const hours = 60 * 60 * 1000
@@ -35,7 +53,12 @@ describe('login', () => {
     expect(page.url).toBe(`${publicUrl}/`)
     expect(await whoAmI(browser)).toEqual({
       status: 200,
-      user: { displayName: 'Erika Mustermann', email: 'erika@example.test', timeZone },
+      user: {
+        displayName: 'Erika Mustermann',
+        email: 'erika@example.test',
+        timeZone,
+        jurisdiction,
+      },
     })
   })
 
@@ -97,7 +120,12 @@ describe('login', () => {
 
     expect(await whoAmI(browser)).toEqual({
       status: 200,
-      user: { displayName: 'Erika Musterfrau', email: 'musterfrau@example.test', timeZone },
+      user: {
+        displayName: 'Erika Musterfrau',
+        email: 'musterfrau@example.test',
+        timeZone,
+        jurisdiction,
+      },
     })
   })
 
@@ -108,7 +136,7 @@ describe('login', () => {
 
     expect(await whoAmI(browser)).toEqual({
       status: 200,
-      user: { displayName: 'user-nameless', email: null, timeZone },
+      user: { displayName: 'user-nameless', email: null, timeZone, jurisdiction },
     })
   })
 

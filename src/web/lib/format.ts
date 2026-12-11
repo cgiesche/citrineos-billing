@@ -12,12 +12,15 @@ export function useFormat() {
   const { i18n } = useTranslation()
   const language = i18n.resolvedLanguage
   // The shell has loaded the session before any page shows.
-  const timeZone = useQuery(api.session.me.queryOptions()).data?.timeZone
+  const session = useQuery(api.session.me.queryOptions()).data
+  const timeZone = session?.timeZone
+  // The one currency of the instance: the Jurisdiction's.
+  const currency = session?.jurisdiction.currency ?? 'EUR'
   return useMemo(() => {
-    const money = new Intl.NumberFormat(language, { style: 'currency', currency: 'EUR' })
+    const money = new Intl.NumberFormat(language, { style: 'currency', currency })
     const price = new Intl.NumberFormat(language, {
       style: 'currency',
-      currency: 'EUR',
+      currency,
       minimumFractionDigits: 2,
       maximumFractionDigits: 4,
     })
@@ -45,7 +48,7 @@ export function useFormat() {
       day: (value: string) => day.format(new Date(`${value}T00:00:00Z`)),
       time: (instant: string) => time.format(new Date(instant)),
     }
-  }, [language, timeZone])
+  }, [language, timeZone, currency])
 }
 
 /** How the UI writes the period of an Assignment or an Exemption: first to last day, or open-ended. */

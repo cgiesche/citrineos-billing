@@ -70,6 +70,7 @@ type PreCheckItem = inferOutput<typeof api.invoicingRun.preCheck>['items'][numbe
 /** One item of the pre-check with the link to where it is fixed. */
 function PreCheckLine({ item }: { item: PreCheckItem }) {
   const { t } = useTranslation()
+  const format = useFormat()
   const fix = (to: string, text: string) => <Fix to={to}>{text}</Fix>
   switch (item.kind) {
     case 'unassigned':
@@ -109,6 +110,19 @@ function PreCheckLine({ item }: { item: PreCheckItem }) {
         <li>
           {t('run.items.noIban', { count: item.drafts })}
           {fix('/settings', t('run.fix.noIban'))}
+        </li>
+      )
+    case 'taxRegimeSwitch':
+      return (
+        <li>
+          {t('run.items.taxRegimeSwitch', {
+            days: item.switchDays.map((day) => format.day(day)).join(', '),
+          })}
+          {item.customers.map((customer) => (
+            <Fix key={customer.id} to={`/customers/${customer.id}`}>
+              {customer.name}
+            </Fix>
+          ))}
         </li>
       )
     case 'meteringStatement':
@@ -217,6 +231,9 @@ function CreateDrafts() {
           )}
           {create.isSuccess && (
             <Notice tone="success">{t('run.created', { count: create.data.created })}</Notice>
+          )}
+          {create.isSuccess && create.data.refused > 0 && (
+            <Notice tone="warning">{t('run.refused', { count: create.data.refused })}</Notice>
           )}
           {create.isError && <Notice tone="error">{failureText(create.error)}</Notice>}
         </div>

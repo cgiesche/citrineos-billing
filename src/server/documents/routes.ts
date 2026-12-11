@@ -3,10 +3,13 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import type { SessionUser } from '../auth/sessions.ts'
 import type { Invoicing } from '../invoicing/invoices.ts'
-import { germany } from '../jurisdiction/germany.ts'
+import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
+import { DOCUMENT_LANGUAGE, invoiceTexts } from './invoice-texts.ts'
 
 type Options = {
   invoicing: Invoicing
+  /** Names the correction document, and so its file. */
+  jurisdiction: Jurisdiction
   userOf: (request: FastifyRequest) => Promise<SessionUser | undefined>
 }
 
@@ -15,7 +18,10 @@ type Options = {
  * Draft, rendered for each request and never stored, and the stored original
  * of an issued Invoice or Cancellation Invoice. Looking at either records nothing.
  */
-export function registerDocumentFiles(app: FastifyInstance, { invoicing, userOf }: Options) {
+export function registerDocumentFiles(
+  app: FastifyInstance,
+  { invoicing, jurisdiction, userOf }: Options,
+) {
   const pdf = (reply: FastifyReply, fileName: string, body: Buffer) =>
     reply
       .header('content-type', 'application/pdf')
@@ -37,7 +43,7 @@ export function registerDocumentFiles(app: FastifyInstance, { invoicing, userOf 
     const id = await invoiceId(request, reply)
     if (!id) return reply
     try {
-      return pdf(reply, germany.invoice.fileName(null), await invoicing.previewPdf(id))
+      return pdf(reply, invoiceTexts.fileName(null), await invoicing.previewPdf(id))
     } catch (error) {
       // Not there, or no Draft any more.
       if (error instanceof TRPCError) return reply.code(404).send({ error: 'Not Found' })
@@ -52,8 +58,11 @@ export function registerDocumentFiles(app: FastifyInstance, { invoicing, userOf 
     if (!stored) return reply.code(404).send({ error: 'Not Found' })
     const fileName =
       stored.kind === 'cancellationInvoice'
-        ? germany.cancellationInvoice.fileName(stored.number)
-        : germany.invoice.fileName(stored.number)
+        ? invoiceTexts.correctionFileName(
+            jurisdiction.cancellationInvoice.title[DOCUMENT_LANGUAGE],
+            stored.number,
+          )
+        : invoiceTexts.fileName(stored.number)
     return pdf(reply, fileName, stored.pdf)
   })
 }

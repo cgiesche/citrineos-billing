@@ -109,6 +109,14 @@ export const en: Partially<Messages> = {
       'With this format and start value a number that was already assigned could come up again. Choose a higher start value or another prefix.',
     numberFormatOfOtherRange:
       'The other number range already has this format. Choose another prefix.',
+    numberFormatNotAllowed:
+      'The law that governs this instance does not allow this format for this number range.',
+    draftSpansTaxRegimes:
+      'The Transactions of this period fall under two Tax Regimes, because the Tax Regime switches. An Invoice always lies within one Tax Regime. Choose a Billing Period that ends before the switch or starts with it.',
+    overrideExists:
+      'This Reference Value already has an Override from this day on. Remove it first.',
+    overrideNotForAYear:
+      'This Reference Value is dated by calendar year. An Override is for one whole year.',
     notAnIssuedInvoice: 'This Invoice has not been issued yet.',
     invoiceAlreadyCancelled: 'This Invoice has already been cancelled.',
     cancellationInvoiceCannotBeCancelled: 'A Cancellation Invoice cannot be cancelled.',
@@ -186,7 +194,7 @@ export const en: Partially<Messages> = {
     emailHint:
       'At most one address. With it you state that the Customer accepts documents by email.',
     defaultBillingMode: 'Billing Mode of new Assignments',
-    vatId: 'VAT ID (optional)',
+    taxIdentifier: '{{label}} (optional)',
     search: 'Name or Customer Number',
     noMatch: 'No Customer matches this search.',
     customerReference: 'Customer Reference',
@@ -271,12 +279,57 @@ export const en: Partially<Messages> = {
   settings: {
     operator: 'Company master data',
     intro:
-      'These details are printed on every document and frozen at Issue: later changes affect future documents only. Company name, address and Steuernummer or USt-IdNr. are needed to issue an Invoice.',
+      'These details are printed on every document and frozen at Issue: later changes affect future documents only. Company name, address and a tax identifier are needed to issue an Invoice.',
     companyName: 'Company name',
     nameLine2: 'Second name line (optional)',
     nameLine2Hint: 'For example the owner of a sole proprietorship.',
-    taxIdentifiers: { steuernummer: 'Steuernummer (tax number)', ustIdNr: 'USt-IdNr. (VAT ID)' },
-    taxIdentifierHint: 'At least one of the two is needed.',
+    taxRegime: {
+      title: 'Tax Regime',
+      intro:
+        'The Tax Regime holds from a day on, until another one begins. The day a Transaction ended decides its Tax Regime and its VAT rate. Issued Invoices stay as they are.',
+      current: 'In force today: {{name}}',
+      initial: 'from the start',
+      validFrom: 'Valid from',
+      regime: 'Tax Regime',
+      withoutVat: 'without VAT',
+      add: 'Set Tax Regime',
+      remove: 'Remove',
+      priceWarning:
+        'Entered prices stay unchanged: a change of the Tax Regime or of the VAT rate recalculates no price. Add a new price in the Tariffs from the day of the change if the price is to change.',
+      tariffs: 'Go to Tariffs',
+    },
+    referenceValues: {
+      title: 'Reference Values and Overrides',
+      intro:
+        'Reference Values are numbers the law or an authority publishes. They ship with every version of this application. With an Override you replace a Reference Value or fill in a missing one; it wins until you remove it, even when a later version ships a value for the same period. Only numbers can be overridden, never rules or legal texts.',
+      source: 'Source: {{source}}',
+      shipped: 'Shipped',
+      shippedFrom: 'from {{day}}',
+      shippedYear: '{{year}}',
+      noneShipped: 'no value shipped',
+      current: 'In force today',
+      currentNone: 'no value',
+      byOverride: 'Override',
+      overrides: 'Overrides',
+      noOverrides: 'No Overrides.',
+      overrideFrom: 'from {{day}}',
+      overrideYear: 'for {{year}}',
+      reason: 'Reason',
+      besideShipped: 'Shipped for this period:',
+      differs: 'differs from the shipped value',
+      sameAsShipped: 'equals the shipped value',
+      createdBy: 'created by {{user}} on {{time}}',
+      removedBy: 'removed by {{user}} on {{time}}',
+      removed: 'removed',
+      add: 'Create Override',
+      validFrom: 'Valid from',
+      year: 'Calendar year',
+      value: { percent: 'Value in percent', pricePerKwh: 'Value per kWh', years: 'Value in years' },
+      valueInvalid: 'Please enter a number.',
+      remove: 'Remove',
+      years_one: '{{count}} year',
+      years_other: '{{count}} years',
+    },
     email: 'Email (optional)',
     phone: 'Phone (optional)',
     website: 'Website (optional)',
@@ -397,6 +450,8 @@ export const en: Partially<Messages> = {
       noIban_other: '{{count}} Drafts have a positive total, but no IBAN is stored.',
       meteringStatement:
         'Stations with kWh lines whose Metering Statement is not "signed records":',
+      taxRegimeSwitch:
+        'The Tax Regime switches on {{days}}. These Customers therefore get two Drafts, one up to the day before and one from that day on:',
     },
     fix: {
       unassigned: 'Assign or exempt',
@@ -412,6 +467,10 @@ export const en: Partially<Messages> = {
     createDraftsAnyway: 'Create Drafts anyway',
     created_one: '{{count}} Draft created.',
     created_other: '{{count}} Drafts created.',
+    refused_one:
+      '{{count}} Draft was not created: a Transaction started before the Tax Regime switch and ended after it.',
+    refused_other:
+      '{{count}} Drafts were not created: a Transaction started before the Tax Regime switch and ended after it.',
     singleTitle: 'One Customer with a free Billing Period',
     reviewTitle: 'Review and issue Drafts',
     selectDraft: 'Choose a Draft to review it with its preview.',
@@ -432,9 +491,15 @@ export const en: Partially<Messages> = {
     blockers: {
       customerName: 'The name of the Customer is missing.',
       paymentTerm: 'The payment term is missing.',
+      operatorTaxIdentifier: 'A tax identifier of the Operator is missing ({{identifiers}}).',
+      referenceValueMissing:
+        'A Reference Value this Draft needs has neither a shipped value nor an Override for the period. Create an Override:',
+      twoTaxRegimes:
+        'The Transactions fall under two Tax Regimes. Delete the Draft and create it again for a period within one Tax Regime.',
       lineWithoutAmount:
         'The Draft has a blocked line. Fix the cause or remove the line from the Draft.',
     },
+    missingReferenceValue: '{{name}} on {{day}}: there is no value.',
     blockedLine: 'blocked line',
     blockedHeld: 'Blocked: the Transaction is held. {{reason}}',
     blockedNoPrice: 'Blocked: the Transaction has no price for its start day.',
@@ -443,6 +508,13 @@ export const en: Partially<Messages> = {
       'The Billing Period has Uninvoiced Transactions of this Customer that are not on the Draft (count: {{count}}).',
     refresh: 'Refresh Draft',
     flatFee: 'Flat fee (gross)',
+    totalWithoutVat: 'Total',
+    grossAtRate: 'of which at {{rate}} (gross)',
+    netAtRate: 'Net amount at {{rate}}',
+    taxRegime: 'Tax Regime',
+    unitPriceWithoutVat: 'Price per kWh',
+    flatFeeWithoutVat: 'Flat fee',
+    amountWithoutVat: 'Amount',
     invoice: 'Invoice',
     cancellationInvoice: 'Cancellation Invoice',
     issuedByUser: 'Issued by',

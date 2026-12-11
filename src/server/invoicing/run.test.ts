@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { draftsForPeriod, issueAllCovers, preCheckOf } from './run.ts'
+import { draftsForPeriod, issueAllCovers, periodsByTaxRegime, preCheckOf } from './run.ts'
 
 const berlin = 'Europe/Berlin'
 const november = { from: '2026-11-01', to: '2026-11-30' }
@@ -133,6 +133,54 @@ describe('which Customers get a Draft for a period', () => {
   })
 })
 
+describe('the periods of the Drafts of a run, cut where the Tax Regime switches', () => {
+  /** Regular VAT until the given days, each of which switches to the other regime. */
+  const regimeOn =
+    (...switchDays: string[]) =>
+    (day: string) =>
+      switchDays.filter((switchDay) => switchDay <= day).length % 2 === 0 ? 'regular' : 'small'
+
+  it('is the period itself where one Tax Regime holds throughout', () => {
+    expect(periodsByTaxRegime(november, regimeOn(), [])).toEqual([november])
+    // A switch on the first day or after the last one cuts nothing.
+    expect(
+      periodsByTaxRegime(november, regimeOn('2026-11-01', '2026-12-01'), [
+        '2026-11-01',
+        '2026-12-01',
+      ]),
+    ).toEqual([november])
+  })
+
+  it('is cut at the switch day, which begins the second period', () => {
+    expect(periodsByTaxRegime(november, regimeOn('2026-11-16'), ['2026-11-16'])).toEqual([
+      { from: '2026-11-01', to: '2026-11-15' },
+      { from: '2026-11-16', to: '2026-11-30' },
+    ])
+    expect(periodsByTaxRegime(november, regimeOn('2026-11-30'), ['2026-11-30'])).toEqual([
+      { from: '2026-11-01', to: '2026-11-29' },
+      { from: '2026-11-30', to: '2026-11-30' },
+    ])
+  })
+
+  it('is cut at every switch, in the order of the days', () => {
+    expect(
+      periodsByTaxRegime(
+        { from: '2026-01-01', to: '2026-12-31' },
+        regimeOn('2026-03-01', '2026-07-01'),
+        ['2026-07-01', '2026-03-01'],
+      ),
+    ).toEqual([
+      { from: '2026-01-01', to: '2026-02-28' },
+      { from: '2026-03-01', to: '2026-06-30' },
+      { from: '2026-07-01', to: '2026-12-31' },
+    ])
+  })
+
+  it('is not cut on a day the Operator chose the regime that held already', () => {
+    expect(periodsByTaxRegime(november, () => 'regular', ['2026-11-16'])).toEqual([november])
+  })
+})
+
 describe('which Drafts "Issue all" covers', () => {
   it('is every Draft without missing data; the others are skipped', () => {
     expect(
@@ -164,7 +212,12 @@ describe('the pre-check for a period', () => {
     condition: Fact['condition'],
     change: Partial<Pick<Fact, 'authorization' | 'station'>> = {},
   ): Fact => ({ condition, authorization: named, station: signed, ...change })
-  const facts = { transactions: [], ibanStored: true, draftsWithPositiveTotal: 0 }
+  const facts = {
+    transactions: [],
+    ibanStored: true,
+    draftsWithPositiveTotal: 0,
+    taxRegimeSwitch: { switchDays: [], customers: [] },
+  }
 
   it('is empty when nothing should be fixed first', () => {
     expect(
@@ -218,10 +271,12 @@ describe('the pre-check for a period', () => {
 
   it('warns of Drafts with a positive total while no IBAN is stored', () => {
     const transactions = [transaction('uninvoiced')]
-    expect(preCheckOf({ transactions, ibanStored: false, draftsWithPositiveTotal: 2 })).toEqual([
-      { kind: 'noIban', drafts: 2 },
-    ])
-    expect(preCheckOf({ transactions, ibanStored: false, draftsWithPositiveTotal: 0 })).toEqual([])
+    expect(
+      preCheckOf({ ...facts, transactions, ibanStored: false, draftsWithPositiveTotal: 2 }),
+    ).toEqual([{ kind: 'noIban', drafts: 2 }])
+    expect(
+      preCheckOf({ ...facts, transactions, ibanStored: false, draftsWithPositiveTotal: 0 }),
+    ).toEqual([])
   })
 
   it('names each Station of a line whose Metering Statement is not "signed records", once', () => {
@@ -246,5 +301,16 @@ describe('the pre-check for a period', () => {
         ],
       },
     ])
+  })
+
+  it('names the Customers who get two Drafts because of a Tax Regime switch, with the day', () => {
+    const anna = { id: 'anna', name: 'Anna Beispiel' }
+    expect(
+      preCheckOf({ ...facts, taxRegimeSwitch: { switchDays: ['2026-11-16'], customers: [anna] } }),
+    ).toEqual([{ kind: 'taxRegimeSwitch', switchDays: ['2026-11-16'], customers: [anna] }])
+    // A switch that gives no Customer two Drafts is nothing to know of.
+    expect(
+      preCheckOf({ ...facts, taxRegimeSwitch: { switchDays: ['2026-11-16'], customers: [] } }),
+    ).toEqual([])
   })
 })
