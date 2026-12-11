@@ -5,7 +5,7 @@ import { useFormat } from '@/lib/format'
 
 export type ChargingReceiptSummary = {
   id: string
-  state: 'draft' | 'issued'
+  state: 'draft' | 'issued' | 'withdrawn'
   number: string | null
   period: { from: string; to: string }
   issuedOn: string | null
@@ -23,8 +23,8 @@ export type ChargingReceiptSummary = {
 
 /**
  * Drafts and issued Charging Receipts as one table: a Draft leads to its
- * review, an issued one to its page and to its PDF. A Charging Receipt has no
- * payment status.
+ * review, an issued one to its page and to its PDF. A withdrawn one stays
+ * listed, marked as withdrawn. A Charging Receipt has no payment status.
  */
 export function ChargingReceiptList({
   receipts,
@@ -49,6 +49,7 @@ export function ChargingReceiptList({
       ]}
       rows={receipts.map((receipt) => ({
         key: receipt.id,
+        muted: receipt.state === 'withdrawn',
         cells: [
           receipt.state === 'draft' ? (
             <span key="draft">
@@ -60,13 +61,16 @@ export function ChargingReceiptList({
               )}
             </span>
           ) : (
-            <Link
-              key="number"
-              to={`/charging-receipts/${receipt.id}`}
-              className="font-medium underline"
-            >
-              {receipt.number}
-            </Link>
+            <span key="number">
+              <Link to={`/charging-receipts/${receipt.id}`} className="font-medium underline">
+                {receipt.number}
+              </Link>
+              {receipt.state === 'withdrawn' && (
+                <span className="ml-2 rounded-md border px-1.5 py-0.5 text-xs font-medium">
+                  {t('chargingReceipts.withdrawn')}
+                </span>
+              )}
+            </span>
           ),
           receipt.issuedOn ? format.day(receipt.issuedOn) : '–',
           <Link key="customer" to={`/customers/${receipt.customerId}`} className="underline">

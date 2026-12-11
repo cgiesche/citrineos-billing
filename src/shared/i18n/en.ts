@@ -144,6 +144,10 @@ export const en: Messages = {
     overrideNotForAYear:
       'This Reference Value is dated by calendar year. An Override is for one whole year.',
     notAnIssuedInvoice: 'This Invoice has not been issued yet.',
+    notAnIssuedChargingReceipt: 'This Charging Receipt has not been issued yet.',
+    chargingReceiptAlreadyWithdrawn: 'This Charging Receipt has already been withdrawn.',
+    costBasisMethodBlocked:
+      'A Charging Receipt is issued for this year. The Cost Basis of the year can only change once every Charging Receipt of the year is withdrawn.',
     invoiceAlreadyCancelled: 'This Invoice has already been cancelled.',
     cancellationInvoiceCannotBeCancelled:
       'This document itself cancels an Invoice ({{cancellationInvoice}}). It cannot be cancelled.',
@@ -328,7 +332,7 @@ export const en: Messages = {
     methodStartHint: 'The start of the Assignment or the first day of a later year (1 January).',
     setMethod: 'Save Cost Basis',
     changeWithinYear:
-      'You are changing the Cost Basis within a year that has begun. The Transactions of that year will be valued differently from before. A change usually takes effect on a 1 January.',
+      'You are changing the Cost Basis within a year that has begun. The Transactions of that year will be valued differently from before. A change usually takes effect on a 1 January. Once a Charging Receipt is issued for the year, the change is blocked.',
     close: 'Close',
   },
   periodConflict: {
@@ -659,6 +663,25 @@ export const en: Messages = {
       'In the Receipt Period there are Unreceipted Transactions of this Assignment that are not on the Draft (number: {{count}}).',
     issued: 'Issued Charging Receipts',
     noIssued: 'No issued Charging Receipts yet.',
+    withdrawn: 'withdrawn',
+    withdrawnNotice:
+      'This Charging Receipt has been withdrawn. It stays stored and can be opened; its PDF is unchanged.',
+    withdrawnByUser: 'Withdrawn by',
+    withdrawalReason: 'Reason for the Withdrawal',
+    replaces: 'Replaces Charging Receipt',
+    replacedBy: 'Replaced by Charging Receipt',
+    willReplace:
+      'Charging Receipt {{number}} of {{date}} for this Assignment and Receipt Period has been withdrawn. This Draft replaces it: when issued, the Charging Receipt names its number and date.',
+    withdraw: {
+      title: 'Withdraw',
+      intro:
+        'An issued Charging Receipt is never changed. To correct it, it is withdrawn; its Transactions can then go onto a new Charging Receipt that replaces it.',
+      action: 'Withdraw Charging Receipt …',
+      confirm:
+        'A Withdrawal cannot be undone. It creates no document and no number, and no email is sent: the Charging Receipt is marked as withdrawn, and its Transactions are Unreceipted Transactions again. The recipient learns of it only from the Charging Receipt that replaces this one.',
+      reasonHint: 'The reason is stored and printed on no document.',
+      now: 'Withdraw for good',
+    },
   },
   invoices: {
     createDraft: 'Create Draft',

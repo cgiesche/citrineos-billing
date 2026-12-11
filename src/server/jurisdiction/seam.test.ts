@@ -63,6 +63,7 @@ describe.each([
       costBasis.text[language](2026, '0,34'),
     ]),
     jurisdiction.chargingReceipt.notAnInvoice[language],
+    jurisdiction.chargingReceipt.replacementNote[language]({ number: 'N-1', date: '1.1.2027' }),
     jurisdiction.disclosureText[language]({
       name: 'SIM-16',
       meterSerialNumber: null,

@@ -1,7 +1,7 @@
 import { type CostBasisMethod, coreCostBasisMethods } from '../../shared/cost-basis.ts'
 import type { StatutoryCostBasis } from '../jurisdiction/jurisdiction.ts'
 import { type Override, referenceValueOn } from './reference-values.ts'
-import { type Day, priceVersionFor } from './rules.ts'
+import { type Day, type Period, priceVersionFor } from './rules.ts'
 
 /**
  * The Cost Basis of a receipt-only Assignment (spec section 2.6, ADR 0002):
@@ -91,4 +91,24 @@ export function startsMethodValidity(
   if (day < assignmentStart) return false
   const before = dayBefore(day)
   return lastDayOfReceiptPeriod(before) === before
+}
+
+/**
+ * The Receipt Period of the first issued Charging Receipt that keeps a Cost
+ * Basis from changing as asked, or nothing where the change is free. The
+ * method of a year cannot change once a Charging Receipt for that year is
+ * issued; withdrawing every Charging Receipt of the year lifts the block
+ * (spec section 2.6, ADR 0006). A method begins only where a Receipt Period
+ * can begin, so a Charging Receipt has the method of its first day throughout.
+ */
+export function methodChangeBlockedBy(
+  before: CostBasis,
+  after: CostBasis,
+  /** The issued Charging Receipts of the Assignment. */
+  issued: readonly { period: Period; withdrawn: boolean }[],
+): Period | undefined {
+  return issued.find(
+    ({ period, withdrawn }) =>
+      !withdrawn && methodOn(before, period.from) !== methodOn(after, period.from),
+  )?.period
 }

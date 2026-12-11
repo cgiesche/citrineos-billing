@@ -5,8 +5,10 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Card, Notice } from '@/components/Card'
 import { useCostBasisMethods } from '@/components/CostBasis'
 import { DataTable } from '@/components/DataTable'
+import { Field } from '@/components/Field'
 import { PageTitle } from '@/components/PageTitle'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
 import { useFailureText } from '@/lib/refusal'
@@ -15,8 +17,9 @@ import { NotFound } from './NotFound.tsx'
 /**
  * A Charging Receipt. As a Draft: the review with what is missing, Issue and
  * delete, the watermarked preview, and its lines as of now, each of which can
- * be removed. Issued: as frozen, with the stored PDF. There is no payment
- * status, no VAT and nothing to edit (spec sections 5.1 and 5.6).
+ * be removed. Issued: as frozen, with the stored PDF, and the Withdrawal,
+ * its only correction. Withdrawn: the same, marked as withdrawn. There is no
+ * payment status, no VAT and nothing to edit (spec sections 5.1 and 5.6).
  */
 export function ChargingReceiptDetail({
   pane,
@@ -96,6 +99,41 @@ export function ChargingReceiptDetail({
         {t(`language.${data.language}`)}
       </p>
 
+      {data.withdrawal && (
+        <div className="mb-5">
+          <Notice tone="warning">
+            <p className="font-medium">{t('chargingReceipts.withdrawnNotice')}</p>
+            <p className="mt-1">
+              {t('chargingReceipts.withdrawnByUser')}: {data.withdrawal.by ?? '–'},{' '}
+              {format.time(data.withdrawal.at)}
+            </p>
+            <p className="mt-1">
+              {t('chargingReceipts.withdrawalReason')}: {data.withdrawal.reason}
+            </p>
+            {data.replacedBy && (
+              <p className="mt-1">
+                {t('chargingReceipts.replacedBy')}{' '}
+                <Link to={`/charging-receipts/${data.replacedBy.id}`} className="underline">
+                  {data.replacedBy.number}
+                </Link>{' '}
+                ({format.day(data.replacedBy.issuedOn)})
+              </p>
+            )}
+          </Notice>
+        </div>
+      )}
+
+      {isDraft && data.replaces && (
+        <div className="mb-5">
+          <Notice tone="warning">
+            {t('chargingReceipts.willReplace', {
+              number: data.replaces.number,
+              date: format.day(data.replaces.issuedOn),
+            })}
+          </Notice>
+        </div>
+      )}
+
       {isDraft && blocked && (
         <div className="mb-5">
           <Notice tone="warning">
@@ -160,6 +198,17 @@ export function ChargingReceiptDetail({
               <dd>
                 {data.issuedBy ?? '–'}
                 {data.issuedAt && `, ${format.time(data.issuedAt)}`}
+              </dd>
+            </>
+          )}
+          {!isDraft && data.replaces && (
+            <>
+              <dt className="text-muted-foreground">{t('chargingReceipts.replaces')}</dt>
+              <dd>
+                <Link to={`/charging-receipts/${data.replaces.id}`} className="underline">
+                  {data.replaces.number}
+                </Link>{' '}
+                ({format.day(data.replaces.issuedOn)})
               </dd>
             </>
           )}
@@ -260,6 +309,8 @@ export function ChargingReceiptDetail({
         </Card>
       )}
 
+      {data.state === 'issued' && <Withdraw id={data.id} />}
+
       <Card title={t('invoices.lines')}>
         <div className="overflow-x-auto">
           <DataTable
@@ -351,5 +402,65 @@ export function ChargingReceiptDetail({
         </dl>
       </Card>
     </>
+  )
+}
+
+/** Withdrawing: a mandatory reason and a warning. No document comes of it. */
+function Withdraw({ id }: { id: string }) {
+  const { t } = useTranslation()
+  const failureText = useFailureText()
+  const [confirming, setConfirming] = useState(false)
+  const [reason, setReason] = useState('')
+  const withdraw = useMutation(api.chargingReceipts.withdraw.mutationOptions())
+
+  return (
+    <Card title={t('chargingReceipts.withdraw.title')} intro={t('chargingReceipts.withdraw.intro')}>
+      {confirming ? (
+        <form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            withdraw.mutate({ id, reason })
+          }}
+        >
+          <Notice tone="warning">{t('chargingReceipts.withdraw.confirm')}</Notice>
+          <Field
+            label={t('chargingReceipts.withdrawalReason')}
+            hint={t('chargingReceipts.withdraw.reasonHint')}
+          >
+            {(fieldId) => (
+              <Input
+                id={fieldId}
+                required
+                maxLength={1000}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            )}
+          </Field>
+          <div className="flex flex-wrap gap-3">
+            <Button
+              type="submit"
+              variant="destructive"
+              disabled={withdraw.isPending || reason.trim() === ''}
+            >
+              {t('chargingReceipts.withdraw.now')}
+            </Button>
+            <Button type="button" variant="outline" onClick={() => setConfirming(false)}>
+              {t('common.cancel')}
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <Button variant="outline" onClick={() => setConfirming(true)}>
+          {t('chargingReceipts.withdraw.action')}
+        </Button>
+      )}
+      {withdraw.isError && (
+        <div className="mt-3">
+          <Notice tone="error">{failureText(withdraw.error)}</Notice>
+        </div>
+      )}
+    </Card>
   )
 }

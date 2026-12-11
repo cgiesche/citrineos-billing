@@ -152,6 +152,10 @@ export const germany: Jurisdiction = {
       de: 'Dieser Ladebeleg ist keine Rechnung im Sinne des § 14 UStG. Er weist keine Umsatzsteuer aus und begründet keine Zahlungsforderung.',
       en: 'This Charging Receipt is not an invoice within the meaning of § 14 UStG (German VAT Act). It shows no VAT and creates no payment claim.',
     },
+    replacementNote: {
+      de: ({ number, date }) => `Ersetzt Ladebeleg Nr. ${number} vom ${date}.`,
+      en: ({ number, date }) => `Replaces Charging Receipt no. ${number} of ${date}.`,
+    },
     // The calendar year.
     lastDayOfReceiptPeriod: (day) => `${day.slice(0, 4)}-12-31`,
   },

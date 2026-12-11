@@ -42,6 +42,8 @@ export type ChargingReceiptDocument = {
   period: Period
   /** Decides every printed time. */
   timeZone: string
+  /** On a replacement: the withdrawn Charging Receipt it replaces. */
+  replaces: { number: string; issuedOn: Day } | null
   /** The Operator's master data: sender block and footer text come from it. */
   issuer: FrozenIssuer
   /** The Operator's logo, where there is one. */
@@ -87,6 +89,8 @@ export type ChargingReceiptLegal = {
   homeCountry: string
   /** The not-an-invoice statement with the legal reference. */
   notAnInvoice: string
+  /** Names the withdrawn Charging Receipt a replacement replaces, the date as printed. */
+  replacementNote: (replaced: { number: string; date: string }) => string
   /** The Cost Basis block of a statutory method, by its code; the value comes written out as a number. */
   statutoryCostBasisText: (method: string, year: number, value: string) => string | undefined
   /** The disclosure text of a Station, by its Metering Statement. */
@@ -102,6 +106,7 @@ export function chargingReceiptLegal(
     currency: jurisdiction.currency,
     homeCountry: jurisdiction.country,
     notAnInvoice: jurisdiction.chargingReceipt.notAnInvoice[language],
+    replacementNote: jurisdiction.chargingReceipt.replacementNote[language],
     statutoryCostBasisText: (method, year, value) =>
       jurisdiction.statutoryCostBases
         .find((each) => each.code === method)
@@ -296,6 +301,17 @@ export function renderChargingReceiptPdf(document: ChargingReceiptDocument): Pro
       layout: 'noBorders',
       table: { widths: [110, '*'], body: header.map(([label, value]) => [label, value]) },
     },
+    ...(document.replaces
+      ? [
+          {
+            text: legal.replacementNote({
+              number: document.replaces.number,
+              date: day(document.replaces.issuedOn),
+            }),
+            margin: [0, 12, 0, 0] as Margin,
+          },
+        ]
+      : []),
     { text: legal.notAnInvoice, margin: [0, 12, 0, 8] },
     {
       layout: lineTable,

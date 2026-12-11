@@ -135,6 +135,10 @@ export const de = {
     overrideNotForAYear:
       'Dieser Referenzwert gilt je Kalenderjahr. Eine Überschreibung gilt für ein ganzes Jahr.',
     notAnIssuedInvoice: 'Diese Rechnung ist noch nicht ausgestellt.',
+    notAnIssuedChargingReceipt: 'Dieser Ladebeleg ist noch nicht ausgestellt.',
+    chargingReceiptAlreadyWithdrawn: 'Dieser Ladebeleg ist bereits zurückgezogen.',
+    costBasisMethodBlocked:
+      'Für dieses Jahr ist ein Ladebeleg ausgestellt. Die Kostenbasis des Jahres lässt sich erst ändern, wenn alle Ladebelege des Jahres zurückgezogen sind.',
     invoiceAlreadyCancelled: 'Diese Rechnung ist bereits storniert.',
     cancellationInvoiceCannotBeCancelled:
       'Dieses Dokument storniert selbst eine Rechnung ({{cancellationInvoice}}). Es kann nicht storniert werden.',
@@ -339,7 +343,7 @@ export const de = {
       'Der Beginn der Zuordnung oder der erste Tag eines späteren Jahres (1. Januar).',
     setMethod: 'Kostenbasis speichern',
     changeWithinYear:
-      'Sie ändern die Kostenbasis innerhalb eines laufenden Jahres. Die Ladevorgänge dieses Jahres werden dann anders bewertet als bisher. Üblich ist ein Wechsel zum 1. Januar.',
+      'Sie ändern die Kostenbasis innerhalb eines laufenden Jahres. Die Ladevorgänge dieses Jahres werden dann anders bewertet als bisher. Üblich ist ein Wechsel zum 1. Januar. Ist für das Jahr ein Ladebeleg ausgestellt, ist die Änderung gesperrt.',
     close: 'Schließen',
   },
   periodConflict: {
@@ -676,6 +680,25 @@ export const de = {
       'Im Belegzeitraum gibt es Ladevorgänge dieser Zuordnung ohne Ladebeleg, die nicht auf dem Entwurf stehen (Anzahl: {{count}}).',
     issued: 'Ausgestellte Ladebelege',
     noIssued: 'Noch keine ausgestellten Ladebelege.',
+    withdrawn: 'zurückgezogen',
+    withdrawnNotice:
+      'Dieser Ladebeleg wurde zurückgezogen. Er bleibt gespeichert und abrufbar; sein PDF ist unverändert.',
+    withdrawnByUser: 'Zurückgezogen von',
+    withdrawalReason: 'Grund der Rücknahme',
+    replaces: 'Ersetzt Ladebeleg',
+    replacedBy: 'Ersetzt durch Ladebeleg',
+    willReplace:
+      'Für diese Zuordnung und diesen Belegzeitraum wurde der Ladebeleg {{number}} vom {{date}} zurückgezogen. Dieser Entwurf ersetzt ihn: Der Ladebeleg nennt beim Ausstellen dessen Nummer und Datum.',
+    withdraw: {
+      title: 'Zurückziehen',
+      intro:
+        'Ein ausgestellter Ladebeleg wird nie geändert. Zur Korrektur wird er zurückgezogen; danach können seine Ladevorgänge auf einen neuen Ladebeleg, der ihn ersetzt.',
+      action: 'Ladebeleg zurückziehen …',
+      confirm:
+        'Zurückziehen lässt sich nicht rückgängig machen. Es entsteht kein Dokument und keine Nummer, und es wird keine E-Mail versendet: Der Ladebeleg wird als zurückgezogen markiert, und seine Ladevorgänge sind wieder ohne Ladebeleg. Der Empfänger erfährt davon erst durch den Ladebeleg, der diesen ersetzt.',
+      reasonHint: 'Der Grund wird gespeichert und auf kein Dokument gedruckt.',
+      now: 'Endgültig zurückziehen',
+    },
   },
   invoices: {
     createDraft: 'Entwurf erstellen',

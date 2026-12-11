@@ -153,6 +153,8 @@ describe('a Charging Receipt', () => {
     })
   const refresh = (id: string) => api.mutate<{ added: number }>('chargingReceipts.refresh', { id })
   const issue = (id: string) => api.mutate('chargingReceipts.issue', { id })
+  const withdraw = (id: string) =>
+    api.mutate('chargingReceipts.withdraw', { id, reason: 'Kostenbasis falsch' })
   const gone = async (id: string) => expect(await refusalOf(receipt(id))).toBe('notFound')
   const pdf = async (path: string) => {
     const response = await t.app.inject({ method: 'GET', url: path, cookies: browser.cookies() })
@@ -163,13 +165,9 @@ describe('a Charging Receipt', () => {
       body: response.rawPayload,
     }
   }
-  /** Sets the Cost Basis method of the Assignment from its start on. */
-  const method = (name: string) =>
-    api.mutate('assignments.setCostBasisMethod', {
-      id: assignmentId,
-      validFrom: null,
-      method: name,
-    })
+  /** Sets the Cost Basis method of the Assignment from its start on, or from a later day. */
+  const method = (name: string, validFrom: string | null = null) =>
+    api.mutate('assignments.setCostBasisMethod', { id: assignmentId, validFrom, method: name })
   const householdPrice = (validFrom: string, price: string) =>
     api.mutate('assignments.setHouseholdPrice', { id: assignmentId, validFrom, price })
   /** A receipt-only Assignment of the card from 1 November 2026 on, valued by the household supplier price. */
@@ -797,7 +795,8 @@ describe('a Charging Receipt', () => {
         employerName: 'Andere AG',
         employerAddress: '',
       })
-      await method('householdSupplierPrice')
+      // The method of its year can no longer change; the household price always can.
+      expect(await refusalOf(method('householdSupplierPrice'))).toBe('costBasisMethodBlocked')
       await householdPrice('2026-11-01', '0.5000')
 
       const after = await receipt(id)
@@ -841,8 +840,9 @@ describe('a Charging Receipt', () => {
     })
 
     it('issues a Draft with quantity only, which has no price, no amount and no money total', async () => {
-      await method('quantityOnly')
-      const quantities = await createDraft(november)
+      // The method of 2026 is fixed by the Charging Receipt issued for it: from 2027 on.
+      await method('quantityOnly', '2027-01-01')
+      const quantities = await createDraft(january)
 
       await issue(quantities)
 
@@ -856,7 +856,8 @@ describe('a Charging Receipt', () => {
         costBasis: { method: 'quantityOnly', statutory: null, householdPrices: [] },
       })
       expect(receiptOfQuantities.lines).toMatchObject([
-        { quantity: '4.000', unitPrice: null, amountCents: null, blockedBy: null },
+        { quantity: '10.000', unitPrice: null, amountCents: null, blockedBy: null },
+        { quantity: '5.000', unitPrice: null, amountCents: null, blockedBy: null },
       ])
       const stored = await pdf(`/files/charging-receipts/${quantities}/charging-receipt.pdf`)
       expect(stored.disposition).toBe('inline; filename="Charging-Receipt-LB-2027-0002.pdf"')
@@ -866,13 +867,15 @@ describe('a Charging Receipt', () => {
       expect(text).toContain(
         'This Charging Receipt states energy quantities only. Valuation is left to the employer.',
       )
-      expect(text).toContain('Total quantity 4.000 kWh')
+      expect(text).toContain('Total quantity 15.000 kWh')
       expect(text).not.toContain('€')
       expect(text).not.toContain('Price per kWh')
+      // Withdrawn, so that the method of 2027 can change again.
+      await withdraw(quantities)
     })
 
     it('issues a Draft valued by the household supplier price, with every price of the period', async () => {
-      await method('householdSupplierPrice')
+      await method('householdSupplierPrice', '2027-01-01')
       await householdPrice('2027-01-16', '0.3700')
       const household = await createDraft(january)
 
@@ -900,6 +903,7 @@ describe('a Charging Receipt', () => {
       expect(text).toContain('from 15 Dec 2026: €0.3555 per kWh')
       expect(text).toContain('from 16 Jan 2027: €0.37 per kWh')
       expect(text).toContain('Total €5.41')
+      await withdraw(household)
     })
 
     it('records which value came from an Override', async () => {
@@ -924,9 +928,10 @@ describe('a Charging Receipt', () => {
 
       await issue(overridden)
 
+      // 10, 5 and 3 kWh at 0.32.
       expect(await receipt(overridden)).toMatchObject({
         number: 'LB-2027-0004',
-        totalCents: 96,
+        totalCents: 576,
         costBasis: { method: 'strompreispauschale', statutory: { year: 2027, valueE4: 3200 } },
       })
       const { rows } = await sql(`SELECT overrides_used FROM charging_receipts WHERE id = $1`, [

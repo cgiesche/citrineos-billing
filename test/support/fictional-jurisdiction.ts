@@ -84,6 +84,10 @@ export const fictional: Jurisdiction = {
       de: 'Dieser Ladebeleg ist keine Rechnung nach dem Abgabengesetz von Testland.',
       en: 'This Charging Receipt is not an invoice under the Testland Levy Act.',
     },
+    replacementNote: {
+      de: ({ number, date }) => `Tritt an die Stelle des Ladebelegs ${number} vom ${date}.`,
+      en: ({ number, date }) => `Takes the place of Charging Receipt ${number} of ${date}.`,
+    },
     // The calendar month.
     lastDayOfReceiptPeriod: (day) => {
       const [year, month] = day.split('-').map(Number) as [number, number]
