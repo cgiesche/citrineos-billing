@@ -702,17 +702,25 @@ export function chargingReceiptsOf(db: Database, clock: Instance) {
      * the period, two where the period crosses a boundary the Jurisdiction
      * sets, in the order of the Customer Numbers (spec section 7.1). An
      * Assignment that has the very Draft already gets no second one; the
-     * refresh of that Draft pulls the Transactions in.
+     * refresh of that Draft pulls the Transactions in. Asked for one
+     * Customer, it gives only that Customer's.
      */
     async draftsDue(
       period: Period,
+      customerId?: string,
     ): Promise<{ assignmentId: string; customerId: string; period: Period }[]> {
       const receiptOnly = await db
         .select({ assignment: assignments })
         .from(assignments)
         .innerJoin(customers, eq(customers.id, assignments.customerId))
         // Nothing is created for an Archived Customer (spec section 12.1).
-        .where(and(eq(assignments.billingMode, 'receiptOnly'), isNull(customers.archivedAt)))
+        .where(
+          and(
+            eq(assignments.billingMode, 'receiptOnly'),
+            isNull(customers.archivedAt),
+            customerId ? eq(assignments.customerId, customerId) : undefined,
+          ),
+        )
         .orderBy(asc(customers.customerNumber), asc(assignments.validFrom), asc(assignments.id))
       const due: { assignmentId: string; customerId: string; period: Period }[] = []
       for (const { assignment } of receiptOnly) {
@@ -731,18 +739,22 @@ export function chargingReceiptsOf(db: Database, clock: Instance) {
      * "Create Drafts for a period": the Drafts of every receipt-only
      * Assignment with Unreceipted Transactions in the period. An Assignment
      * whose Transactions another Draft took in the same moment gets none.
+     * Asked for one Customer, it creates only that Customer's.
      */
-    async createDraftsForPeriod(period: Period): Promise<{ created: number }> {
-      let created = 0
-      const due = await service.draftsDue(period)
+    async createDraftsForPeriod(
+      period: Period,
+      customerId?: string,
+    ): Promise<{ created: number; ids: string[] }> {
+      const ids: string[] = []
+      const due = await service.draftsDue(period, customerId)
       for (const assignmentId of new Set(due.map((draft) => draft.assignmentId))) {
         try {
-          created += (await service.createDrafts(assignmentId, period, true)).ids.length
+          ids.push(...(await service.createDrafts(assignmentId, period, true)).ids)
         } catch (error) {
           if (!(error instanceof TRPCError) && postgresErrorCode(error) !== '23505') throw error
         }
       }
-      return { created }
+      return { created: ids.length, ids }
     },
 
     /**

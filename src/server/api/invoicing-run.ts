@@ -1,10 +1,15 @@
+import { TRPCError } from '@trpc/server'
 import { z } from 'zod'
+import type { Refusal } from '../../shared/refusals.ts'
 import { invoicing } from '../invoicing/invoices.ts'
 import { preCheck } from '../invoicing/pre-check.ts'
 import { chargingReceiptsOf } from '../receipts/charging-receipts.ts'
 import { logSyncOutcome } from '../sync/poll.ts'
 import { day } from './inputs.ts'
-import { procedure, router } from './trpc.ts'
+import { postgresErrorCode, procedure, refuse, router } from './trpc.ts'
+
+type DraftKind = 'invoice' | 'chargingReceipt'
+const noTransactions: Refusal = 'noTransactionsForDraft'
 
 const service = procedure.use(({ ctx, next }) =>
   next({
@@ -52,6 +57,36 @@ export const invoicingRunRouter = router({
     const receipts = await ctx.chargingReceipts.createDraftsForPeriod(input.period)
     return { created: invoices.created + receipts.created }
   }),
+
+  /**
+   * The Drafts of one Customer for a free period (spec section 7, variants):
+   * the Invoice Drafts of its Uninvoiced Transactions and one Charging Receipt
+   * Draft per receipt-only Assignment with Unreceipted Transactions, the
+   * Invoice Drafts first. Refuses when there is nothing for either, since a
+   * Draft never exists without lines.
+   */
+  createDraftsForCustomer: service
+    .input(z.object({ customerId: z.uuid(), period }))
+    .mutation(async ({ ctx, input }) => {
+      const drafts: { kind: DraftKind; id: string }[] = []
+      try {
+        const invoices = await ctx.invoicing.createDraftsFor(input.customerId, input.period)
+        drafts.push(...invoices.map(({ id }) => ({ kind: 'invoice' as const, id })))
+      } catch (error) {
+        // Nothing to invoice, or another Draft took the Transactions in the same moment.
+        const nothing =
+          (error instanceof TRPCError && error.message === noTransactions) ||
+          postgresErrorCode(error) === '23505'
+        if (!nothing) throw error
+      }
+      const receipts = await ctx.chargingReceipts.createDraftsForPeriod(
+        input.period,
+        input.customerId,
+      )
+      drafts.push(...receipts.ids.map((id) => ({ kind: 'chargingReceipt' as const, id })))
+      if (drafts.length === 0) return refuse(noTransactions)
+      return { drafts }
+    }),
 
   /**
    * The one review list: the Drafts of both document types, in the order of

@@ -733,7 +733,9 @@ export const en: Messages = {
     createDraftsAnyway: 'Create Drafts anyway',
     created_one: '{{count}} Draft created.',
     created_other: '{{count}} Drafts created.',
-    singleTitle: 'One Customer with a free Billing Period',
+    singleTitle: 'One Customer with a free period',
+    singleIntro:
+      'Creates the Drafts of one Customer for the period: Invoice Drafts for its Transactions that have a price and are on no other Invoice, and one Charging Receipt Draft for each of its receipt-only Assignments.',
     reviewTitle: 'Review and issue Drafts',
     selectDraft: 'Choose a Draft to review it with its preview.',
     missingData: 'data missing',
@@ -897,8 +899,6 @@ export const en: Messages = {
   },
   invoices: {
     createDraft: 'Create Draft',
-    createDraftIntro:
-      'A Draft holds the Transactions of one Customer that started in the Billing Period, have a price and are on no other Invoice.',
     customer: 'Customer',
     chooseCustomer: 'Choose a Customer …',
     billingPeriod: 'Billing Period',
@@ -966,7 +966,7 @@ export const en: Messages = {
     netSumAtRate: 'of which at {{rate}} (net)',
     priceKinds: { gross: 'gross prices', net: 'net prices' },
     severalDraftsCreated:
-      '{{count}} Drafts were created for this Customer, because its Transactions fall under two Tax Regimes or under both Price Kinds. Each Draft is reviewed and issued on its own.',
+      '{{count}} Drafts were created for this Customer: Invoice Drafts per Tax Regime and Price Kind, Charging Receipt Drafts per Assignment and Receipt Period. Each Draft is reviewed and issued on its own.',
     invoice: 'Invoice',
     issuedByUser: 'Issued by',
     cancelledByUser: 'Cancelled by',

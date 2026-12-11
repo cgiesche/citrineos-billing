@@ -753,7 +753,9 @@ export const de = {
     createDraftsAnyway: 'Entwürfe trotzdem erstellen',
     created_one: '{{count}} Entwurf erstellt.',
     created_other: '{{count}} Entwürfe erstellt.',
-    singleTitle: 'Einzelner Kunde mit freiem Abrechnungszeitraum',
+    singleTitle: 'Einzelner Kunde mit freiem Zeitraum',
+    singleIntro:
+      'Erstellt die Entwürfe eines Kunden für den Zeitraum: Rechnungsentwürfe für seine Ladevorgänge, die einen Preis haben und auf keiner anderen Rechnung stehen, und je einen Ladebeleg-Entwurf für seine Zuordnungen mit der Abrechnungsart „Nur Ladebeleg“.',
     reviewTitle: 'Entwürfe prüfen und ausstellen',
     selectDraft: 'Wählen Sie einen Entwurf, um ihn mit seiner Vorschau zu prüfen.',
     missingData: 'Angaben fehlen',
@@ -917,8 +919,6 @@ export const de = {
   },
   invoices: {
     createDraft: 'Entwurf erstellen',
-    createDraftIntro:
-      'Ein Entwurf enthält die Ladevorgänge eines Kunden, die im Abrechnungszeitraum begonnen haben, einen Preis haben und auf keiner anderen Rechnung stehen.',
     customer: 'Kunde',
     chooseCustomer: 'Kunde wählen …',
     billingPeriod: 'Abrechnungszeitraum',
@@ -949,7 +949,7 @@ export const de = {
     netSumAtRate: 'davon zu {{rate}} (netto)',
     priceKinds: { gross: 'Bruttopreise', net: 'Nettopreise' },
     severalDraftsCreated:
-      'Für diesen Kunden sind {{count}} Entwürfe entstanden, weil seine Ladevorgänge unter zwei Besteuerungsarten oder unter beide Preisarten fallen. Jeder Entwurf wird für sich geprüft und ausgestellt.',
+      'Für diesen Kunden sind {{count}} Entwürfe entstanden: Rechnungsentwürfe je Besteuerungsart und Preisart, Ladebeleg-Entwürfe je Zuordnung und Belegzeitraum. Jeder Entwurf wird für sich geprüft und ausgestellt.',
     review: 'Prüfen',
     preview: 'Vorschau',
     openPreview: 'Vorschau öffnen',

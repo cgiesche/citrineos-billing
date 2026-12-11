@@ -297,3 +297,88 @@ describe('the Invoicing run over Customers of both Billing Modes', () => {
     ])
   })
 })
+
+describe('Drafts for a single Customer and a free period', () => {
+  const citrineos = winterCitrineos()
+  const december = { from: '2026-12-01', to: '2026-12-31' }
+  let t: TestApp
+  let api: Api
+  let emil: string
+  let both: string
+
+  type Created = { drafts: { kind: 'invoice' | 'chargingReceipt'; id: string }[] }
+  const createFor = (customerId: string, period = december) =>
+    api.mutate<Created>('invoicingRun.createDraftsForCustomer', { customerId, period })
+  const customer = (name: string, change: Row = {}) =>
+    api.mutate<{ id: string }>('customers.create', {
+      kind: 'private',
+      name,
+      street: 'Heidestraße 17',
+      postalCode: '51147',
+      city: 'Köln',
+      country: 'DE',
+      ...change,
+    })
+
+  beforeAll(async () => {
+    t = await startTestApp({
+      citrineos: citrineos.reader,
+      startAt: new Date('2027-01-20T08:00:00Z'),
+    })
+    t.provider.signInAs(erika)
+    const browser = t.openBrowser()
+    await browser.get('/auth/login')
+    api = apiOf(t.app, browser)
+
+    await api.mutate('sync.run')
+    await api.mutate('operator.save', operatorMasterData({ iban: 'DE89370400440532013000' }))
+    await api.mutate('priceVersions.create', { validFrom: '2026-11-01', energyPrice: '0.45' })
+    emil = (await customer('Emil Beispiel', { defaultBillingMode: 'receiptOnly' })).id
+    both = (await customer('Berta Beispiel')).id
+    const cards = await api.query<{ id: string; label: string }[]>('authorizations.list')
+    const blue = cards.find((card) => card.label === 'Testkarte Blau')
+    const other = cards.find((card) => card.label !== 'Testkarte Blau')
+    // Berta has both cards in November, one invoiced and one receipt-only; the invoiced one she keeps.
+    await api.mutate('assignments.create', {
+      customerId: both,
+      authorizationId: other?.id,
+      validFrom: '2026-11-01',
+    })
+    await api.mutate('assignments.create', {
+      customerId: both,
+      authorizationId: blue?.id,
+      billingMode: 'receiptOnly',
+      validFrom: '2026-11-01',
+      validTo: '2026-11-30',
+      costBasis: { method: 'quantityOnly' },
+    })
+    await api.mutate('assignments.create', {
+      customerId: emil,
+      authorizationId: blue?.id,
+      validFrom: '2026-12-01',
+      costBasis: { method: 'quantityOnly' },
+    })
+  })
+  afterAll(() => t.stop())
+
+  const kindsInRun = async (customerId: string) =>
+    (await api.query<RunDraft[]>('invoicingRun.drafts'))
+      .filter((draft) => draft.customerId === customerId)
+      .map((draft) => draft.kind)
+
+  it('creates the Charging Receipt Draft of a receipt-only Customer', async () => {
+    const { drafts } = await createFor(emil)
+    expect(drafts.map((draft) => draft.kind)).toEqual(['chargingReceipt'])
+    expect(await kindsInRun(emil)).toEqual(['chargingReceipt'])
+  })
+
+  it('creates both for a Customer with Assignments of both Billing Modes, the Invoice Draft first', async () => {
+    const { drafts } = await createFor(both, year2026)
+    expect(drafts.map((draft) => draft.kind)).toEqual(['invoice', 'chargingReceipt'])
+  })
+
+  it('refuses when nothing of the Customer can reach a Draft of either type', async () => {
+    await expect(createFor(emil)).rejects.toThrow('noTransactionsForDraft')
+    await expect(createFor(both, year2026)).rejects.toThrow('noTransactionsForDraft')
+  })
+})

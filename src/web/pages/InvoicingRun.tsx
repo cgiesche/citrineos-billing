@@ -254,13 +254,15 @@ function CreateSingleDraft() {
   const [customerId, setCustomerId] = useState('')
   const [period, setPeriod] = useState(usePreviousMonth())
   const create = useMutation(
-    api.invoices.createDraft.mutationOptions({
+    api.invoicingRun.createDraftsForCustomer.mutationOptions({
       // The first of them opens; the others stand in the list of Drafts.
-      onSuccess: (created) => navigate(`/invoicing-run/${created.id}${search}`),
+      onSuccess: ({ drafts: [first] }) => {
+        if (first) navigate(`${paneOf(first.kind, first.id)}${search}`)
+      },
     }),
   )
   return (
-    <Card title={t('run.singleTitle')} intro={t('invoices.createDraftIntro')}>
+    <Card title={t('run.singleTitle')} intro={t('run.singleIntro')}>
       <form
         className="grid gap-4 sm:grid-cols-3"
         onSubmit={(event) => {
