@@ -1,5 +1,5 @@
 {
-  "id": "d678a95e-292d-4b7e-9e25-50e39d3f384d",
+  "id": "375f7672-beb2-4112-a7ad-a656d28ea2c1",
   "prevId": "d1f5424b-9a47-4b75-9f60-3f07531d22b7",
   "version": "7",
   "dialect": "postgresql",
@@ -886,12 +886,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "overrides_used": {
-          "name": "overrides_used",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
         "pdf": {
           "name": "pdf",
           "type": "bytea",
@@ -981,7 +975,7 @@
         },
         "invoices_state_check": {
           "name": "invoices_state_check",
-          "value": "CASE \"invoices\".\"state\"\n        WHEN 'draft' THEN num_nonnulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"logo_id\", \"invoices\".\"payment_term_days\", \"invoices\".\"due_on\", \"invoices\".\"stations\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"overrides_used\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n        ELSE num_nulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n      END"
+          "value": "CASE \"invoices\".\"state\"\n        WHEN 'draft' THEN num_nonnulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"logo_id\", \"invoices\".\"payment_term_days\", \"invoices\".\"due_on\", \"invoices\".\"stations\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n        ELSE num_nulls(\"invoices\".\"number\", \"invoices\".\"issued_on\", \"invoices\".\"issued_at\", \"invoices\".\"issued_by\", \"invoices\".\"jurisdiction\", \"invoices\".\"time_zone\", \"invoices\".\"currency\", \"invoices\".\"tax_regime\", \"invoices\".\"price_kind\", \"invoices\".\"seller\", \"invoices\".\"buyer\", \"invoices\".\"total_gross_cents\", \"invoices\".\"total_vat_cents\", \"invoices\".\"total_net_cents\", \"invoices\".\"vat_breakdown\", \"invoices\".\"pdf\", \"invoices\".\"pdf_sha256\") = 0\n      END"
         }
       },
       "isRLSEnabled": false
@@ -1316,137 +1310,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.overrides": {
-      "name": "overrides",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "series": {
-          "name": "series",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "valid_from": {
-          "name": "valid_from",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "value": {
-          "name": "value",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reason": {
-          "name": "reason",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "removed_by": {
-          "name": "removed_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "removed_at": {
-          "name": "removed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "overrides_one_in_force_key": {
-          "name": "overrides_one_in_force_key",
-          "columns": [
-            {
-              "expression": "series",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "valid_from",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "\"overrides\".\"removed_at\" IS NULL",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "overrides_created_by_users_id_fk": {
-          "name": "overrides_created_by_users_id_fk",
-          "tableFrom": "overrides",
-          "tableTo": "users",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "overrides_removed_by_users_id_fk": {
-          "name": "overrides_removed_by_users_id_fk",
-          "tableFrom": "overrides",
-          "tableTo": "users",
-          "columnsFrom": [
-            "removed_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "overrides_value_check": {
-          "name": "overrides_value_check",
-          "value": "\"overrides\".\"value\" >= 0"
-        },
-        "overrides_reason_check": {
-          "name": "overrides_reason_check",
-          "value": "btrim(\"overrides\".\"reason\") <> ''"
-        },
-        "overrides_removal_check": {
-          "name": "overrides_removal_check",
-          "value": "(\"overrides\".\"removed_by\" IS NULL) = (\"overrides\".\"removed_at\" IS NULL)"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.price_versions": {
       "name": "price_versions",
       "schema": "",
@@ -1533,6 +1396,116 @@
         "price_versions_flat_fee_check": {
           "name": "price_versions_flat_fee_check",
           "value": "\"price_versions\".\"flat_fee_cents\" >= 0"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "public.releases": {
+      "name": "releases",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "meter_start_wh": {
+          "name": "meter_start_wh",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "meter_stop_wh": {
+          "name": "meter_stop_wh",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "released_by": {
+          "name": "released_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "released_at": {
+          "name": "released_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        }
+      },
+      "indexes": {
+        "releases_readings_key": {
+          "name": "releases_readings_key",
+          "columns": [
+            {
+              "expression": "transaction_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "meter_start_wh",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "meter_stop_wh",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "releases_transaction_id_transactions_id_fk": {
+          "name": "releases_transaction_id_transactions_id_fk",
+          "tableFrom": "releases",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "releases_released_by_users_id_fk": {
+          "name": "releases_released_by_users_id_fk",
+          "tableFrom": "releases",
+          "tableTo": "users",
+          "columnsFrom": [
+            "released_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "releases_readings_check": {
+          "name": "releases_readings_check",
+          "value": "\"releases\".\"meter_stop_wh\" >= \"releases\".\"meter_start_wh\""
         }
       },
       "isRLSEnabled": false
@@ -1805,31 +1778,6 @@
           "value": "NOT (\"tariffs\".\"is_default\" AND \"tariffs\".\"archived\")"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.tax_regime_settings": {
-      "name": "tax_regime_settings",
-      "schema": "",
-      "columns": {
-        "valid_from": {
-          "name": "valid_from",
-          "type": "date",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "tax_regime": {
-          "name": "tax_regime",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.transactions": {

@@ -7,7 +7,7 @@
  * the currency unit (4 decimals), amounts in cents.
  */
 
-import type { TransactionCondition } from '../../shared/conditions.ts'
+import type { HoldReason, TransactionCondition } from '../../shared/conditions.ts'
 
 /**
  * The Label of an Authorization, as shown and printed: the Operator's own
@@ -52,27 +52,54 @@ export type MeterReadings = {
   meterStopWh: number | null
   /** What CitrineOS reports as the total; a cross-check only. */
   citrineosTotalKwh: number | null
+  /** A User has released the Transaction with these readings (spec section 2.9). */
+  released?: boolean
 }
 
 /** How far the reading difference and CitrineOS's total may lie apart, in kWh. */
 const TOTAL_TOLERANCE_KWH = 0.01
 
 /**
- * The billed quantity in Wh: the end reading minus the start reading. Not
- * determined (and so on no document) when a reading is missing, the readings
- * run backwards, or they contradict the total CitrineOS reports.
+ * Why the readings put the quantity in doubt, the first that applies: a
+ * reading is missing, the end reading is below the start reading, or the
+ * reading difference lies more than 0.01 kWh from the total CitrineOS reports.
+ * A release does not change the answer: it accepts the doubt, it does not
+ * remove it.
  */
-export function billedQuantityWh(readings: MeterReadings): number | undefined {
+export function holdReasonOf(readings: MeterReadings): HoldReason | undefined {
   const { meterStartWh, meterStopWh, citrineosTotalKwh } = readings
-  if (meterStartWh === null || meterStopWh === null) return undefined
+  if (meterStartWh === null || meterStopWh === null) return 'readingMissing'
   const quantityWh = meterStopWh - meterStartWh
-  if (quantityWh < 0) return undefined
+  if (quantityWh < 0) return 'readingsBackwards'
   if (citrineosTotalKwh !== null) {
     const apart = Math.abs(quantityWh / 1000 - citrineosTotalKwh)
     // The margin keeps a difference of exactly 0.01 from failing on floating-point noise.
-    if (apart > TOTAL_TOLERANCE_KWH + 1e-9) return undefined
+    if (apart > TOTAL_TOLERANCE_KWH + 1e-9) return 'totalContradicts'
   }
-  return quantityWh
+  return undefined
+}
+
+/**
+ * Whether a User can release a Transaction held for this reason: only with
+ * both readings, and only when their difference can be a quantity at all. An
+ * end reading below the start reading gives none, so it leaves dismissing.
+ */
+export function releasable(reason: HoldReason | undefined): boolean {
+  return reason === 'totalContradicts'
+}
+
+/**
+ * The billed quantity in Wh: the end reading minus the start reading. Not
+ * determined (and so on no document) while the readings put it in doubt,
+ * unless a User has released the Transaction, which accepts the reading
+ * difference as the quantity.
+ */
+export function billedQuantityWh(readings: MeterReadings): number | undefined {
+  const { meterStartWh, meterStopWh } = readings
+  const reason = holdReasonOf(readings)
+  if (reason !== undefined && !(readings.released && releasable(reason))) return undefined
+  if (meterStartWh === null || meterStopWh === null) return undefined
+  return meterStopWh - meterStartWh
 }
 
 /** A quantity in kWh with 3 decimals and a decimal point, e.g. `7.250`. */

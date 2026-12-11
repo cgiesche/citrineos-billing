@@ -3,7 +3,7 @@ import { dayOf } from '../../src/server/billing/rules.ts'
 import { citrineosAdapter } from '../../src/server/citrineos/adapter.ts'
 import { type Api, ApiRefusal, apiOf } from '../support/api.ts'
 import { accessClaim, startTestApp, type TestApp, timeZone } from '../support/app.ts'
-import { fakeHasura, recordedTables } from '../support/fake-hasura.ts'
+import { fakeHasura, recordedTables, withoutRegisterValues } from '../support/fake-hasura.ts'
 import { operatorMasterData } from '../support/operator.ts'
 
 const claims = { [accessClaim.name]: [accessClaim.value] }
@@ -22,12 +22,12 @@ const dayMs = 24 * 60 * 60 * 1000
 /**
  * The recorded CitrineOS: one finished OCPP 1.6 Transaction of the card named
  * "Testkarte Blau" (7.25 kWh), and two OCPP 2.0.1 Transactions on the same
- * day, whose readings are not copied yet. `charge` adds a finished OCPP 1.6
+ * day, here without their register values and so without readings. `charge` adds a finished OCPP 1.6
  * Transaction some days later: of the named card, of the card without a name
  * (CitrineOS id 2), or without an Authorization.
  */
 function testCitrineos() {
-  const tables = recordedTables('2.1.0')
+  const tables = withoutRegisterValues(recordedTables('2.1.0'))
   const recorded = tables.Transactions.find((row) => row.transactionId === '1') as Row & {
     startTime: string
     endTime: string
@@ -78,7 +78,13 @@ type Transaction = {
   dismissal: Dismissal | null
 }
 type Group = {
-  authorization: { id: string; label: string; tokenValue: string; firstTransactionDay: string }
+  authorization: {
+    id: string
+    label: string
+    tokenValue: string
+    firstTransactionDay: string
+  } | null
+  rawToken: string | null
   transactionCount: number
   totalKwh: string
   firstUse: string
@@ -289,6 +295,7 @@ describe('Unassigned list, Assignments, dismissals and the Transactions screen',
             tokenValue: '04F6E5D4C3B2A1',
             firstTransactionDay: citrineos.day(),
           },
+          rawToken: null,
           transactionCount: 1,
           totalKwh: '11.500',
           firstUse: citrineos.startTime(),
@@ -301,14 +308,24 @@ describe('Unassigned list, Assignments, dismissals and the Transactions screen',
             tokenValue: '04A1B2C3D4E5F6',
             firstTransactionDay: citrineos.day(),
           },
+          rawToken: null,
           transactionCount: 3,
           totalKwh: '32.250',
           firstUse: citrineos.startTime(),
           lastUse: citrineos.startTime(3),
         },
+        // Somebody without an Authorization, whose token CitrineOS did not record.
+        {
+          authorization: null,
+          rawToken: null,
+          transactionCount: 1,
+          totalKwh: '3.000',
+          firstUse: citrineos.startTime(2),
+          lastUse: citrineos.startTime(2),
+        },
       ])
-      spareId = groups[0]?.authorization.id as string
-      cardId = groups[1]?.authorization.id as string
+      spareId = groups[0]?.authorization?.id as string
+      cardId = groups[1]?.authorization?.id as string
     })
 
     it('assigns an Authorization from the day of its first Transaction by default, with the Billing Mode of the Customer, and edits the Label on the way', async () => {
@@ -336,7 +353,7 @@ describe('Unassigned list, Assignments, dismissals and the Transactions screen',
         customer: { id: erikaId, name: 'Erika Mustermann' },
       })
       const groups = await api.query<Group[]>('transactions.unassigned')
-      expect(groups.map(({ authorization }) => authorization.id)).toEqual([spareId])
+      expect(groups.map(({ authorization }) => authorization?.id)).toEqual([spareId, undefined])
     })
 
     it('offers no Billing Mode but invoiced', async () => {
@@ -370,7 +387,9 @@ describe('Unassigned list, Assignments, dismissals and the Transactions screen',
       })
 
       expect(await transaction(ofSpare)).toMatchObject({ condition: 'exempt' })
-      expect(await api.query('transactions.unassigned')).toEqual([])
+      // What stays has no Authorization to assign or exempt.
+      const groups = await api.query<Group[]>('transactions.unassigned')
+      expect(groups.map(({ authorization }) => authorization)).toEqual([null])
     })
   })
 

@@ -112,20 +112,188 @@ describe(`CitrineOS adapter against the fixtures of CitrineOS ${version}`, () =>
     expect(transactions[0]?.rawToken).toBe('ABCDEF')
   })
 
-  it('reads a Transaction without an Authorization as one', async () => {
-    const { transactions } = await read()
+  describe('a Transaction without an Authorization (UA-1)', () => {
+    const unknownToken = '3f1c2a50-0000-4000-8000-000000000002'
+    const knownToken = '3f1c2a50-0000-4000-8000-000000000001'
+    const of = (transactions: { transactionId: string }[], transactionId: string) =>
+      transactions.find((t) => t.transactionId === transactionId)
 
-    expect(
-      transactions.find((t) => t.transactionId === '3f1c2a50-0000-4000-8000-000000000002'),
-    ).toMatchObject({ citrineosAuthorizationId: null, stationName: 'SIM-201' })
+    it('is read as one, with the raw token the Station sent, which CitrineOS holds in its log of OCPP messages only', async () => {
+      const { transactions } = await read()
+
+      expect(of(transactions, unknownToken)).toMatchObject({
+        citrineosAuthorizationId: null,
+        stationName: 'SIM-201',
+        rawToken: 'DEADBEEF000001',
+      })
+    })
+
+    it('is read without a raw token when the log no longer holds its messages', async () => {
+      const tables = recordedTables(version)
+      tables.OCPPMessages = tables.OCPPMessages.filter(
+        (message) => !JSON.stringify(message.payload).includes(unknownToken),
+      )
+
+      const { transactions } = await read(tables)
+
+      expect(of(transactions, unknownToken)).toMatchObject({
+        citrineosAuthorizationId: null,
+        rawToken: null,
+      })
+    })
+
+    it('is read without a raw token when a log entry is not what a Station sends as a token', async () => {
+      const tables = recordedTables(version)
+      for (const message of tables.OCPPMessages) {
+        const payload = message.payload as { idToken?: unknown } | null
+        if (payload?.idToken) payload.idToken = 'DEADBEEF000001'
+      }
+
+      const { transactions } = await read(tables)
+
+      expect(of(transactions, unknownToken)).toMatchObject({ rawToken: null })
+    })
+
+    it('does not take the token of a Transaction with the same id at another Station', async () => {
+      const tables = recordedTables(version)
+      for (const message of tables.OCPPMessages) message.stationId = 2
+
+      const { transactions } = await read(tables)
+
+      expect(of(transactions, unknownToken)).toMatchObject({ rawToken: null })
+    })
+
+    it('leaves the raw token of a Transaction with an Authorization to its stop record', async () => {
+      const { transactions } = await read()
+
+      expect(of(transactions, knownToken)).toMatchObject({
+        citrineosAuthorizationId: 2,
+        rawToken: null,
+      })
+    })
+
+    it('asks the log only when a Transaction without an Authorization lacks its token', async () => {
+      const tables = recordedTables(version)
+      tables.Transactions = tables.Transactions.filter((row) => row.authorizationId !== null)
+      const hasura = fakeHasura(version, tables)
+
+      await citrineosAdapter(hasura.transport).read()
+
+      expect(hasura.queries).toEqual([citrineosQueries.snapshot])
+    })
+
+    it('asks the log for nothing but the messages of Stations that carry a token', async () => {
+      const hasura = fakeHasura(version)
+
+      await citrineosAdapter(hasura.transport).read()
+
+      expect(hasura.queries).toEqual([citrineosQueries.snapshot, citrineosQueries.rawTokens])
+      expect(hasura.answered('OCPPMessages')).toEqual([27, 33, 37, 41, 49])
+    })
   })
 
-  it('leaves the readings of an OCPP 2.0.1 Transaction undetermined', async () => {
-    const { transactions } = await read()
+  describe('the readings of an OCPP 2.0.1 Transaction (UA-2)', () => {
+    const first = '3f1c2a50-0000-4000-8000-000000000001'
+    const second = '3f1c2a50-0000-4000-8000-000000000002'
+    type MeterValue = {
+      timestamp: string
+      transactionEventId: number | null
+      sampledValue: unknown
+    }
+    const readingsOf = async (transactionId: string, tables = recordedTables(version)) => {
+      const { transactions } = await read(tables)
+      const { meterStartWh, meterStopWh, totalKwh } =
+        transactions.find((t) => t.transactionId === transactionId) ?? {}
+      return { meterStartWh, meterStopWh, totalKwh }
+    }
+    /** The recorded tables after a change to the meter values of the first OCPP 2.0.1 Transaction. */
+    const withMeterValues = (alter: (meterValues: MeterValue[]) => MeterValue[]) => {
+      const tables = recordedTables(version)
+      const row = tables.Transactions.find((t) => t.transactionId === first)
+      if (!row) throw new Error('the fixture has lost its OCPP 2.0.1 Transaction')
+      row.MeterValues = alter(row.MeterValues as MeterValue[])
+      return tables
+    }
 
-    expect(
-      transactions.find((t) => t.transactionId === '3f1c2a50-0000-4000-8000-000000000001'),
-    ).toMatchObject({ meterStartWh: null, meterStopWh: null, totalKwh: 11.5 })
+    it('are the first and the last energy register value of its meter values, in whole Wh', async () => {
+      // 820.000 kWh and 831.500 kWh on the simulated meter: 11.5 kWh, the total CitrineOS reports.
+      expect(await readingsOf(first)).toEqual({
+        meterStartWh: 820_000,
+        meterStopWh: 831_500,
+        totalKwh: 11.5,
+      })
+      expect(await readingsOf(second)).toEqual({
+        meterStartWh: 831_500,
+        meterStopWh: 834_500,
+        totalKwh: 3,
+      })
+    })
+
+    it('are the first and the last by the time of the Station, in whatever order CitrineOS answers', async () => {
+      const tables = withMeterValues((meterValues) => [...meterValues].reverse())
+
+      expect(await readingsOf(first, tables)).toMatchObject({
+        meterStartWh: 820_000,
+        meterStopWh: 831_500,
+      })
+    })
+
+    it('are both missing when CitrineOS holds no register values for it', async () => {
+      const tables = withMeterValues(() => [])
+
+      expect(await readingsOf(first, tables)).toEqual({
+        meterStartWh: null,
+        meterStopWh: null,
+        totalKwh: 11.5,
+      })
+    })
+
+    it('are both missing when its meter values hold other measurands only', async () => {
+      const tables = withMeterValues((meterValues) =>
+        meterValues.map((sent) => ({
+          ...sent,
+          sampledValue: [{ value: 11_000, measurand: 'Power.Active.Import' }],
+        })),
+      )
+
+      expect(await readingsOf(first, tables)).toMatchObject({
+        meterStartWh: null,
+        meterStopWh: null,
+      })
+    })
+
+    it('are not taken from meter values that came with no event of the Transaction', async () => {
+      const tables = withMeterValues((meterValues) =>
+        meterValues.map((sent) => ({ ...sent, transactionEventId: null })),
+      )
+
+      expect(await readingsOf(first, tables)).toMatchObject({
+        meterStartWh: null,
+        meterStopWh: null,
+      })
+    })
+
+    it('are still read when CitrineOS has deleted its Station', async () => {
+      const tables = recordedTables(version)
+      const row = tables.Transactions.find((t) => t.transactionId === first)
+      if (row) row.stationId = null
+
+      expect(await readingsOf(first, tables)).toMatchObject({
+        meterStartWh: 820_000,
+        meterStopWh: 831_500,
+      })
+    })
+  })
+
+  it('does not take the meter values of an OCPP 1.6 Transaction for its readings', async () => {
+    const tables = recordedTables(version)
+    const row = tables.Transactions.find((t) => t.transactionId === '1')
+    // Without its records the samples in between are all that is left; they are no readings.
+    if (row) Object.assign(row, { StartTransaction: null, StopTransaction: null })
+
+    const { transactions } = await read(tables)
+
+    expect(transactions[0]).toMatchObject({ meterStartWh: null, meterStopWh: null })
   })
 
   it('reads the Authorizations with token, type, status and the CitrineOS name', async () => {
@@ -294,6 +462,11 @@ describe(`the schema check against the introspection fixture of CitrineOS ${vers
     ['Transactions', 'StartTransaction', 'Transactions.StartTransaction'],
     ['Locations', 'postalCode', 'Locations.postalCode'],
     ['query_root', 'Authorizations', 'Authorizations'],
+    ['query_root', 'OCPPMessages', 'OCPPMessages'],
+    ['OCPPMessages', 'payload', 'OCPPMessages.payload'],
+    ['OCPPMessages', 'origin', 'OCPPMessages.origin'],
+    ['Transactions', 'MeterValues', 'Transactions.MeterValues'],
+    ['MeterValues', 'sampledValue', 'Transactions.MeterValues.sampledValue'],
   ])('names what is missing when %s has lost %s', async (type, field, expected) => {
     expect(await missing(withoutField(recordedIntrospection(version), type, field))).toEqual([
       expected,

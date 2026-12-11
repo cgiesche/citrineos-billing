@@ -68,8 +68,22 @@
     {
       "idx": 9,
       "version": "7",
-      "when": 1796989921349,
-      "tag": "0009_jurisdiction_interface",
+      "when": 1796989734761,
+      "tag": "0009_releases",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796990102135,
+      "tag": "0010_cancellation_invoice",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796990541564,
+      "tag": "0011_jurisdiction_interface",
       "breakpoints": true
     }
   ]

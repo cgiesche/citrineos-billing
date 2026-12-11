@@ -39,6 +39,8 @@ export const invoiceTexts = {
   draftWatermark: 'ENTWURF',
   /** The name of the PDF file; a Draft has no number. */
   fileName: (number: string | null) => `Rechnung-${number ?? 'Entwurf'}.pdf`,
+  /** The name of the PDF file of a correction document, after the name the Jurisdiction gives it. */
+  correctionFileName: (title: string, number: string) => `${title}-${number}.pdf`,
   number: 'Rechnungsnummer',
   date: 'Rechnungsdatum',
   customerNumber: 'Kundennummer',

@@ -1,4 +1,4 @@
-import type { TransactionCondition } from '../conditions.ts'
+import type { HoldReason, TransactionCondition } from '../conditions.ts'
 import type { Refusal } from '../refusals.ts'
 
 /**
@@ -111,6 +111,9 @@ export const de = {
       'Dieser Ladevorgang steht auf einem Entwurf. Löschen Sie zuerst den Entwurf.',
     transactionAlreadyDismissed: 'Dieser Ladevorgang ist bereits verworfen.',
     transactionNotDismissed: 'Dieser Ladevorgang ist nicht verworfen.',
+    transactionNotHeld: 'Dieser Ladevorgang ist nicht zurückgehalten.',
+    transactionNotReleasable:
+      'Dieser Ladevorgang kann nicht freigegeben werden: Ein Zählerstand fehlt, oder der Zählerstand am Ende liegt unter dem am Beginn. Er kann nur verworfen werden.',
     ibanInvalid: 'Die IBAN ist nicht gültig. Bitte prüfen Sie die Eingabe.',
     bicInvalid: 'Der BIC ist nicht gültig. Ein BIC hat 8 oder 11 Zeichen.',
     logoTooLarge: 'Die Datei ist zu groß. Ein Logo darf höchstens 512 KB haben.',
@@ -128,6 +131,11 @@ export const de = {
       'Für diesen Referenzwert gibt es ab diesem Tag bereits eine Überschreibung. Entfernen Sie sie zuerst.',
     overrideNotForAYear:
       'Dieser Referenzwert gilt je Kalenderjahr. Eine Überschreibung gilt für ein ganzes Jahr.',
+    notAnIssuedInvoice: 'Diese Rechnung ist noch nicht ausgestellt.',
+    invoiceAlreadyCancelled: 'Diese Rechnung ist bereits storniert.',
+    cancellationInvoiceCannotBeCancelled: 'Eine Stornorechnung kann nicht storniert werden.',
+    noPaymentStatus:
+      'Eine stornierte Rechnung und eine Stornorechnung haben keinen Zahlungsstatus.',
   } satisfies Record<Refusal, string>,
   sync: {
     run: 'Jetzt synchronisieren',
@@ -182,6 +190,22 @@ export const de = {
     dismissReason: 'Grund',
     restore: 'Wiederherstellen',
     dismissedBy: '{{reason}} ({{user}}, {{time}})',
+    holdReasons: {
+      readingMissing: 'Ein Zählerstand fehlt.',
+      readingsBackwards: 'Der Zählerstand am Ende liegt unter dem am Beginn.',
+      totalContradicts:
+        'Die Differenz der Zählerstände weicht um mehr als 0,01 kWh von der Summe ab, die CitrineOS meldet.',
+    } satisfies Record<HoldReason, string>,
+    citrineosTotal: 'CitrineOS meldet {{total}} kWh.',
+    releasedBy: 'Freigegeben von {{user}}, {{time}}. Grund der Zurückhaltung:',
+    release: 'Freigeben',
+    releaseTitle: 'Ladevorgang freigeben',
+    releaseIntro:
+      'Mit der Freigabe gilt die Differenz der Zählerstände als Menge: {{quantity}} kWh. Eine Menge wird nie von Hand eingegeben. Benutzer und Zeitpunkt werden festgehalten; die Freigabe lässt sich nicht zurücknehmen, der Ladevorgang aber weiterhin verwerfen.',
+    releaseStale:
+      'Bringt eine spätere Synchronisierung andere Zählerstände, gilt die Freigabe für sie nicht.',
+    heldHint:
+      'Zurückgehalten: Die Menge ist zweifelhaft, deshalb kommt der Ladevorgang auf keinen Entwurf. Er verlässt den Zustand von selbst, sobald eine Synchronisierung stimmige Daten bringt. Liegen beide Zählerstände vor und laufen sie nicht rückwärts, können Sie ihn freigeben; sonst nur verwerfen.',
   },
   unassigned: {
     title: 'Nicht zugeordnete Ladevorgänge',
@@ -197,6 +221,15 @@ export const de = {
     assignTitle: '{{label}} zuordnen',
     exemptTitle: '{{label}} befreien',
     noCustomers: 'Es gibt noch keine Kunden. Legen Sie zuerst unter „Kunden“ einen an.',
+    withoutAuthorization: 'Ohne Autorisierung',
+    noRawToken: 'kein Token festgehalten',
+    withoutAuthorizationHint:
+      'Ladevorgänge ohne Autorisierung wurden mit einem Token gestartet, das CitrineOS nicht kennt. Sie lassen sich weder zuordnen noch befreien, nur verwerfen. Legen Sie die Autorisierung in CitrineOS an, damit künftige Ladevorgänge dieses Tokens zugeordnet werden können.',
+    dismissGroupTitle: 'Ladevorgänge ohne Autorisierung verwerfen',
+    dismissGroupIntro_one:
+      'Verwirft den einen nicht zugeordneten Ladevorgang dieses Tokens ({{token}}). Grund, Benutzer und Zeitpunkt werden festgehalten.',
+    dismissGroupIntro_other:
+      'Verwirft die {{count}} nicht zugeordneten Ladevorgänge dieses Tokens ({{token}}). Grund, Benutzer und Zeitpunkt werden festgehalten.',
   },
   customers: {
     new: 'Neuer Kunde',
@@ -515,8 +548,46 @@ export const de = {
     noIssued: 'Noch keine ausgestellten Rechnungen.',
     openPdf: 'PDF öffnen',
     ofCustomer: 'Rechnungen dieses Kunden',
-    testInstanceHint:
-      'Diese Version kann Rechnungen noch nicht stornieren. Stellen Sie Rechnungen deshalb nur in einer Testinstallation aus.',
+    invoice: 'Rechnung',
+    cancellationInvoice: 'Stornorechnung',
+    issuedByUser: 'Ausgestellt von',
+    cancelledByUser: 'Storniert von',
+    dueOn: 'Fällig am',
+    cancels: 'Storniert die Rechnung',
+    cancelledBy: 'Diese Rechnung wurde mit der Stornorechnung {{number}} vom {{date}} storniert.',
+    showCancellationInvoice: 'Stornorechnung anzeigen',
+    cancellationReason: 'Grund der Stornierung',
+    status: {
+      label: 'Status',
+      open: 'offen',
+      overdue: 'offen, überfällig',
+      paid: 'bezahlt',
+      cancelled: 'storniert',
+    },
+    payment: {
+      title: 'Zahlungsstatus',
+      intro:
+        'Der Zahlungsstatus wird von Hand gesetzt und lässt sich jederzeit zurücknehmen. Es gibt keine Teilzahlungen und keine Beträge.',
+      paidDate: 'Bezahlt am',
+      note: 'Notiz',
+      noteOptional: 'Notiz (optional)',
+      markPaid: 'Als bezahlt markieren',
+      markOpen: 'Wieder als offen markieren',
+      paidOn: 'Bezahlt am {{date}}.',
+      overdueHint: 'Das Fälligkeitsdatum ist überschritten.',
+    },
+    cancel: {
+      title: 'Stornieren',
+      intro:
+        'Eine ausgestellte Rechnung wird nie geändert. Zur Korrektur wird sie vollständig storniert; danach können ihre Ladevorgänge neu abgerechnet werden.',
+      action: 'Rechnung stornieren …',
+      confirm:
+        'Stornieren lässt sich nicht rückgängig machen: Die Stornorechnung wird sofort mit der nächsten Rechnungsnummer und dem heutigen Datum ausgestellt, und die Ladevorgänge dieser Rechnung sind wieder nicht abgerechnet.',
+      paidWarning:
+        'Diese Rechnung ist als bezahlt markiert. Eine Erstattung müssen Sie außerhalb dieser Anwendung vornehmen.',
+      reasonHint: 'Der Grund wird gespeichert und nicht auf die Stornorechnung gedruckt.',
+      now: 'Endgültig stornieren',
+    },
   },
 }
 

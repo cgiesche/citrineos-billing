@@ -1,5 +1,6 @@
 import * as oidc from 'openid-client'
 import { z } from 'zod'
+import { registerReadings } from './register-readings.ts'
 
 /**
  * The one place that talks to CitrineOS (ADR 0007). It reads through
@@ -77,11 +78,11 @@ export type CitrineosReader = {
 type Selection = { [field: string]: true | Selection }
 
 /**
- * Every table and field the adapter reads: the one source of both the
- * snapshot query and the schema check. `Transactions.meterStart` is not read:
- * CitrineOS keeps it in kWh, while the start and stop records hold the
- * Station's readings in Wh. `timeSpentCharging`, CitrineOS tariffs and
- * `totalCost` are not read either.
+ * Every table and field the adapter reads: the one source of the queries and
+ * of the schema check. `Transactions.meterStart` is not read:
+ * CitrineOS keeps it in kWh, while the start and stop records and the meter
+ * values hold the Station's readings in the unit the Station sent.
+ * `timeSpentCharging`, CitrineOS tariffs and `totalCost` are not read either.
  */
 const selections: Record<string, Selection> = {
   Transactions: {
@@ -96,6 +97,8 @@ const selections: Record<string, Selection> = {
     stoppedReason: true,
     StartTransaction: { meterStart: true },
     StopTransaction: { meterStop: true, idTokenValue: true },
+    // The readings of an OCPP 2.0.1 Transaction (UA-2).
+    MeterValues: { timestamp: true, transactionEventId: true, sampledValue: true },
   },
   Authorizations: {
     id: true,
@@ -106,11 +109,27 @@ const selections: Record<string, Selection> = {
   },
   ChargingStations: { id: true, ocppConnectionName: true, protocol: true, meterSerialNumber: true },
   Locations: { id: true, name: true, address: true, postalCode: true, city: true, country: true },
+  // CitrineOS's log of OCPP messages: the only place that holds the token of a
+  // Transaction started with a token unknown to CitrineOS (UA-1).
+  OCPPMessages: { id: true, stationId: true, payload: true },
 }
 
-/** Only finished Transactions are read; `isActive` is read by this filter alone. */
-const filters: Record<string, { field: string; argument: string }> = {
-  Transactions: { field: 'isActive', argument: 'where: {isActive: {_eq: false}}, ' },
+/** The tables of the snapshot; the log of OCPP messages is asked on its own, and only when needed. */
+const snapshotTables = ['Transactions', 'Authorizations', 'ChargingStations', 'Locations']
+
+/**
+ * What narrows a table, and the fields only the filter reads. Only finished
+ * Transactions are read. Of the log only the `TransactionEvent` messages of
+ * Stations that carry a token: those of a start, an end, or an authorization
+ * in between.
+ */
+const filters: Record<string, { fields: string[]; argument: string }> = {
+  Transactions: { fields: ['isActive'], argument: 'where: {isActive: {_eq: false}}, ' },
+  OCPPMessages: {
+    fields: ['origin', 'action'],
+    argument:
+      'where: {origin: {_eq: "cs"}, action: {_eq: "TransactionEvent"}, payload: {_has_key: "idToken"}}, ',
+  },
 }
 
 function graphqlOf(selection: Selection): string {
@@ -119,16 +138,22 @@ function graphqlOf(selection: Selection): string {
     .join(' ')
 }
 
-/** Every GraphQL document the adapter sends. */
-export const citrineosQueries = {
-  snapshot: `query BillingSnapshot {
-${Object.entries(selections)
+function queryOf(name: string, tables: string[]): string {
+  return `query ${name} {
+${tables
   .map(
-    ([table, selection]) =>
-      `  ${table}(${filters[table]?.argument ?? ''}order_by: {id: asc}) { ${graphqlOf(selection)} }`,
+    (table) =>
+      `  ${table}(${filters[table]?.argument ?? ''}order_by: {id: asc}) { ${graphqlOf(selections[table] ?? {})} }`,
   )
   .join('\n')}
-}`,
+}`
+}
+
+/** Every GraphQL document the adapter sends. */
+export const citrineosQueries = {
+  snapshot: queryOf('BillingSnapshot', snapshotTables),
+  /** The messages of Stations that carry a token, the oldest first. */
+  rawTokens: queryOf('BillingRawTokens', ['OCPPMessages']),
   /** The types of the schema with their fields, and for each field the type it leads to. */
   schema: `query BillingSchemaCheck {
   __schema {
@@ -177,6 +202,13 @@ const snapshotShape = z.object({
       stoppedReason: text,
       StartTransaction: z.object({ meterStart: z.number() }).nullable(),
       StopTransaction: z.object({ meterStop: z.number(), idTokenValue: text }).nullable(),
+      MeterValues: z.array(
+        z.object({
+          timestamp: instant.nullable(),
+          transactionEventId: z.number().nullable(),
+          sampledValue: z.unknown(),
+        }),
+      ),
     }),
   ),
   Authorizations: z.array(
@@ -208,7 +240,22 @@ const snapshotShape = z.object({
   ),
 })
 
+const rawTokensShape = z.object({
+  OCPPMessages: z.array(z.object({ stationId: z.number().nullable(), payload: z.unknown() })),
+})
+
+/**
+ * What a `TransactionEvent` message says about the token: the Transaction it
+ * belongs to and the token the Station sent. Nothing when the message is not
+ * of that form: the log is read for what it holds, not relied on.
+ */
+const tokenOfMessage = z.object({
+  idToken: z.object({ idToken: z.string().min(1) }),
+  transactionInfo: z.object({ transactionId: z.string() }),
+})
+
 const OCPP_1_6 = 'ocpp1.6'
+const OCPP_2_0_1 = 'ocpp2.0.1'
 
 export function citrineosAdapter(transport: GraphqlTransport): CitrineosReader {
   const ask = async <T>(query: string, shape: z.ZodType<T>): Promise<T> => {
@@ -243,7 +290,8 @@ export function citrineosAdapter(transport: GraphqlTransport): CitrineosReader {
       const root = Object.fromEntries(
         Object.entries(selections).map(([table, selection]) => {
           const filter = filters[table]
-          return [table, filter ? { ...selection, [filter.field]: true as const } : selection]
+          const filtering = Object.fromEntries((filter?.fields ?? []).map((field) => [field, true]))
+          return [table, { ...selection, ...filtering } as Selection]
         }),
       )
       check(schema.queryType.name, root, [])
@@ -258,27 +306,62 @@ export function citrineosAdapter(transport: GraphqlTransport): CitrineosReader {
       const stations = new Map(ChargingStations.map((station) => [station.id, station]))
       const locations = new Map(Locations.map((location) => [location.id, location]))
 
+      // The token of a Transaction without an Authorization is on none of its records
+      // (UA-1). The log is asked only when such a Transaction is there, and what it
+      // no longer holds stays unknown.
+      const sentTokens = new Map<string, string>()
+      const keyOf = (stationId: number | null, transactionId: string) =>
+        JSON.stringify([stationId, transactionId])
+      const tokenUnknown = (row: (typeof Transactions)[number]) =>
+        row.authorizationId === null && !row.StopTransaction?.idTokenValue
+      if (Transactions.some(tokenUnknown)) {
+        const { OCPPMessages } = await ask(citrineosQueries.rawTokens, rawTokensShape)
+        for (const message of OCPPMessages) {
+          const said = tokenOfMessage.safeParse(message.payload)
+          if (!said.success) continue
+          const key = keyOf(message.stationId, said.data.transactionInfo.transactionId)
+          // The first token a Station sent for a Transaction is the one that started it.
+          if (!sentTokens.has(key)) sentTokens.set(key, said.data.idToken.idToken)
+        }
+      }
+
       return {
         transactions: Transactions.map((row) => {
           const station = row.stationId === null ? undefined : stations.get(row.stationId)
           const location = row.locationId === null ? undefined : locations.get(row.locationId)
-          // OCPP 1.6: the readings are on the Station's start and stop records. Those of
-          // OCPP 2.0.1 come from its meter values, which this adapter does not read yet.
+          // OCPP 1.6: the readings are on the Station's start and stop records.
           // CitrineOS blanks the Station of a Transaction when the Station is deleted;
           // a start record then still says that it was an OCPP 1.6 one.
           const hasStartAndStopRecords = station
             ? station.protocol === OCPP_1_6
             : row.StartTransaction != null
+          // OCPP 2.0.1: the readings are the first and the last energy register value
+          // among the meter values the Station sent with the events of the Transaction.
+          // The meter values of an OCPP 1.6 Transaction came with no event: they are
+          // samples in between and never its readings.
+          const hasEvents = station ? station.protocol === OCPP_2_0_1 : !hasStartAndStopRecords
+          const readings = hasStartAndStopRecords
+            ? {
+                meterStartWh: wholeWh(row.StartTransaction?.meterStart),
+                meterStopWh: wholeWh(row.StopTransaction?.meterStop),
+              }
+            : hasEvents
+              ? registerReadings(row.MeterValues.filter((sent) => sent.transactionEventId !== null))
+              : { meterStartWh: null, meterStopWh: null }
           return {
             citrineosId: row.id,
             transactionId: row.transactionId,
             citrineosStationId: row.stationId,
             citrineosAuthorizationId: row.authorizationId,
-            rawToken: row.StopTransaction?.idTokenValue ?? null,
+            rawToken:
+              row.StopTransaction?.idTokenValue ??
+              (tokenUnknown(row) && row.stationId !== null
+                ? (sentTokens.get(keyOf(row.stationId, row.transactionId)) ?? null)
+                : null),
             startedAt: row.startTime,
             endedAt: row.endTime,
-            meterStartWh: hasStartAndStopRecords ? wholeWh(row.StartTransaction?.meterStart) : null,
-            meterStopWh: hasStartAndStopRecords ? wholeWh(row.StopTransaction?.meterStop) : null,
+            meterStartWh: readings.meterStartWh,
+            meterStopWh: readings.meterStopWh,
             totalKwh: row.totalKwh,
             stopReason: row.stoppedReason,
             stationName: station?.ocppConnectionName ?? null,

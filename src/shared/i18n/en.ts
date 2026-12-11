@@ -85,6 +85,9 @@ export const en: Partially<Messages> = {
     transactionOnDraft: 'This Transaction is on a Draft. Delete the Draft first.',
     transactionAlreadyDismissed: 'This Transaction is already dismissed.',
     transactionNotDismissed: 'This Transaction is not dismissed.',
+    transactionNotHeld: 'This Transaction is not held.',
+    transactionNotReleasable:
+      'This Transaction cannot be released: a meter reading is missing, or the end reading is below the start reading. It can only be dismissed.',
     priceVersionOnIssuedInvoice:
       'An Invoice has been issued with this price. It can no longer be changed or deleted.',
     tariffIsDefault:
@@ -116,6 +119,10 @@ export const en: Partially<Messages> = {
       'This Reference Value already has an Override from this day on. Remove it first.',
     overrideNotForAYear:
       'This Reference Value is dated by calendar year. An Override is for one whole year.',
+    notAnIssuedInvoice: 'This Invoice has not been issued yet.',
+    invoiceAlreadyCancelled: 'This Invoice has already been cancelled.',
+    cancellationInvoiceCannotBeCancelled: 'A Cancellation Invoice cannot be cancelled.',
+    noPaymentStatus: 'A cancelled Invoice and a Cancellation Invoice have no payment status.',
   },
   transactions: {
     emptyFilter: 'No Transaction is in this condition.',
@@ -140,6 +147,21 @@ export const en: Partially<Messages> = {
     dismissReason: 'Reason',
     restore: 'Restore',
     dismissedBy: '{{reason}} ({{user}}, {{time}})',
+    holdReasons: {
+      readingMissing: 'A meter reading is missing.',
+      readingsBackwards: 'The end reading is below the start reading.',
+      totalContradicts:
+        'The reading difference is more than 0.01 kWh away from the total CitrineOS reports.',
+    },
+    citrineosTotal: 'CitrineOS reports {{total}} kWh.',
+    releasedBy: 'Released by {{user}}, {{time}}. Reason for the hold:',
+    release: 'Release',
+    releaseTitle: 'Release Transaction',
+    releaseIntro:
+      'The release accepts the reading difference as the quantity: {{quantity}} kWh. A quantity is never entered by hand. The User and the time are recorded; a release cannot be taken back, but the Transaction can still be dismissed.',
+    releaseStale: 'If a later sync brings other readings, the release does not count for them.',
+    heldHint:
+      'Held: the quantity is in doubt, so the Transaction reaches no Draft. It leaves this condition by itself once a sync brings consistent data. With both readings, not running backwards, you can release it; otherwise only dismiss it.',
     notPriceableHint:
       'Not priceable: the Tariff of the Assignment has no price for the start day. Such Transactions reach no Draft until a price is added under “Tariffs”.',
   },
@@ -157,6 +179,15 @@ export const en: Partially<Messages> = {
     assignTitle: 'Assign {{label}}',
     exemptTitle: 'Exempt {{label}}',
     noCustomers: 'There are no Customers yet. Create one under “Customers” first.',
+    withoutAuthorization: 'Without an Authorization',
+    noRawToken: 'no token recorded',
+    withoutAuthorizationHint:
+      'Transactions without an Authorization were started with a token CitrineOS does not know. They can be neither assigned nor exempted, only dismissed. Create the Authorization in CitrineOS so that future Transactions of this token can be assigned.',
+    dismissGroupTitle: 'Dismiss Transactions without an Authorization',
+    dismissGroupIntro_one:
+      'Dismisses the one Unassigned Transaction of this token ({{token}}). The reason, the User and the time are recorded.',
+    dismissGroupIntro_other:
+      'Dismisses the {{count}} Unassigned Transactions of this token ({{token}}). The reason, the User and the time are recorded.',
   },
   customers: {
     companyName: 'Company name',
@@ -411,5 +442,45 @@ export const en: Partially<Messages> = {
     unitPriceWithoutVat: 'Price per kWh',
     flatFeeWithoutVat: 'Flat fee',
     amountWithoutVat: 'Amount',
+    invoice: 'Invoice',
+    cancellationInvoice: 'Cancellation Invoice',
+    issuedByUser: 'Issued by',
+    cancelledByUser: 'Cancelled by',
+    dueOn: 'Due on',
+    cancels: 'Cancels Invoice',
+    cancelledBy: 'This Invoice was cancelled by Cancellation Invoice {{number}} of {{date}}.',
+    showCancellationInvoice: 'Show the Cancellation Invoice',
+    cancellationReason: 'Reason for the cancellation',
+    status: {
+      label: 'Status',
+      open: 'open',
+      overdue: 'open, overdue',
+      paid: 'paid',
+      cancelled: 'cancelled',
+    },
+    payment: {
+      title: 'Payment status',
+      intro:
+        'The payment status is set by hand and can be taken back at any time. There are no partial payments and no amounts.',
+      paidDate: 'Paid on',
+      note: 'Note',
+      noteOptional: 'Note (optional)',
+      markPaid: 'Mark as paid',
+      markOpen: 'Mark as open again',
+      paidOn: 'Paid on {{date}}.',
+      overdueHint: 'The due date has passed.',
+    },
+    cancel: {
+      title: 'Cancel',
+      intro:
+        'An issued Invoice is never changed. To correct it, it is cancelled in full; its Transactions can then be invoiced anew.',
+      action: 'Cancel this Invoice …',
+      confirm:
+        'A cancellation cannot be undone: the Cancellation Invoice is issued at once with the next Invoice number and today’s date, and the Transactions of this Invoice are uninvoiced again.',
+      paidWarning:
+        'This Invoice is marked as paid. A refund has to be made outside this application.',
+      reasonHint: 'The reason is stored and is not printed on the Cancellation Invoice.',
+      now: 'Cancel for good',
+    },
   },
 }

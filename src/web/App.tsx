@@ -7,6 +7,7 @@ import { CustomerDetail } from './pages/CustomerDetail.tsx'
 import { Customers } from './pages/Customers.tsx'
 import { Documents } from './pages/Documents.tsx'
 import { DraftReview } from './pages/DraftReview.tsx'
+import { InvoiceDetail } from './pages/InvoiceDetail.tsx'
 import { InvoicingRun } from './pages/InvoicingRun.tsx'
 import { More } from './pages/More.tsx'
 import { NotFound } from './pages/NotFound.tsx'
@@ -49,6 +50,7 @@ export function App() {
           <Route path="/customers/:id" element={<CustomerDetail />} />
           <Route path="/authorizations/:id" element={<AuthorizationDetail />} />
           <Route path="/invoicing-run/:id" element={<DraftReview />} />
+          <Route path="/documents/:id" element={<InvoiceDetail />} />
           <Route path="/tariffs/:id" element={<TariffDetail />} />
           <Route path="/more" element={<More />} />
           <Route path="*" element={<NotFound />} />

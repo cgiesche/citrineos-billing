@@ -65,6 +65,7 @@ export async function buildApp(options: AppOptions) {
   registerLogin(app, { config, db, sessions, now })
   registerDocumentFiles(app, {
     invoicing: invoicing(db, { timeZone: config.timeZone, now, jurisdiction }),
+    jurisdiction,
     userOf: async (request) => sessionUserOf(sessions, request),
   })
 

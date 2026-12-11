@@ -130,6 +130,7 @@ async function instanceWithTransactions(jurisdiction?: Jurisdiction) {
         })
       ).id,
     invoice: (id: string) => api.query<Invoice>('invoices.get', { id }),
+    browser,
     series: async (key: string) => {
       const all = await api.query<Series[]>('referenceValues.list')
       const found = all.find((each) => each.key === key)
@@ -278,6 +279,21 @@ describe('the Tax Regime', () => {
         taxRegime: { code: 'kleinunternehmer', chargesVat: false },
         totals: { grossCents: 1244, vatCents: 0, netCents: 1244 },
       })
+    })
+
+    it('is cancelled as it was taxed, whatever the Tax Regime is by then: no rate, no tax amount', async () => {
+      const { id } = await i.api.mutate<{ id: string }>('invoices.cancel', {
+        id: draftId,
+        reason: 'Falscher Kunde',
+      })
+      const text = await i.pdfText(`/files/invoices/${id}/invoice.pdf`)
+
+      expect(text).toContain('Stornorechnung zur Rechnung Nr. RE-2027-0001 vom 01.03.2027.')
+      expect(text).toContain('Gesamtbetrag -12,44 €')
+      expect(text).toContain('Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.')
+      const rest = text.replace('Gemäß § 19 UStG wird keine Umsatzsteuer berechnet.', '')
+      expect(rest).not.toContain('%')
+      expect(rest).not.toMatch(/Umsatzsteuer|USt\.|brutto|netto/i)
     })
   })
 })
@@ -623,6 +639,31 @@ describe('the fictional Jurisdiction', () => {
     expect(text).toContain('Die Mengen stammen vom Zähler der Ladestation SIM-16 in Testland.')
     expect(text).not.toContain('€')
     expect(text).not.toContain('19 %')
+  })
+
+  it('names its correction document its own way, on the document and on its file', async () => {
+    const { id } = await i.api.mutate<{ id: string }>('invoices.cancel', {
+      id: draftId,
+      reason: 'Falscher Kunde',
+    })
+    const response = await i.t.app.inject({
+      method: 'GET',
+      url: `/files/invoices/${id}/invoice.pdf`,
+      cookies: i.browser.cookies(),
+    })
+    const text = await textOf(response.rawPayload)
+
+    expect(response.headers['content-disposition']).toBe(
+      'inline; filename="Rücknahmebeleg-TL-2027-0002.pdf"',
+    )
+    expect(text).toContain('Rücknahmebeleg')
+    expect(text).toContain('Gesamtbetrag (brutto) -12,44 XTS')
+    expect(text).not.toContain('Stornorechnung')
+    const { rows } = await i.t.database.pool.query(
+      'SELECT jurisdiction, currency, tax_regime FROM invoices WHERE id = $1',
+      [id],
+    )
+    expect(rows).toEqual([{ jurisdiction: 'ZZ', currency: 'XTS', tax_regime: 'standard' }])
   })
 
   describe('once the first document is issued', () => {

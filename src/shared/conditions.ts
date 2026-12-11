@@ -15,3 +15,11 @@ export const transactionConditions = [
 ] as const
 
 export type TransactionCondition = (typeof transactionConditions)[number]
+
+/**
+ * Why a Transaction is a Held Transaction: what puts its quantity in doubt
+ * (spec section 2.9). The API names the reason and the web UI has a text for each.
+ */
+export const holdReasons = ['readingMissing', 'readingsBackwards', 'totalContradicts'] as const
+
+export type HoldReason = (typeof holdReasons)[number]

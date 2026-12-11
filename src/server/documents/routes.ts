@@ -3,19 +3,25 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify'
 import { z } from 'zod'
 import type { SessionUser } from '../auth/sessions.ts'
 import type { Invoicing } from '../invoicing/invoices.ts'
-import { invoiceTexts } from './invoice-texts.ts'
+import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
+import { DOCUMENT_LANGUAGE, invoiceTexts } from './invoice-texts.ts'
 
 type Options = {
   invoicing: Invoicing
+  /** Names the correction document, and so its file. */
+  jurisdiction: Jurisdiction
   userOf: (request: FastifyRequest) => Promise<SessionUser | undefined>
 }
 
 /**
  * The PDFs, served as files to a browser with a session: the preview of a
  * Draft, rendered for each request and never stored, and the stored original
- * of an issued Invoice. Looking at either records nothing.
+ * of an issued Invoice or Cancellation Invoice. Looking at either records nothing.
  */
-export function registerDocumentFiles(app: FastifyInstance, { invoicing, userOf }: Options) {
+export function registerDocumentFiles(
+  app: FastifyInstance,
+  { invoicing, jurisdiction, userOf }: Options,
+) {
   const pdf = (reply: FastifyReply, fileName: string, body: Buffer) =>
     reply
       .header('content-type', 'application/pdf')
@@ -50,6 +56,13 @@ export function registerDocumentFiles(app: FastifyInstance, { invoicing, userOf 
     if (!id) return reply
     const stored = await invoicing.storedPdf(id)
     if (!stored) return reply.code(404).send({ error: 'Not Found' })
-    return pdf(reply, invoiceTexts.fileName(stored.number), stored.pdf)
+    const fileName =
+      stored.kind === 'cancellationInvoice'
+        ? invoiceTexts.correctionFileName(
+            jurisdiction.cancellationInvoice.title[DOCUMENT_LANGUAGE],
+            stored.number,
+          )
+        : invoiceTexts.fileName(stored.number)
+    return pdf(reply, fileName, stored.pdf)
   })
 }

@@ -1,4 +1,4 @@
-import { extractText } from 'unpdf'
+import { extractText, getMeta } from 'unpdf'
 import { describe, expect, it } from 'vitest'
 import { fictional } from '../../../test/support/fictional-jurisdiction.ts'
 import { showsQrCode, textOf } from '../../../test/support/pdf.ts'
@@ -14,6 +14,7 @@ import {
 const document: InvoiceDocument = {
   number: 'RE-2027-0001',
   issuedOn: '2027-03-01',
+  cancels: null,
   period: { from: '2026-12-01', to: '2026-12-31' },
   timeZone: 'Europe/Berlin',
   seller: {
@@ -697,5 +698,140 @@ describe('an Invoice under the fictional Jurisdiction', () => {
     expect(text).toContain('Abgabenfrei nach Artikel 7 des Abgabengesetzes von Testland.')
     expect(text).not.toContain('UStG')
     expect(text).not.toContain('%')
+  })
+})
+
+describe('the PDF of a Cancellation Invoice', () => {
+  const [first, second] = document.lines as [
+    InvoiceDocument['lines'][number],
+    InvoiceDocument['lines'][number],
+  ]
+  /** The Cancellation Invoice of the Invoice above, which had bank details and a QR code. */
+  const cancellation: InvoiceDocument = {
+    ...document,
+    number: 'RE-2027-0002',
+    issuedOn: '2027-03-20',
+    cancels: { number: 'RE-2027-0001', issuedOn: '2027-03-01' },
+    seller: {
+      ...document.seller,
+      bank: {
+        accountHolder: 'Ladepark Musterhof GmbH',
+        iban: 'DE89370400440532013000',
+        bic: 'COBADEFFXXX',
+        bankName: 'Musterbank',
+      },
+    },
+    buyer: { ...document.buyer, customerReference: 'Kostenstelle 4711' },
+    payment: {
+      ...document.payment,
+      epcQrPayload:
+        'BCD\n002\n1\nSCT\nCOBADEFFXXX\nLadepark Musterhof GmbH\nDE89370400440532013000\nEUR12.31\n\n\nRE-2027-0001',
+    },
+    lines: [
+      { ...first, amountCents: -331 },
+      { ...second, amountCents: -900 },
+    ],
+    totals: {
+      grossCents: -1231,
+      vatCents: -197,
+      netCents: -1034,
+      vatBreakdown: [
+        {
+          category: 'S',
+          rateBasisPoints: 1900,
+          grossCents: -1231,
+          vatCents: -197,
+          netCents: -1034,
+        },
+      ],
+    },
+  }
+
+  it('is titled "Stornorechnung" and has its own number and date', async () => {
+    const pdf = await renderInvoicePdf(cancellation)
+    const text = await textOf(pdf)
+
+    expect(text).toContain('Stornorechnung')
+    expect(text).toContain('Rechnungsnummer RE-2027-0002')
+    expect(text).toContain('Rechnungsdatum 20.03.2027')
+    expect(text).not.toContain('ENTWURF')
+    const { info } = await getMeta(new Uint8Array(pdf))
+    expect(info.Title).toBe('Stornorechnung RE-2027-0002')
+  })
+
+  it('names number and date of the Invoice it cancels, in the wording of the Jurisdiction', async () => {
+    expect(await textOf(await renderInvoicePdf(cancellation))).toContain(
+      'Stornorechnung zur Rechnung Nr. RE-2027-0001 vom 01.03.2027. Sie hebt die genannte Rechnung vollständig auf.',
+    )
+  })
+
+  it('repeats the lines with negated amounts and the totals with theirs', async () => {
+    const text = await textOf(await renderInvoicePdf(cancellation))
+
+    expect(text).toContain(
+      '11.12.2026, 04:13 11.12.2026, 05:43 SIM-16 Testkarte Blau 1.500,000 1.507,250 7,250 0,4567 € -3,31 €',
+    )
+    expect(text).toContain(
+      '31.12.2026, 23:30 01.01.2027, 01:10 SIM-16 04F6E5D4C3B2A1 1.507,250 1.527,250 20,000 0,45 € -9,00 €',
+    )
+    expect(text).toContain('Gesamtbetrag (brutto) -12,31 €')
+    expect(text).toContain('darin enthaltene Umsatzsteuer (19 %) -1,97 €')
+    expect(text).toContain('Nettobetrag -10,34 €')
+  })
+
+  it('negates a flat fee in its column', async () => {
+    const withFee = {
+      ...cancellation,
+      lines: [{ ...first, flatFeeCents: -150, amountCents: -481 }, second],
+    }
+    const text = await textOf(await renderInvoicePdf(withFee))
+
+    expect(text).toContain('Pauschale (inkl. USt.)')
+    expect(text).toContain('1.500,000 1.507,250 7,250 0,4567 € -1,50 € -4,81 €')
+  })
+
+  it('repeats what the Invoice froze: parties, Customer Number, Customer Reference, Billing Period, Stations', async () => {
+    const text = await textOf(await renderInvoicePdf(cancellation))
+
+    expect(text).toContain('Ladepark Musterhof GmbH')
+    expect(text).toContain('Steuernummer: 12/345/67890')
+    expect(text).toContain('Erika Mustermann')
+    expect(text).toContain('Heidestraße 17')
+    expect(text).toContain('Kundennummer 10001')
+    expect(text).toContain('Ihr Zeichen Kostenstelle 4711')
+    expect(text).toContain('Abrechnungszeitraum 01.12.2026 – 31.12.2026')
+    expect(text).toContain('SIM-16: Musterhof, Hofweg 3, 12345 Musterstadt')
+    expect(text).toContain(
+      'Die Energiemengen ergeben sich aus der Differenz zwischen End- und Anfangszählerstand des Zählers der Ladestation SIM-16.',
+    )
+    expect(text).toContain('Preis je kWh (inkl. USt.)')
+  })
+
+  it('repeats the Station of an Invoice issued before the disclosure text was printed without one', async () => {
+    const [station] = document.stations
+    const before = {
+      ...cancellation,
+      // As such an Invoice froze it: name and Location, nothing else.
+      stations: [{ name: station?.name, location: station?.location }],
+    } as unknown as InvoiceDocument
+    const text = await textOf(await renderInvoicePdf(before))
+
+    expect(text).toContain('SIM-16: Musterhof, Hofweg 3, 12345 Musterstadt')
+    expect(text).not.toContain('Energiemengen')
+    expect(text).not.toContain('undefined')
+    expect(text).not.toContain('Zählernummer')
+  })
+
+  it('prints no payment block: no term, no bank details, no payment reference, no QR code', async () => {
+    const pdf = await renderInvoicePdf(cancellation)
+    const text = await textOf(pdf)
+
+    for (const absent of ['Zahlung', 'Zahlbar', 'IBAN', 'Kontoinhaber', 'Verwendungszweck', 'QR'])
+      expect(text).not.toContain(absent)
+    expect(showsQrCode(pdf)).toBe(false)
+  })
+
+  it('never says "Gutschrift"', async () => {
+    expect(await textOf(await renderInvoicePdf(cancellation))).not.toMatch(/gutschrift/i)
   })
 })
