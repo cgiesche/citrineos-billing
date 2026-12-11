@@ -109,6 +109,11 @@ export const de = {
       'Mit diesem Format und Startwert könnte eine bereits vergebene Nummer noch einmal entstehen. Wählen Sie einen höheren Startwert oder ein anderes Präfix.',
     numberFormatOfOtherRange:
       'Der andere Nummernkreis hat bereits dieses Format. Wählen Sie ein anderes Präfix.',
+    notAnIssuedInvoice: 'Diese Rechnung ist noch nicht ausgestellt.',
+    invoiceAlreadyCancelled: 'Diese Rechnung ist bereits storniert.',
+    cancellationInvoiceCannotBeCancelled: 'Eine Stornorechnung kann nicht storniert werden.',
+    noPaymentStatus:
+      'Eine stornierte Rechnung und eine Stornorechnung haben keinen Zahlungsstatus.',
   } satisfies Record<Refusal, string>,
   sync: {
     run: 'Jetzt synchronisieren',
@@ -366,8 +371,46 @@ export const de = {
     noIssued: 'Noch keine ausgestellten Rechnungen.',
     openPdf: 'PDF öffnen',
     ofCustomer: 'Rechnungen dieses Kunden',
-    testInstanceHint:
-      'Diese Version kann Rechnungen noch nicht stornieren. Stellen Sie Rechnungen deshalb nur in einer Testinstallation aus.',
+    invoice: 'Rechnung',
+    cancellationInvoice: 'Stornorechnung',
+    issuedByUser: 'Ausgestellt von',
+    cancelledByUser: 'Storniert von',
+    dueOn: 'Fällig am',
+    cancels: 'Storniert die Rechnung',
+    cancelledBy: 'Diese Rechnung wurde mit der Stornorechnung {{number}} vom {{date}} storniert.',
+    showCancellationInvoice: 'Stornorechnung anzeigen',
+    cancellationReason: 'Grund der Stornierung',
+    status: {
+      label: 'Status',
+      open: 'offen',
+      overdue: 'offen, überfällig',
+      paid: 'bezahlt',
+      cancelled: 'storniert',
+    },
+    payment: {
+      title: 'Zahlungsstatus',
+      intro:
+        'Der Zahlungsstatus wird von Hand gesetzt und lässt sich jederzeit zurücknehmen. Es gibt keine Teilzahlungen und keine Beträge.',
+      paidDate: 'Bezahlt am',
+      note: 'Notiz',
+      noteOptional: 'Notiz (optional)',
+      markPaid: 'Als bezahlt markieren',
+      markOpen: 'Wieder als offen markieren',
+      paidOn: 'Bezahlt am {{date}}.',
+      overdueHint: 'Das Fälligkeitsdatum ist überschritten.',
+    },
+    cancel: {
+      title: 'Stornieren',
+      intro:
+        'Eine ausgestellte Rechnung wird nie geändert. Zur Korrektur wird sie vollständig storniert; danach können ihre Ladevorgänge neu abgerechnet werden.',
+      action: 'Rechnung stornieren …',
+      confirm:
+        'Stornieren lässt sich nicht rückgängig machen: Die Stornorechnung wird sofort mit der nächsten Rechnungsnummer und dem heutigen Datum ausgestellt, und die Ladevorgänge dieser Rechnung sind wieder nicht abgerechnet.',
+      paidWarning:
+        'Diese Rechnung ist als bezahlt markiert. Eine Erstattung müssen Sie außerhalb dieser Anwendung vornehmen.',
+      reasonHint: 'Der Grund wird gespeichert und nicht auf die Stornorechnung gedruckt.',
+      now: 'Endgültig stornieren',
+    },
   },
 }
 

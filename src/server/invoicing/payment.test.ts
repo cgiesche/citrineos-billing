@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dueDate, epcQrPayload } from './payment.ts'
+import { dueDate, epcQrPayload, paymentStatus } from './payment.ts'
 
 describe('the due date', () => {
   it('is the Invoice date plus the payment term in days', () => {
@@ -106,5 +106,39 @@ describe('the payload of the EPC QR code', () => {
       'EUR999999999.99',
     )
     expect(epcQrPayload({ ...payment, totalCents: 100_000_000_000 })).toBeNull()
+  })
+})
+
+describe('the payment status of an Invoice', () => {
+  const issued = { cancellationInvoice: false, cancelled: false, paidOn: null, dueOn: '2027-03-15' }
+
+  it('is open until the Invoice is marked as paid, and overdue from the day after the due date', () => {
+    expect(paymentStatus(issued, '2027-03-01')).toEqual({ status: 'open', overdue: false })
+    expect(paymentStatus(issued, '2027-03-15')).toEqual({ status: 'open', overdue: false })
+    expect(paymentStatus(issued, '2027-03-16')).toEqual({ status: 'open', overdue: true })
+  })
+
+  it('is paid and never overdue once a paid date is set', () => {
+    expect(paymentStatus({ ...issued, paidOn: '2027-04-02' }, '2027-05-01')).toEqual({
+      status: 'paid',
+      overdue: false,
+    })
+  })
+
+  it('is never overdue without a due date', () => {
+    expect(paymentStatus({ ...issued, dueOn: null }, '2030-01-01')).toEqual({
+      status: 'open',
+      overdue: false,
+    })
+  })
+
+  it('does not exist for a cancelled Invoice, paid or not, nor for a Cancellation Invoice', () => {
+    expect(paymentStatus({ ...issued, cancelled: true }, '2027-05-01')).toBeNull()
+    expect(
+      paymentStatus({ ...issued, cancelled: true, paidOn: '2027-03-02' }, '2027-05-01'),
+    ).toBeNull()
+    expect(
+      paymentStatus({ ...issued, cancellationInvoice: true, dueOn: null }, '2027-05-01'),
+    ).toBeNull()
   })
 })

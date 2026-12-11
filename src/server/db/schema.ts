@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import {
+  type AnyPgColumn,
   boolean,
   check,
   customType,
@@ -394,10 +395,15 @@ export type VatBreakdownEntry = {
 }
 
 /**
- * An Invoice: a Draft, or issued. Everything below `createdAt` is absent on a
- * Draft and frozen at Issue; it carries the semantics of EN 16931 (ADR 0005).
- * Database triggers keep an issued Invoice, its lines and its PDF from ever
- * changing.
+ * An Invoice: a Draft, or issued. Everything from `number` to the PDF is
+ * absent on a Draft and frozen at Issue; it carries the semantics of EN 16931
+ * (ADR 0005). Database triggers keep an issued Invoice, its lines and its PDF
+ * from ever changing; only its payment status is a record that can.
+ *
+ * A Cancellation Invoice is a row of its own that names the Invoice it
+ * cancels (ADR 0004). It is issued in the transaction that creates it and
+ * repeats what the original froze, with negated amounts. An Invoice is
+ * cancelled exactly when such a row names it: the original is not touched.
  */
 export const invoices = pgTable(
   'invoices',
@@ -411,6 +417,22 @@ export const invoices = pgTable(
     periodFrom: day('period_from').notNull(),
     periodTo: day('period_to').notNull(),
     createdAt: instant('created_at').notNull(),
+    /**
+     * On a Cancellation Invoice: the Invoice it cancels. An Invoice is
+     * cancelled once at most, and a Cancellation Invoice never (a trigger).
+     */
+    cancelsInvoiceId: uuid('cancels_invoice_id')
+      .unique()
+      .references((): AnyPgColumn => invoices.id),
+    /** Why the User cancelled; on a Cancellation Invoice only, never printed. */
+    cancellationReason: text('cancellation_reason'),
+    /**
+     * The payment status of an issued Invoice: paid on this day, or open
+     * while absent. Set by hand and reversible; it names no User.
+     */
+    paidOn: day('paid_on'),
+    /** A note on the payment; empty for none, and without a paid date. */
+    paymentNote: text('payment_note').notNull().default(''),
 
     number: text('number').unique(),
     /** The document date. */
@@ -461,13 +483,27 @@ export const invoices = pgTable(
         ELSE num_nulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.taxRegime}, ${t.priceKind}, ${t.seller}, ${t.buyer}, ${t.totalGrossCents}, ${t.totalVatCents}, ${t.totalNetCents}, ${t.vatBreakdown}, ${t.pdf}, ${t.pdfSha256}) = 0
       END`,
     ),
+    check(
+      'invoices_cancellation_check',
+      sql`(${t.cancelsInvoiceId} IS NULL) = (${t.cancellationReason} IS NULL) AND ${t.cancelsInvoiceId} <> ${t.id}`,
+    ),
+    // A Draft and a Cancellation Invoice have no payment status.
+    check(
+      'invoices_payment_check',
+      sql`(${t.paidOn} IS NULL OR (${t.state} = 'issued' AND ${t.cancelsInvoiceId} IS NULL)) AND (${t.paymentNote} = '' OR ${t.paidOn} IS NOT NULL)`,
+    ),
   ],
 )
 
 /**
- * A line of an Invoice: one Transaction. A Transaction is on at most one
- * Draft or issued Invoice. On a Draft the line names its Transaction only and
- * is priced whenever it is shown; Issue freezes everything from `position` on.
+ * A line of an Invoice: one Transaction. On a Draft the line names its
+ * Transaction only and is priced whenever it is shown; Issue freezes
+ * everything from `position` on.
+ *
+ * A line holds its Transaction until it is released: a Transaction is held by
+ * at most one line, so it is on at most one Invoice that is a Draft or issued
+ * and not cancelled (spec section 2.10). A cancellation releases the lines of
+ * the original; the lines of a Cancellation Invoice never hold.
  */
 export const invoiceLines = pgTable(
   'invoice_lines',
@@ -478,8 +514,9 @@ export const invoiceLines = pgTable(
       .references(() => invoices.id, { onDelete: 'cascade' }),
     transactionId: uuid('transaction_id')
       .notNull()
-      .unique()
       .references(() => transactions.id),
+    /** Whether the line no longer holds its Transaction, which is free for another Invoice. */
+    released: boolean('released').notNull().default(false),
 
     position: integer('position'),
     startedAt: instant('started_at'),
@@ -500,7 +537,12 @@ export const invoiceLines = pgTable(
     vatRateBasisPoints: integer('vat_rate_basis_points'),
     amountCents: integer('amount_cents'),
   },
-  (t) => [index('invoice_lines_invoice_idx').on(t.invoiceId)],
+  (t) => [
+    index('invoice_lines_invoice_idx').on(t.invoiceId),
+    uniqueIndex('invoice_lines_holds_transaction_key')
+      .on(t.transactionId)
+      .where(sql`NOT ${t.released}`),
+  ],
 )
 
 /**

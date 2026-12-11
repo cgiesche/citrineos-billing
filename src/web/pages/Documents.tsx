@@ -5,7 +5,7 @@ import { InvoiceList } from '@/components/InvoiceList'
 import { PageTitle } from '@/components/PageTitle'
 import { api } from '@/lib/api'
 
-/** The issued Invoices, each with its stored PDF. */
+/** The issued Invoices and Cancellation Invoices, each with its stored PDF. */
 export function Documents() {
   const { t } = useTranslation()
   const invoices = useQuery(api.invoices.list.queryOptions())
@@ -14,7 +14,7 @@ export function Documents() {
       <PageTitle>{t('nav.documents')}</PageTitle>
       <Card title={t('invoices.issued')}>
         <InvoiceList
-          invoices={(invoices.data ?? []).filter((invoice) => invoice.state === 'issued')}
+          invoices={(invoices.data ?? []).filter((invoice) => invoice.state !== 'draft')}
           empty={invoices.isPending ? t('app.loading') : t('invoices.noIssued')}
         />
       </Card>

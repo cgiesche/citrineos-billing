@@ -13,7 +13,7 @@ type Options = {
 /**
  * The PDFs, served as files to a browser with a session: the preview of a
  * Draft, rendered for each request and never stored, and the stored original
- * of an issued Invoice. Looking at either records nothing.
+ * of an issued Invoice or Cancellation Invoice. Looking at either records nothing.
  */
 export function registerDocumentFiles(app: FastifyInstance, { invoicing, userOf }: Options) {
   const pdf = (reply: FastifyReply, fileName: string, body: Buffer) =>
@@ -50,6 +50,10 @@ export function registerDocumentFiles(app: FastifyInstance, { invoicing, userOf 
     if (!id) return reply
     const stored = await invoicing.storedPdf(id)
     if (!stored) return reply.code(404).send({ error: 'Not Found' })
-    return pdf(reply, germany.invoice.fileName(stored.number), stored.pdf)
+    const fileName =
+      stored.kind === 'cancellationInvoice'
+        ? germany.cancellationInvoice.fileName(stored.number)
+        : germany.invoice.fileName(stored.number)
+    return pdf(reply, fileName, stored.pdf)
   })
 }

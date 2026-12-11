@@ -4,7 +4,7 @@ An external billing extension for a [CitrineOS](https://citrineos.github.io/) ch
 
 The specification is [`docs/spec.md`](docs/spec.md), the vocabulary [`CONTEXT.md`](CONTEXT.md), the hard-to-reverse decisions [`docs/adr/`](docs/adr/). The software is being built. The first runnable slice is there: a sync by a button, a Customer, an invoiced Assignment, a Price Version of the default Tariff, an Invoice Draft with its preview, Issue and the stored PDF, in German.
 
-**Run this build against a test instance only.** Issue is irreversible: it uses up an Invoice number and fixes the time zone of the instance, and this build cannot cancel an Invoice yet ([spec section 18](docs/spec.md#18-other-limitations-the-documentation-states)).
+**Run this build against a test instance only.** Issue is irreversible: it uses up an Invoice number and fixes the time zone of the instance, and this build is not complete for Invoices yet ([spec section 18](docs/spec.md#18-other-limitations-the-documentation-states)).
 
 ## Development
 

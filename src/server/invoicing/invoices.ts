@@ -1,5 +1,18 @@
 import { createHash } from 'node:crypto'
-import { and, asc, desc, eq, getTableColumns, gte, inArray, lt, notExists, sql } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  getTableColumns,
+  gte,
+  inArray,
+  lt,
+  not,
+  notExists,
+  sql,
+} from 'drizzle-orm'
+import { alias } from 'drizzle-orm/pg-core'
 import { refuse } from '../api/trpc.ts'
 import type { SessionUser } from '../auth/sessions.ts'
 import {
@@ -10,6 +23,7 @@ import {
   formatUnitPrice,
   labelOf,
   type Period,
+  parseUnitPrice,
   transactionsForDraft,
 } from '../billing/rules.ts'
 import type { Database, Db } from '../db/client.ts'
@@ -31,8 +45,9 @@ import {
 } from '../db/schema.ts'
 import { type InvoiceDocument, type Logo, renderInvoicePdf } from '../documents/invoice-pdf.ts'
 import { germany, type MissingForIssue } from '../jurisdiction/germany.ts'
+import { negatedLine, negatedTotals } from './cancellation.ts'
 import { assignNumber } from './number-ranges.ts'
-import { dueDate, epcQrPayload } from './payment.ts'
+import { dueDate, epcQrPayload, type PaymentStatus, paymentStatus } from './payment.ts'
 import { type InvoiceTotals, invoiceTotals, type PricedLine, priceLines } from './pricing.ts'
 import { tariffResolution } from './tariffs.ts'
 
@@ -40,7 +55,8 @@ import { tariffResolution } from './tariffs.ts'
  * Invoices from Draft to Issue (spec sections 5.1 to 5.3). A Draft names its
  * Transactions and nothing else: lines and totals are calculated whenever it
  * is shown. Issue freezes them, with the Customer and the Operator, and
- * stores the PDF.
+ * stores the PDF. An issued Invoice is corrected only by a Cancellation
+ * Invoice (section 5.5, ADR 0004); its payment status is a record beside it.
  */
 
 type Clock = { timeZone: string; now: () => Date }
@@ -68,14 +84,31 @@ export type InvoiceLineView = {
   amountCents: number | null
 }
 
+/** The payment status of an issued Invoice with what the User recorded of the payment. */
+export type InvoicePaymentView = PaymentStatus & {
+  paidOn: Day | null
+  /** Empty for none. */
+  note: string
+}
+
 export type InvoiceView = {
   id: string
-  state: 'draft' | 'issued'
+  /** An issued Invoice is cancelled once a Cancellation Invoice names it. */
+  state: 'draft' | 'issued' | 'cancelled'
+  kind: 'invoice' | 'cancellationInvoice'
+  /** Absent on a Draft, on a cancelled Invoice and on a Cancellation Invoice. */
+  payment: InvoicePaymentView | null
+  /** On a Cancellation Invoice: the Invoice it cancels. */
+  cancels: { id: string; number: string; issuedOn: Day } | null
+  /** On a Cancellation Invoice: why the User cancelled. */
+  cancellationReason: string | null
+  /** On a cancelled Invoice: its Cancellation Invoice and the reason. */
+  cancelledBy: { id: string; number: string; issuedOn: Day; reason: string } | null
   number: string | null
   period: Period
   issuedOn: Day | null
   issuedAt: string | null
-  /** The name of the User who issued it. */
+  /** The name of the User who issued it; on a Cancellation Invoice, who cancelled. */
   issuedBy: string | null
   pdfSha256: string | null
   customerId: string
@@ -299,6 +332,7 @@ function documentOf(
   return {
     number: issue?.number ?? null,
     issuedOn: issue?.issuedOn ?? null,
+    cancels: null,
     period: { from: invoice.periodFrom, to: invoice.periodTo },
     timeZone,
     seller: content.seller,
@@ -351,7 +385,43 @@ async function invoiceRow(db: Db, id: string, lock = false): Promise<InvoiceRow>
   return invoice ?? refuse('notFound')
 }
 
+/** What one document shows of another it cancels or is cancelled by. */
+const documentReference = {
+  id: invoices.id,
+  number: invoices.number,
+  issuedOn: invoices.issuedOn,
+  reason: invoices.cancellationReason,
+}
+
+const kindOf = (invoice: { cancelsInvoiceId: string | null }): InvoiceView['kind'] =>
+  invoice.cancelsInvoiceId === null ? 'invoice' : 'cancellationInvoice'
+
+/** The payment status as of today; a Draft has none. */
+const paymentOf = (invoice: InvoiceRow, cancelled: boolean, clock: Clock) =>
+  invoice.state === 'draft'
+    ? null
+    : paymentStatus(
+        {
+          cancellationInvoice: invoice.cancelsInvoiceId !== null,
+          cancelled,
+          paidOn: invoice.paidOn,
+          dueOn: invoice.dueOn,
+        },
+        dayOf(clock.now(), clock.timeZone),
+      )
+
 export function invoicing(db: Database, clock: Clock) {
+  /** Locks an issued Invoice that has a payment status, for setting it. */
+  async function lockPayable(tx: Db, id: string) {
+    const invoice = await invoiceRow(tx, id, true)
+    if (invoice.state !== 'issued') refuse('notAnIssuedInvoice')
+    const [cancellation] = await tx
+      .select({ id: invoices.id })
+      .from(invoices)
+      .where(eq(invoices.cancelsInvoiceId, id))
+    if (invoice.cancelsInvoiceId !== null || cancellation) refuse('noPaymentStatus')
+  }
+
   return {
     /**
      * Creates a Draft for a Customer and a Billing Period with the
@@ -383,12 +453,17 @@ export function invoicing(db: Database, clock: Clock) {
               ),
               gte(transactions.startedAt, earliest),
               lt(transactions.startedAt, latest),
-              // On no other Draft and no issued Invoice.
+              // On no other Draft and no issued Invoice that is not cancelled.
               notExists(
                 tx
                   .select({ one: sql`1` })
                   .from(invoiceLines)
-                  .where(eq(invoiceLines.transactionId, transactions.id)),
+                  .where(
+                    and(
+                      eq(invoiceLines.transactionId, transactions.id),
+                      not(invoiceLines.released),
+                    ),
+                  ),
               ),
             ),
           )
@@ -429,12 +504,39 @@ export function invoicing(db: Database, clock: Clock) {
       })
     },
 
-    /** A Draft priced as of now, or an issued Invoice as frozen. */
+    /** A Draft priced as of now, or an issued Invoice or Cancellation Invoice as frozen. */
     async get(id: string): Promise<InvoiceView> {
       const invoice = await invoiceRow(db, id)
+      const [cancellation] = await db
+        .select(documentReference)
+        .from(invoices)
+        .where(eq(invoices.cancelsInvoiceId, id))
+      const [original] = invoice.cancelsInvoiceId
+        ? await db
+            .select(documentReference)
+            .from(invoices)
+            .where(eq(invoices.id, invoice.cancelsInvoiceId))
+        : []
+      const status = paymentOf(invoice, cancellation !== undefined, clock)
       const base = {
         id: invoice.id,
-        state: invoice.state,
+        state: cancellation ? ('cancelled' as const) : invoice.state,
+        kind: kindOf(invoice),
+        payment: status && { ...status, paidOn: invoice.paidOn, note: invoice.paymentNote },
+        cancels:
+          original?.number && original.issuedOn
+            ? { id: original.id, number: original.number, issuedOn: original.issuedOn }
+            : null,
+        cancellationReason: invoice.cancellationReason,
+        cancelledBy:
+          cancellation?.number && cancellation.issuedOn
+            ? {
+                id: cancellation.id,
+                number: cancellation.number,
+                issuedOn: cancellation.issuedOn,
+                reason: cancellation.reason ?? '',
+              }
+            : null,
         number: invoice.number,
         period: { from: invoice.periodFrom, to: invoice.periodTo },
         issuedOn: invoice.issuedOn,
@@ -499,24 +601,32 @@ export function invoicing(db: Database, clock: Clock) {
       }
     },
 
-    /** Drafts and issued Invoices, the newest first, optionally of one Customer. */
+    /**
+     * Drafts, issued Invoices and Cancellation Invoices, the newest first,
+     * optionally of one Customer.
+     */
     async list(filter: { customerId?: string } = {}) {
+      const cancellation = alias(invoices, 'cancellation')
       const rows = await db
-        .select({ invoice: withoutPdf, customer: customers })
+        .select({ invoice: withoutPdf, customer: customers, cancelledBy: cancellation.id })
         .from(invoices)
         .innerJoin(customers, eq(customers.id, invoices.customerId))
+        .leftJoin(cancellation, eq(cancellation.cancelsInvoiceId, invoices.id))
         .where(filter.customerId ? eq(invoices.customerId, filter.customerId) : undefined)
         .orderBy(desc(invoices.createdAt), desc(invoices.number))
       return Promise.all(
-        rows.map(async ({ invoice, customer }) => {
+        rows.map(async ({ invoice, customer, cancelledBy }) => {
           const draft =
             invoice.state === 'draft' ? await draftContent(db, invoice, clock) : undefined
           return {
             id: invoice.id,
-            state: invoice.state,
+            state: cancelledBy ? ('cancelled' as const) : invoice.state,
+            kind: kindOf(invoice),
+            payment: paymentOf(invoice, cancelledBy !== null, clock),
             number: invoice.number,
             period: { from: invoice.periodFrom, to: invoice.periodTo },
             issuedOn: invoice.issuedOn,
+            dueOn: invoice.dueOn,
             customerId: invoice.customerId,
             customerName: invoice.buyer?.name ?? customer.name,
             customerNumber: customer.customerNumber,
@@ -544,13 +654,21 @@ export function invoicing(db: Database, clock: Clock) {
       return renderInvoicePdf(documentOf(invoice, content, undefined, clock.timeZone))
     },
 
-    /** The stored original of an issued Invoice. */
-    async storedPdf(id: string): Promise<{ number: string; pdf: Buffer } | undefined> {
+    /** The stored original of an issued Invoice or Cancellation Invoice. */
+    async storedPdf(
+      id: string,
+    ): Promise<{ number: string; kind: InvoiceView['kind']; pdf: Buffer } | undefined> {
       const [stored] = await db
-        .select({ number: invoices.number, pdf: invoices.pdf })
+        .select({
+          number: invoices.number,
+          cancelsInvoiceId: invoices.cancelsInvoiceId,
+          pdf: invoices.pdf,
+        })
         .from(invoices)
         .where(and(eq(invoices.id, id), eq(invoices.state, 'issued')))
-      return stored?.number && stored.pdf ? { number: stored.number, pdf: stored.pdf } : undefined
+      return stored?.number && stored.pdf
+        ? { number: stored.number, kind: kindOf(stored), pdf: stored.pdf }
+        : undefined
     },
 
     /**
@@ -626,6 +744,154 @@ export function invoicing(db: Database, clock: Clock) {
             pdfSha256: createHash('sha256').update(pdf).digest('hex'),
           })
           .where(eq(invoices.id, id))
+      })
+    },
+
+    /**
+     * Cancels an issued Invoice: the act of a User, with a reason. There is no
+     * Draft. The Cancellation Invoice is issued at once with the next number
+     * of the Invoice range and today's date; it repeats what the original
+     * froze, with negated amounts, and releases the Transactions of the
+     * original, which is not touched. All or nothing: a refused cancellation
+     * uses up no number.
+     */
+    async cancel(id: string, reason: string, user: SessionUser): Promise<{ id: string }> {
+      return db.transaction(async (tx) => {
+        const original = await invoiceRow(tx, id, true)
+        if (original.state !== 'issued') refuse('notAnIssuedInvoice')
+        if (original.cancelsInvoiceId !== null) refuse('cancellationInvoiceCannotBeCancelled')
+        const [already] = await tx
+          .select({ id: invoices.id })
+          .from(invoices)
+          .where(eq(invoices.cancelsInvoiceId, id))
+        if (already) refuse('invoiceAlreadyCancelled')
+        const { number: originalNumber, issuedOn: originalIssuedOn, seller, buyer } = original
+        if (!originalNumber || !originalIssuedOn || !seller || !buyer || !original.timeZone)
+          throw new Error(`issued Invoice ${id} is incomplete`)
+
+        const lines = (
+          await tx
+            .select()
+            .from(invoiceLines)
+            .where(eq(invoiceLines.invoiceId, id))
+            .orderBy(asc(invoiceLines.position))
+        ).map(({ id: _id, flatFeeCents, amountCents, ...line }) => {
+          if (amountCents === null) throw new Error(`a line of Invoice ${id} is not frozen`)
+          return negatedLine({ ...line, flatFeeCents: flatFeeCents ?? 0, amountCents })
+        })
+        const totals = negatedTotals({
+          grossCents: original.totalGrossCents ?? 0,
+          vatCents: original.totalVatCents ?? 0,
+          netCents: original.totalNetCents ?? 0,
+          vatBreakdown: original.vatBreakdown ?? [],
+        })
+
+        const issuedAt = clock.now()
+        const issuedOn = dayOf(issuedAt, clock.timeZone)
+        const number = await assignNumber(tx, 'invoice', issuedOn)
+
+        // Like every Invoice it is a Draft until it is issued, here within the same transaction.
+        const [cancellation] = await tx
+          .insert(invoices)
+          .values({
+            customerId: original.customerId,
+            periodFrom: original.periodFrom,
+            periodTo: original.periodTo,
+            createdAt: issuedAt,
+            cancelsInvoiceId: id,
+            cancellationReason: reason,
+          })
+          .returning({ id: invoices.id })
+        if (!cancellation) throw new Error('the Cancellation Invoice was not written')
+        // The Transactions of the original are Uninvoiced again.
+        await tx.update(invoiceLines).set({ released: true }).where(eq(invoiceLines.invoiceId, id))
+        await tx
+          .insert(invoiceLines)
+          .values(lines.map((line) => ({ ...line, invoiceId: cancellation.id, released: true })))
+
+        const [logo] = original.logoId
+          ? await tx.select().from(logos).where(eq(logos.id, original.logoId))
+          : []
+        const pdf = await renderInvoicePdf({
+          number,
+          issuedOn,
+          cancels: { number: originalNumber, issuedOn: originalIssuedOn },
+          period: { from: original.periodFrom, to: original.periodTo },
+          timeZone: original.timeZone,
+          seller,
+          logo: logo ?? null,
+          buyer,
+          stations: original.stations ?? [],
+          // A Cancellation Invoice asks for no payment.
+          payment: { termDays: null, dueOn: null, epcQrPayload: null },
+          lines: lines.map((line) => {
+            const unitPriceE4 = line.unitPrice === null ? undefined : parseUnitPrice(line.unitPrice)
+            if (
+              !line.startedAt ||
+              !line.endedAt ||
+              line.meterStartWh === null ||
+              line.meterStopWh === null ||
+              line.quantity === null ||
+              unitPriceE4 === undefined
+            )
+              throw new Error(`a line of Invoice ${id} is not frozen`)
+            return {
+              startedAt: line.startedAt,
+              endedAt: line.endedAt,
+              stationName: line.stationName ?? '',
+              label: line.label ?? '',
+              meterStartWh: line.meterStartWh,
+              meterStopWh: line.meterStopWh,
+              quantityWh: Math.round(Number(line.quantity) * 1000),
+              unitPriceE4,
+              flatFeeCents: line.flatFeeCents,
+              amountCents: line.amountCents,
+            }
+          }),
+          totals,
+        })
+        await tx
+          .update(invoices)
+          .set({
+            state: 'issued',
+            number,
+            issuedOn,
+            issuedAt,
+            issuedBy: user.id,
+            jurisdiction: original.jurisdiction,
+            timeZone: original.timeZone,
+            currency: original.currency,
+            taxRegime: original.taxRegime,
+            priceKind: original.priceKind,
+            seller,
+            logoId: original.logoId,
+            stations: original.stations,
+            buyer,
+            totalGrossCents: totals.grossCents,
+            totalVatCents: totals.vatCents,
+            totalNetCents: totals.netCents,
+            vatBreakdown: totals.vatBreakdown,
+            pdf,
+            pdfSha256: createHash('sha256').update(pdf).digest('hex'),
+          })
+          .where(eq(invoices.id, cancellation.id))
+        return cancellation
+      })
+    },
+
+    /** Marks an issued Invoice as paid on a day, with an optional note. It names no User. */
+    async markPaid(id: string, paidOn: Day, note: string): Promise<void> {
+      await db.transaction(async (tx) => {
+        await lockPayable(tx, id)
+        await tx.update(invoices).set({ paidOn, paymentNote: note }).where(eq(invoices.id, id))
+      })
+    },
+
+    /** Marks an issued Invoice as open again: paid date and note are gone. */
+    async markOpen(id: string): Promise<void> {
+      await db.transaction(async (tx) => {
+        await lockPayable(tx, id)
+        await tx.update(invoices).set({ paidOn: null, paymentNote: '' }).where(eq(invoices.id, id))
       })
     },
   }

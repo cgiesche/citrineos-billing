@@ -141,4 +141,17 @@ export const germany = {
     stations: { title: 'Ladestationen' },
     page: (page: number, pages: number) => `Seite ${page} von ${pages}`,
   },
+
+  /**
+   * The correction document, the Cancellation Invoice: its name and the texts
+   * that are its own (spec sections 13.2 and 13.4). Everything else it prints
+   * with the texts of the Invoice.
+   */
+  cancellationInvoice: {
+    title: 'Stornorechnung',
+    fileName: (number: string) => `Stornorechnung-${number}.pdf`,
+    /** Names the Invoice it cancels by number and date. */
+    cancels: (number: string, date: string) =>
+      `Stornorechnung zur Rechnung Nr. ${number} vom ${date}. Sie hebt die genannte Rechnung vollständig auf.`,
+  },
 }
