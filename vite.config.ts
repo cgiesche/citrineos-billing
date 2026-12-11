@@ -11,5 +11,5 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src/web', import.meta.url)) } },
   build: { outDir: 'dist/web', emptyOutDir: true },
-  server: { proxy: { '/trpc': server, '/auth': server } },
+  server: { proxy: { '/trpc': server, '/auth': server, '/files': server } },
 })

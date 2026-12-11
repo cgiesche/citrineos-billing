@@ -1,0 +1,211 @@
+import { createRequire } from 'node:module'
+import path from 'node:path'
+import type { Content, TableCell } from 'pdfmake'
+import pdfmake from 'pdfmake'
+import type { Day, Period } from '../billing/rules.ts'
+import type { FrozenBuyer, FrozenSeller } from '../db/schema.ts'
+import type { InvoiceTotals } from '../invoicing/pricing.ts'
+import { germany } from '../jurisdiction/germany.ts'
+
+/**
+ * The Invoice layout: code shipped with the service and rendered in-process
+ * by pdfmake (ADR 0008). Everything it prints comes in as `InvoiceDocument`;
+ * it reads no database and knows no rule beyond how the values are written.
+ */
+
+/** What an Invoice prints. Number and date are absent on the preview of a Draft. */
+export type InvoiceDocument = {
+  number: string | null
+  /** The Invoice date. */
+  issuedOn: Day | null
+  /** The Billing Period, which serves as time of supply. */
+  period: Period
+  /** Decides every printed time. */
+  timeZone: string
+  seller: FrozenSeller
+  buyer: FrozenBuyer
+  lines: InvoiceDocumentLine[]
+  totals: InvoiceTotals
+}
+
+export type InvoiceDocumentLine = {
+  startedAt: Date
+  endedAt: Date
+  stationName: string
+  label: string
+  meterStartWh: number
+  meterStopWh: number
+  quantityWh: number
+  unitPriceE4: number
+  amountCents: number
+}
+
+// Real font files, shipped with pdfmake and embedded in every PDF, which keeps
+// a later PDF/A output possible (spec section 5.8).
+const fontFolder = path.join(
+  path.dirname(createRequire(import.meta.url).resolve('pdfmake/package.json')),
+  'fonts',
+  'Roboto',
+)
+pdfmake.setFonts({
+  Roboto: {
+    normal: path.join(fontFolder, 'Roboto-Regular.ttf'),
+    bold: path.join(fontFolder, 'Roboto-Medium.ttf'),
+    italics: path.join(fontFolder, 'Roboto-Italic.ttf'),
+    bolditalics: path.join(fontFolder, 'Roboto-MediumItalic.ttf'),
+  },
+})
+// A layout loads the fonts above and nothing else: no address, no other file.
+pdfmake.setUrlAccessPolicy(() => false)
+pdfmake.setLocalAccessPolicy((file) => path.resolve(file).startsWith(fontFolder + path.sep))
+
+const { locale, currency, invoice: texts } = germany
+
+const money = new Intl.NumberFormat(locale, { style: 'currency', currency })
+/** A unit price shows its cents and, where it has them, up to 4 decimals. */
+const unitPrice = new Intl.NumberFormat(locale, {
+  style: 'currency',
+  currency,
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
+})
+const kwh = new Intl.NumberFormat(locale, { minimumFractionDigits: 3, maximumFractionDigits: 3 })
+const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 })
+// A day is written without regard to any time zone: it is a calendar date.
+const dayFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
+const day = (value: Day) => dayFormat.format(new Date(`${value}T00:00:00Z`))
+
+/** The table of the lines: a rule under the header and a thin one under each line. */
+const lineTable = {
+  hLineWidth: (row: number) => (row === 0 ? 0 : row === 1 ? 1 : 0.5),
+  vLineWidth: () => 0,
+  hLineColor: (row: number) => (row === 1 ? '#000000' : '#bbbbbb'),
+  paddingLeft: (column: number) => (column === 0 ? 0 : 3),
+  paddingRight: (column: number, node: { table: { body: unknown[][] } }) =>
+    column === (node.table.body[0]?.length ?? 0) - 1 ? 0 : 3,
+}
+
+/** Renders the Invoice; without a number it is the preview of a Draft, with a watermark. */
+export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
+  const time = new Intl.DateTimeFormat(locale, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: document.timeZone,
+  })
+  const isDraft = document.number === null
+
+  const header: [string, string][] = [
+    ...(document.number === null ? [] : [[texts.number, document.number] as [string, string]]),
+    ...(document.issuedOn === null
+      ? []
+      : [[texts.date, day(document.issuedOn)] as [string, string]]),
+    [texts.customerNumber, String(document.buyer.customerNumber)],
+    [texts.period, `${day(document.period.from)} – ${day(document.period.to)}`],
+  ]
+
+  const right = (text: string): TableCell => ({ text, alignment: 'right' })
+  const head = (text: string, alignment: 'left' | 'right' = 'left'): TableCell => ({
+    text,
+    alignment,
+    bold: true,
+  })
+  const columns = texts.columns
+  const lineRows: TableCell[][] = document.lines.map((line) => [
+    time.format(line.startedAt),
+    time.format(line.endedAt),
+    line.stationName,
+    line.label,
+    right(kwh.format(line.meterStartWh / 1000)),
+    right(kwh.format(line.meterStopWh / 1000)),
+    right(kwh.format(line.quantityWh / 1000)),
+    right(unitPrice.format(line.unitPriceE4 / 10_000)),
+    right(money.format(line.amountCents / 100)),
+  ])
+
+  const totalRows: TableCell[][] = [
+    [head(texts.totals.gross), head(money.format(document.totals.grossCents / 100), 'right')],
+    ...document.totals.vatBreakdown.flatMap((block) => [
+      [
+        texts.totals.includedVat(percent.format(block.rateBasisPoints / 10_000)),
+        right(money.format(block.vatCents / 100)),
+      ],
+    ]),
+    [texts.totals.net, right(money.format(document.totals.netCents / 100))],
+  ]
+
+  const sellerIdentifiers = document.seller.taxIdentifiers.map(
+    ({ scheme, value }) => `${texts.taxIdentifier[scheme] ?? scheme}: ${value}`,
+  )
+
+  const content: Content = [
+    {
+      columns: [
+        {
+          width: '*',
+          text: germany.addressLines(document.buyer).join('\n'),
+          margin: [0, 60, 0, 0],
+        },
+        {
+          width: 200,
+          stack: [
+            { text: germany.addressLines(document.seller).join('\n') },
+            { text: sellerIdentifiers.join('\n'), margin: [0, 4, 0, 0] },
+          ],
+        },
+      ],
+    },
+    { text: texts.title, style: 'title', margin: [0, 40, 0, 10] },
+    {
+      layout: 'noBorders',
+      table: { widths: [110, '*'], body: header.map(([label, value]) => [label, value]) },
+    },
+    { text: texts.supply, margin: [0, 12, 0, 8] },
+    {
+      layout: lineTable,
+      table: {
+        headerRows: 1,
+        // Nine columns on a portrait page: the two texts share what the numbers leave.
+        widths: [58, 58, '*', '*', 46, 46, 30, 46, 40],
+        body: [
+          [
+            head(columns.start),
+            head(columns.end),
+            head(columns.station),
+            head(columns.label),
+            head(columns.meterStart, 'right'),
+            head(columns.meterStop, 'right'),
+            head(columns.quantity, 'right'),
+            head(columns.unitPrice, 'right'),
+            head(columns.amount, 'right'),
+          ],
+          ...lineRows,
+        ],
+      },
+    },
+    {
+      margin: [0, 12, 0, 0],
+      columns: [
+        { width: '*', text: '' },
+        { width: 'auto', layout: 'noBorders', table: { widths: [200, 70], body: totalRows } },
+      ],
+    },
+  ]
+
+  return pdfmake
+    .createPdf({
+      pageSize: 'A4',
+      pageMargins: [45, 50, 45, 50],
+      defaultStyle: { font: 'Roboto', fontSize: 8, lineHeight: 1.15 },
+      styles: { title: { fontSize: 16, bold: true } },
+      info: { title: [texts.title, document.number].filter(Boolean).join(' ') },
+      ...(isDraft ? { watermark: { text: texts.draftWatermark, opacity: 0.12, bold: true } } : {}),
+      footer: (page, pages) => ({
+        text: texts.page(page, pages),
+        alignment: 'center',
+        fontSize: 7,
+        margin: [0, 20, 0, 0],
+      }),
+      content,
+    })
+    .getBuffer()
+}

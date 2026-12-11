@@ -1,10 +1,28 @@
 import { BrowserRouter, Route, Routes } from 'react-router'
 import { allEntries } from './layout/navigation.ts'
 import { Shell } from './layout/Shell.tsx'
+import { CustomerDetail } from './pages/CustomerDetail.tsx'
+import { Customers } from './pages/Customers.tsx'
+import { Documents } from './pages/Documents.tsx'
+import { DraftReview } from './pages/DraftReview.tsx'
+import { InvoicingRun } from './pages/InvoicingRun.tsx'
 import { More } from './pages/More.tsx'
 import { NotFound } from './pages/NotFound.tsx'
 import { Placeholder } from './pages/Placeholder.tsx'
+import { Settings } from './pages/Settings.tsx'
 import { LoginFailed, NoAccess } from './pages/Standalone.tsx'
+import { Tariffs } from './pages/Tariffs.tsx'
+import { Transactions } from './pages/Transactions.tsx'
+
+/** The pages that exist; every other navigation entry still shows a placeholder. */
+const pages: Record<string, React.ReactNode> = {
+  '/customers': <Customers />,
+  '/invoicing-run': <InvoicingRun />,
+  '/documents': <Documents />,
+  '/transactions': <Transactions />,
+  '/tariffs': <Tariffs />,
+  '/settings': <Settings />,
+}
 
 export function App() {
   return (
@@ -14,8 +32,14 @@ export function App() {
         <Route path="/login-failed" element={<LoginFailed />} />
         <Route element={<Shell />}>
           {allEntries.map((entry) => (
-            <Route key={entry.path} path={entry.path} element={<Placeholder entry={entry} />} />
+            <Route
+              key={entry.path}
+              path={entry.path}
+              element={pages[entry.path] ?? <Placeholder entry={entry} />}
+            />
           ))}
+          <Route path="/customers/:id" element={<CustomerDetail />} />
+          <Route path="/invoicing-run/:id" element={<DraftReview />} />
           <Route path="/more" element={<More />} />
           <Route path="*" element={<NotFound />} />
         </Route>

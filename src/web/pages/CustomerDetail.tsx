@@ -1,0 +1,201 @@
+import { useMutation, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
+import { useParams } from 'react-router'
+import { Card, Notice } from '@/components/Card'
+import { DataTable } from '@/components/DataTable'
+import { Field } from '@/components/Field'
+import { InvoiceList } from '@/components/InvoiceList'
+import { PageTitle } from '@/components/PageTitle'
+import { Button } from '@/components/ui/button'
+import { Input, Select } from '@/components/ui/input'
+import { api } from '@/lib/api'
+import { useFormat } from '@/lib/format'
+import { useFailureText } from '@/lib/refusal'
+import { CustomerForm } from './Customers.tsx'
+import { NotFound } from './NotFound.tsx'
+
+/** A Customer: master data, Assignments and its Invoices. */
+export function CustomerDetail() {
+  const { id = '' } = useParams()
+  const { t } = useTranslation()
+  const customer = useQuery(api.customers.get.queryOptions({ id }, { retry: false }))
+  const invoices = useQuery(api.invoices.list.queryOptions({ customerId: id }))
+  const update = useMutation(api.customers.update.mutationOptions())
+
+  if (customer.isError) return <NotFound />
+  if (!customer.data) return <p className="text-sm text-muted-foreground">{t('app.loading')}</p>
+  const { data } = customer
+
+  return (
+    <>
+      <PageTitle>{data.name}</PageTitle>
+      <Card title={t('customers.masterData')}>
+        <p className="mb-4 text-sm">
+          <span className="text-muted-foreground">{t('customers.customerNumber')}: </span>
+          <span className="font-medium">{data.customerNumber}</span>
+        </p>
+        <CustomerForm
+          key={data.id}
+          initial={data}
+          submitLabel={t('common.save')}
+          pending={update.isPending}
+          error={update.error}
+          saved={update.isSuccess}
+          onSubmit={(next) => update.mutate({ id, ...next })}
+        />
+      </Card>
+      <Assignments customerId={id} assignments={data.assignments} />
+      <Card title={t('invoices.ofCustomer')}>
+        <InvoiceList invoices={invoices.data ?? []} empty={t('common.none')} />
+      </Card>
+    </>
+  )
+}
+
+type Assignment = {
+  id: string
+  validFrom: string
+  validTo: string | null
+  authorization: { id: string; label: string; tokenValue: string }
+}
+
+function Assignments({
+  customerId,
+  assignments,
+}: {
+  customerId: string
+  assignments: Assignment[]
+}) {
+  const { t } = useTranslation()
+  const format = useFormat()
+  const failureText = useFailureText()
+  const authorizations = useQuery(api.authorizations.list.queryOptions())
+  const [authorizationId, setAuthorizationId] = useState('')
+  const [validFrom, setValidFrom] = useState('')
+  const [validTo, setValidTo] = useState('')
+  const create = useMutation(
+    api.assignments.create.mutationOptions({
+      onSuccess() {
+        setAuthorizationId('')
+        setValidFrom('')
+        setValidTo('')
+      },
+    }),
+  )
+  const remove = useMutation(api.assignments.delete.mutationOptions())
+
+  /** Choosing an Authorization proposes the day of its first Transaction. */
+  const choose = (next: string) => {
+    setAuthorizationId(next)
+    const chosen = authorizations.data?.find((authorization) => authorization.id === next)
+    setValidFrom(chosen?.firstTransactionDay ?? '')
+  }
+
+  return (
+    <Card title={t('assignments.title')} intro={t('assignments.intro')}>
+      <DataTable
+        empty={t('assignments.empty')}
+        columns={[
+          { label: t('assignments.authorization') },
+          { label: t('assignments.token') },
+          { label: t('assignments.period') },
+          { label: '' },
+        ]}
+        rows={assignments.map((assignment) => ({
+          key: assignment.id,
+          cells: [
+            assignment.authorization.label,
+            assignment.authorization.tokenValue,
+            `${format.day(assignment.validFrom)} – ${
+              assignment.validTo ? format.day(assignment.validTo) : t('common.openEnded')
+            }`,
+            <Button
+              key="delete"
+              variant="outline"
+              size="sm"
+              disabled={remove.isPending}
+              onClick={() => remove.mutate({ id: assignment.id })}
+            >
+              {t('common.delete')}
+            </Button>,
+          ],
+        }))}
+      />
+      {remove.isError && (
+        <div className="mt-3">
+          <Notice tone="error">{failureText(remove.error)}</Notice>
+        </div>
+      )}
+
+      <h3 className="mb-3 mt-6 text-sm font-semibold">{t('assignments.add')}</h3>
+      {authorizations.data?.length === 0 ? (
+        <p className="text-sm text-muted-foreground">{t('assignments.noAuthorizations')}</p>
+      ) : (
+        <form
+          className="grid gap-4 sm:grid-cols-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            create.mutate({
+              customerId,
+              authorizationId,
+              validFrom: validFrom || undefined,
+              validTo: validTo || null,
+            })
+          }}
+        >
+          <Field label={t('assignments.authorization')}>
+            {(id) => (
+              <Select
+                id={id}
+                required
+                value={authorizationId}
+                onChange={(event) => choose(event.target.value)}
+              >
+                <option value="">{t('assignments.choose')}</option>
+                {authorizations.data?.map((authorization) => (
+                  <option key={authorization.id} value={authorization.id}>
+                    {authorization.label === authorization.tokenValue
+                      ? authorization.tokenValue
+                      : `${authorization.label} (${authorization.tokenValue})`}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label={t('assignments.validFrom')} hint={t('assignments.firstTransactionHint')}>
+            {(id) => (
+              <Input
+                id={id}
+                type="date"
+                value={validFrom}
+                onChange={(event) => setValidFrom(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field label={t('assignments.validTo')}>
+            {(id) => (
+              <Input
+                id={id}
+                type="date"
+                value={validTo}
+                min={validFrom || undefined}
+                onChange={(event) => setValidTo(event.target.value)}
+              />
+            )}
+          </Field>
+          <div className="sm:col-span-3">
+            <Button type="submit" disabled={create.isPending}>
+              {t('assignments.add')}
+            </Button>
+          </div>
+          {create.isError && (
+            <div className="sm:col-span-3">
+              <Notice tone="error">{failureText(create.error)}</Notice>
+            </div>
+          )}
+        </form>
+      )}
+    </Card>
+  )
+}

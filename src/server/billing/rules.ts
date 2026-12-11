@@ -1,0 +1,181 @@
+/**
+ * The billing rules that need no database: days, quantities, prices, amounts
+ * and which Transactions a Draft holds (spec sections 2.8, 2.9, 3.6 and 4).
+ *
+ * Numbers are whole throughout, so nothing is lost to floating point:
+ * quantities in Wh (a kWh with 3 decimals), unit prices in ten-thousandths of
+ * the currency unit (4 decimals), amounts in cents.
+ */
+
+/**
+ * The Label of an Authorization, as shown and printed: the name CitrineOS
+ * holds for it where there is one, otherwise the token value.
+ */
+export function labelOf(authorization: { citrineosName: string | null; tokenValue: string }) {
+  return authorization.citrineosName ?? authorization.tokenValue
+}
+
+/** Whether a text is a calendar day that exists, written `YYYY-MM-DD`. */
+export function isDay(text: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false
+  const date = new Date(`${text}T00:00:00Z`)
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text
+}
+
+/** A calendar day as `YYYY-MM-DD`; days compare as text. */
+export type Day = string
+
+/** A span of whole days, both included. */
+export type Period = { from: Day; to: Day }
+
+/** The calendar day an instant falls on in the instance's time zone. */
+export function dayOf(instant: Date, timeZone: string): Day {
+  const parts = new Intl.DateTimeFormat('en', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(instant)
+  const part = (type: string) => parts.find((p) => p.type === type)?.value
+  return `${part('year')}-${part('month')}-${part('day')}`
+}
+
+export type MeterReadings = {
+  meterStartWh: number | null
+  meterStopWh: number | null
+  /** What CitrineOS reports as the total; a cross-check only. */
+  citrineosTotalKwh: number | null
+}
+
+/** How far the reading difference and CitrineOS's total may lie apart, in kWh. */
+const TOTAL_TOLERANCE_KWH = 0.01
+
+/**
+ * The billed quantity in Wh: the end reading minus the start reading. Not
+ * determined (and so on no document) when a reading is missing, the readings
+ * run backwards, or they contradict the total CitrineOS reports.
+ */
+export function billedQuantityWh(readings: MeterReadings): number | undefined {
+  const { meterStartWh, meterStopWh, citrineosTotalKwh } = readings
+  if (meterStartWh === null || meterStopWh === null) return undefined
+  const quantityWh = meterStopWh - meterStartWh
+  if (quantityWh < 0) return undefined
+  if (citrineosTotalKwh !== null) {
+    const apart = Math.abs(quantityWh / 1000 - citrineosTotalKwh)
+    // The margin keeps a difference of exactly 0.01 from failing on floating-point noise.
+    if (apart > TOTAL_TOLERANCE_KWH + 1e-9) return undefined
+  }
+  return quantityWh
+}
+
+/** A quantity in kWh with 3 decimals and a decimal point, e.g. `7.250`. */
+export function formatKwh(quantityWh: number): string {
+  return formatScaled(quantityWh, 3)
+}
+
+/** Decimals of a unit price. */
+export const UNIT_PRICE_DECIMALS = 4
+
+/**
+ * A unit price written with a decimal point and up to 4 decimals, in
+ * ten-thousandths of the currency unit; nothing when it is not such a number.
+ */
+export function parseUnitPrice(text: string): number | undefined {
+  const match = /^(\d{1,6})(?:\.(\d{1,4}))?$/.exec(text)
+  if (!match) return undefined
+  return Number(match[1]) * 10 ** UNIT_PRICE_DECIMALS + Number((match[2] ?? '').padEnd(4, '0'))
+}
+
+/** A unit price with its 4 decimals and a decimal point, e.g. `0.4500`. */
+export function formatUnitPrice(unitPriceE4: number): string {
+  return formatScaled(unitPriceE4, UNIT_PRICE_DECIMALS)
+}
+
+/** Quantity times unit price, rounded commercially to the cent. */
+export function lineAmountCents(quantityWh: number, unitPriceE4: number): number {
+  // Wh are thousandths of a kWh and the price is in ten-thousandths: the
+  // product is in units of 10^-7 of the currency, which is 10^-5 cents.
+  return roundedQuotient(BigInt(quantityWh) * BigInt(unitPriceE4), 100_000n)
+}
+
+/**
+ * The VAT a gross sum includes, extracted once from the sum, and the net
+ * amount that remains. The rate is in basis points: 1900 is 19 %.
+ */
+export function extractVat(
+  grossCents: number,
+  rateBasisPoints: number,
+): { vatCents: number; netCents: number } {
+  const vatCents = roundedQuotient(
+    BigInt(grossCents) * BigInt(rateBasisPoints),
+    BigInt(10_000 + rateBasisPoints),
+  )
+  return { vatCents, netCents: grossCents - vatCents }
+}
+
+/** Commercial rounding of a quotient of non-negative whole numbers: half goes up. */
+function roundedQuotient(dividend: bigint, divisor: bigint): number {
+  return Number((dividend * 2n + divisor) / (divisor * 2n))
+}
+
+function formatScaled(value: number, decimals: number): string {
+  const digits = String(value).padStart(decimals + 1, '0')
+  return `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`
+}
+
+/** The Price Version in force on a day: the latest one valid from that day or earlier. */
+export function priceVersionFor<V extends { validFrom: Day }>(
+  day: Day,
+  versions: readonly V[],
+): V | undefined {
+  let found: V | undefined
+  for (const version of versions) {
+    if (version.validFrom <= day && (!found || version.validFrom > found.validFrom)) found = version
+  }
+  return found
+}
+
+export type AssignmentPeriod = { authorizationId: string; validFrom: Day; validTo: Day | null }
+
+/** Whether an Assignment covers a day; valid-from and valid-to are both included. */
+export function covers(assignment: { validFrom: Day; validTo: Day | null }, day: Day): boolean {
+  return assignment.validFrom <= day && (assignment.validTo === null || day <= assignment.validTo)
+}
+
+/**
+ * The Transactions a new Draft holds, out of those on no Draft and no issued
+ * Invoice: the ones an Assignment of the Customer covers on their start day,
+ * whose start day lies in the Billing Period, that have a Price Version for
+ * that day, a quantity above zero and consistent readings. The others are
+ * left out without comment.
+ */
+export function transactionsForDraft<
+  T extends MeterReadings & {
+    authorizationId: string | null
+    startedAt: Date
+    endedAt: Date | null
+  },
+>(input: {
+  transactions: readonly T[]
+  /** The Customer's Assignments. */
+  assignments: readonly AssignmentPeriod[]
+  priceVersions: readonly { validFrom: Day }[]
+  period: Period
+  timeZone: string
+}): T[] {
+  const { assignments, priceVersions, period, timeZone } = input
+  return input.transactions
+    .filter((transaction) => {
+      const startDay = dayOf(transaction.startedAt, timeZone)
+      if (startDay < period.from || startDay > period.to) return false
+      const assigned = assignments.some(
+        (a) => a.authorizationId === transaction.authorizationId && covers(a, startDay),
+      )
+      if (!assigned) return false
+      if (!priceVersionFor(startDay, priceVersions)) return false
+      // The end day decides the VAT rate: without an end there is no line.
+      if (transaction.endedAt === null) return false
+      return (billedQuantityWh(transaction) ?? 0) > 0
+    })
+    .sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
+}

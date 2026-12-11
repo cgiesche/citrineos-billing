@@ -12,7 +12,22 @@ it('applies the checked-in migrations to an empty database, and again without ch
   )
   await first.close()
 
-  expect(tables.rows.map((row) => row.table_name)).toEqual(['login_attempts', 'sessions', 'users'])
+  expect(tables.rows.map((row) => row.table_name)).toEqual([
+    'assignments',
+    'authorizations',
+    'customers',
+    'invoice_lines',
+    'invoice_number_counters',
+    'invoices',
+    'login_attempts',
+    'operator',
+    'price_versions',
+    'sessions',
+    'stations',
+    'tariffs',
+    'transactions',
+    'users',
+  ])
 
   // A second start finds nothing to do.
   const second = await openDatabase(url)

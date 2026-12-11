@@ -1,6 +1,8 @@
+import type { Refusal } from '../refusals.ts'
+
 /**
  * The German message catalogue. Its shape is the type every other language
- * must match: a key missing or surplus in one language fails the type check.
+ * must match: a key surplus in another language fails the type check.
  */
 export const de = {
   app: {
@@ -46,6 +48,160 @@ export const de = {
     title: 'Anmeldung fehlgeschlagen',
     body: 'Die Anmeldung wurde nicht abgeschlossen. Versuchen Sie es bitte noch einmal.',
     action: 'Erneut anmelden',
+  },
+  common: {
+    save: 'Speichern',
+    saved: 'Gespeichert.',
+    cancel: 'Abbrechen',
+    delete: 'Löschen',
+    add: 'Hinzufügen',
+    back: 'Zurück',
+    none: 'Keine Einträge.',
+    failed: 'Das hat nicht geklappt. Versuchen Sie es bitte noch einmal.',
+    invalidInput: 'Bitte prüfen Sie Ihre Eingaben.',
+    openEnded: 'unbefristet',
+    periodFrom: 'Von',
+    periodTo: 'Bis',
+  },
+  address: {
+    street: 'Straße und Hausnummer',
+    postalCode: 'Postleitzahl',
+    city: 'Ort',
+    country: 'Land (Kürzel, z. B. DE)',
+  },
+  refusals: {
+    notFound: 'Diesen Eintrag gibt es nicht mehr.',
+    syncFailed:
+      'CitrineOS konnte nicht gelesen werden. Es wurde nichts übernommen. Versuchen Sie es später noch einmal.',
+    noTransactionsForDraft:
+      'Für diesen Kunden gibt es im Abrechnungszeitraum keine Ladevorgänge, die abgerechnet werden können.',
+    issueBlocked: 'Der Entwurf kann noch nicht ausgestellt werden. Es fehlen Angaben.',
+    notADraft: 'Diese Rechnung ist kein Entwurf mehr.',
+    priceVersionExists: 'Für diesen Tag gibt es bereits einen Preis.',
+    priceVersionOnIssuedInvoice:
+      'Mit diesem Preis wurde bereits eine Rechnung ausgestellt. Er kann nicht mehr gelöscht werden.',
+    assignmentOnIssuedInvoice:
+      'Ladevorgänge dieser Zuordnung stehen auf einer ausgestellten Rechnung. Sie kann nicht mehr gelöscht werden.',
+    assignmentOnDraft:
+      'Ladevorgänge dieser Zuordnung stehen auf einem Entwurf. Löschen Sie zuerst den Entwurf.',
+    assignmentEndsBeforeItStarts: 'Das Ende der Zuordnung liegt vor ihrem Beginn.',
+  } satisfies Record<Refusal, string>,
+  sync: {
+    run: 'Jetzt synchronisieren',
+    running: 'Wird synchronisiert …',
+    done_one:
+      '{{count}} neuer Ladevorgang übernommen ({{authorizations}} Autorisierungen, {{stations}} Ladestationen gelesen).',
+    done_other:
+      '{{count}} neue Ladevorgänge übernommen ({{authorizations}} Autorisierungen, {{stations}} Ladestationen gelesen).',
+  },
+  transactions: {
+    intro:
+      'Beendete Ladevorgänge, wie sie aus CitrineOS übernommen wurden. Laufende Ladevorgänge erscheinen erst nach ihrem Ende.',
+    start: 'Beginn',
+    end: 'Ende',
+    station: 'Ladestation',
+    authorization: 'Autorisierung',
+    meterStart: 'Zählerstand Beginn (kWh)',
+    meterStop: 'Zählerstand Ende (kWh)',
+    quantity: 'Menge (kWh)',
+    noAuthorization: 'ohne Autorisierung',
+    empty: 'Noch keine Ladevorgänge. Starten Sie eine Synchronisierung.',
+  },
+  customers: {
+    new: 'Neuer Kunde',
+    create: 'Kunde anlegen',
+    customerNumber: 'Kundennummer',
+    name: 'Name',
+    kind: 'Art',
+    kinds: { private: 'Privatperson', business: 'Unternehmen' },
+    city: 'Ort',
+    masterData: 'Stammdaten',
+    addressHint: 'Die Anschrift ist nötig, um eine Rechnung auszustellen.',
+    empty: 'Noch keine Kunden.',
+  },
+  assignments: {
+    title: 'Zuordnungen',
+    intro:
+      'Eine Zuordnung sagt, dass eine Autorisierung für einen Zeitraum diesem Kunden gehört. Ihre Ladevorgänge werden ihm in Rechnung gestellt.',
+    authorization: 'Autorisierung',
+    token: 'Kennung',
+    validFrom: 'Gültig ab',
+    validTo: 'Gültig bis (optional)',
+    period: 'Zeitraum',
+    add: 'Autorisierung zuordnen',
+    choose: 'Autorisierung wählen …',
+    firstTransactionHint: 'Vorbelegt mit dem Tag des ersten Ladevorgangs dieser Autorisierung.',
+    empty: 'Diesem Kunden ist noch keine Autorisierung zugeordnet.',
+    noAuthorizations:
+      'Es sind noch keine Autorisierungen bekannt. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
+  },
+  tariffs: {
+    defaultTariff: 'Standardtarif',
+    intro:
+      'Der Standardtarif gilt für alle Zuordnungen. Seine Preise sind Bruttopreise, enthalten also die Umsatzsteuer.',
+    priceVersions: 'Preise',
+    validFrom: 'Gültig ab',
+    energyPrice: 'Preis je kWh (brutto, in EUR)',
+    energyPriceHint: 'Bis zu 4 Nachkommastellen, zum Beispiel 0,45 oder 0,4567.',
+    add: 'Preis hinzufügen',
+    empty:
+      'Noch kein Preis. Ohne Preis für den Tag ihres Beginns kommen Ladevorgänge auf keinen Entwurf.',
+    priceHint: 'Ein Ladevorgang wird mit dem Preis abgerechnet, der am Tag seines Beginns gilt.',
+  },
+  settings: {
+    operator: 'Betreiber',
+    intro:
+      'Diese Angaben stehen auf jeder Rechnung. Name, Anschrift und eine Steuerkennung sind nötig, um eine Rechnung auszustellen.',
+    companyName: 'Firmenname',
+    taxIdentifier: 'Steuerkennung',
+    taxIdentifierScheme: 'Art der Steuerkennung',
+    schemes: { steuernummer: 'Steuernummer', ustIdNr: 'USt-IdNr.' },
+  },
+  invoices: {
+    createDraft: 'Entwurf erstellen',
+    createDraftIntro:
+      'Ein Entwurf enthält die Ladevorgänge eines Kunden, die im Abrechnungszeitraum begonnen haben, einen Preis haben und auf keiner anderen Rechnung stehen.',
+    customer: 'Kunde',
+    chooseCustomer: 'Kunde wählen …',
+    billingPeriod: 'Abrechnungszeitraum',
+    drafts: 'Entwürfe',
+    noDrafts: 'Keine Entwürfe.',
+    draft: 'Entwurf',
+    draftOf: 'Entwurf für {{name}}',
+    number: 'Rechnungsnummer',
+    invoiceDate: 'Rechnungsdatum',
+    total: 'Gesamtbetrag (brutto)',
+    includedVat: 'darin enthaltene Umsatzsteuer ({{rate}})',
+    net: 'Nettobetrag',
+    lines: 'Ladevorgänge',
+    unitPrice: 'Preis je kWh (brutto)',
+    amount: 'Betrag (brutto)',
+    noAmount: 'kein Betrag',
+    review: 'Prüfen',
+    preview: 'Vorschau',
+    openPreview: 'Vorschau öffnen',
+    previewHint:
+      'Die Vorschau ist die echte Darstellung der Rechnung, mit Wasserzeichen und ohne Nummer. Sie wird bei jedem Öffnen neu erzeugt.',
+    issue: 'Ausstellen',
+    issueConfirm:
+      'Ausstellen lässt sich nicht rückgängig machen: Die Rechnung erhält ihre Nummer und das heutige Datum, und das PDF wird unveränderlich gespeichert.',
+    issueNow: 'Endgültig ausstellen',
+    issueBlocked: 'Dieser Entwurf kann noch nicht ausgestellt werden:',
+    blockers: {
+      operatorName: 'Der Firmenname des Betreibers fehlt.',
+      operatorAddress: 'Die Anschrift des Betreibers ist unvollständig.',
+      operatorTaxIdentifier: 'Steuernummer oder USt-IdNr. des Betreibers fehlt (Einstellungen).',
+      customerAddress: 'Die Anschrift des Kunden ist unvollständig.',
+      lineWithoutAmount:
+        'Ein Ladevorgang hat keinen Betrag mehr, weil sein Preis oder seine Zählerstände fehlen.',
+    },
+    deleteDraft: 'Entwurf löschen',
+    issued: 'Ausgestellte Rechnungen',
+    noIssued: 'Noch keine ausgestellten Rechnungen.',
+    openPdf: 'PDF öffnen',
+    ofCustomer: 'Rechnungen dieses Kunden',
+    testInstanceHint:
+      'Diese Version kann Rechnungen noch nicht stornieren. Stellen Sie Rechnungen deshalb nur in einer Testinstallation aus.',
   },
 }
 

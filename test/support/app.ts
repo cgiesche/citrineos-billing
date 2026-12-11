@@ -1,5 +1,6 @@
 import { inject } from 'vitest'
 import { buildApp } from '../../src/server/app.ts'
+import type { CitrineosReader } from '../../src/server/citrineos/adapter.ts'
 import type { Config } from '../../src/server/config.ts'
 import { openDatabase } from '../../src/server/db/client.ts'
 import { openBrowser } from './browser.ts'
@@ -13,21 +14,32 @@ export const accessClaim = { name: 'groups', value: 'billing-users' }
  * The application as it runs in production, on a migrated database of its
  * own, logging in through a fake OIDC provider, with a clock the test moves.
  */
-export async function startTestApp(options: { providerLogoutEndpoint?: boolean } = {}) {
+export async function startTestApp(
+  options: {
+    providerLogoutEndpoint?: boolean
+    /** Stands in for CitrineOS; without one a sync fails. */
+    citrineos?: CitrineosReader
+    startAt?: Date
+  } = {},
+) {
   const provider = await startFakeOidcProvider({ logoutEndpoint: options.providerLogoutEndpoint })
   const database = await openDatabase(await createEmptyDatabase(inject('postgresUrl')))
   await database.migrate()
 
-  let now = new Date('2027-03-01T08:00:00Z')
+  let now = options.startAt ?? new Date('2027-03-01T08:00:00Z')
   const app = await buildApp({
     config: testConfig(provider),
     db: database.db,
+    citrineos: options.citrineos ?? {
+      read: () => Promise.reject(new Error('this test has no CitrineOS')),
+    },
     now: () => now,
   })
 
   return {
     app,
     provider,
+    database,
     openBrowser: () => openBrowser(app, publicUrl),
     advanceClock(milliseconds: number) {
       now = new Date(now.getTime() + milliseconds)
@@ -41,6 +53,8 @@ export async function startTestApp(options: { providerLogoutEndpoint?: boolean }
 }
 
 export type TestApp = Awaited<ReturnType<typeof startTestApp>>
+
+export const timeZone = 'Europe/Berlin'
 
 function testConfig(provider: FakeOidcProvider): Config {
   return {
@@ -60,7 +74,7 @@ function testConfig(provider: FakeOidcProvider): Config {
       clientSecret: 'unused',
     },
     pollIntervalMinutes: 60,
-    timeZone: 'Europe/Berlin',
+    timeZone,
     jurisdiction: 'DE',
     smtp: undefined,
   }

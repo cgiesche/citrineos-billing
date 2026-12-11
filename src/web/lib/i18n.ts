@@ -1,7 +1,13 @@
 import i18next from 'i18next'
 import LanguageDetector from 'i18next-browser-languagedetector'
 import { initReactI18next } from 'react-i18next'
-import { fallbackLanguage, languages, namespace, resources } from '../../shared/i18n/index.ts'
+import {
+  completeLanguage,
+  fallbackLanguage,
+  languages,
+  namespace,
+  resources,
+} from '../../shared/i18n/index.ts'
 
 // The UI follows the browser language until the User picks one with the
 // switch; the pick is remembered in this browser.
@@ -14,7 +20,7 @@ await i18next
     supportedLngs: languages,
     nonExplicitSupportedLngs: true,
     load: 'languageOnly',
-    fallbackLng: fallbackLanguage,
+    fallbackLng: [fallbackLanguage, completeLanguage],
     detection: { order: ['localStorage', 'navigator'], caches: [] },
     interpolation: { escapeValue: false },
   })

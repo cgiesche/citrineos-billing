@@ -1,15 +1,17 @@
 import { PostgreSqlContainer } from '@testcontainers/postgresql'
 import { buildApp } from '../../src/server/app.ts'
+import { citrineosAdapter } from '../../src/server/citrineos/adapter.ts'
 import { loadConfig } from '../../src/server/config.ts'
 import { openDatabase } from '../../src/server/db/client.ts'
 import { createLogger } from '../../src/server/logger.ts'
+import { fakeHasura } from './fake-hasura.ts'
 import { startFakeOidcProvider } from './fake-oidc-provider.ts'
 
 /**
  * `pnpm dev:stack`: the application on a throwaway Postgres with the fake
  * OIDC provider, for trying the UI without a real provider. Every login is
  * answered at once for one fictional account; `NO_ACCESS=1` takes its access
- * claim away.
+ * claim away. A sync copies the recorded fixtures of CitrineOS 2.1.0.
  */
 const port = Number(process.env.PORT ?? 3000)
 const postgres = await new PostgreSqlContainer('postgres:18-alpine').start()
@@ -41,7 +43,12 @@ if (!result.ok) throw new Error(result.errors.join('\n'))
 
 const database = await openDatabase(result.config.databaseUrl)
 await database.migrate()
-const app = await buildApp({ config: result.config, db: database.db, logger: createLogger() })
+const app = await buildApp({
+  config: result.config,
+  db: database.db,
+  citrineos: citrineosAdapter(fakeHasura('2.1.0').transport),
+  logger: createLogger(),
+})
 await app.listen({ host: '127.0.0.1', port })
 
 process.once('SIGINT', async () => {

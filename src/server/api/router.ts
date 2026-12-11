@@ -1,13 +1,31 @@
+import { assignmentsRouter, authorizationsRouter, customersRouter } from './customers.ts'
+import { invoicesRouter } from './invoices.ts'
+import { operatorRouter } from './operator.ts'
+import { syncRouter, transactionsRouter } from './sync.ts'
+import { priceVersionsRouter, tariffsRouter } from './tariffs.ts'
 import { procedure, router } from './trpc.ts'
 
 export const appRouter = router({
   session: router({
-    /** The logged-in User, as the layout shows them. */
+    /**
+     * The logged-in User, as the layout shows them, and the time zone of the
+     * instance, in which the UI shows every time, as the documents do.
+     */
     me: procedure.query(({ ctx }) => ({
       displayName: ctx.user.displayName,
       email: ctx.user.email,
+      timeZone: ctx.timeZone,
     })),
   }),
+  sync: syncRouter,
+  transactions: transactionsRouter,
+  customers: customersRouter,
+  authorizations: authorizationsRouter,
+  assignments: assignmentsRouter,
+  tariffs: tariffsRouter,
+  priceVersions: priceVersionsRouter,
+  operator: operatorRouter,
+  invoices: invoicesRouter,
 })
 
 export type AppRouter = typeof appRouter

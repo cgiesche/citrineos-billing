@@ -1,6 +1,13 @@
 import type { Messages } from './de.ts'
 
-export const en: Messages = {
+type Partially<T> = { [K in keyof T]?: T[K] extends string ? string : Partially<T[K]> }
+
+/**
+ * The English message catalogue. It is behind the German one for now: what
+ * the first runnable slice added exists in German only, and a missing English
+ * text is shown in German until the English issue backfills it.
+ */
+export const en: Partially<Messages> = {
   app: {
     name: 'CitrineOS Billing',
     loading: 'Loading …',
