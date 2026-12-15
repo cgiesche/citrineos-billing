@@ -92,6 +92,16 @@ describe(`CitrineOS adapter against the fixtures of CitrineOS ${version}`, () =>
     })
   })
 
+  it('reads the same readings whatever protocol the Station speaks by now', async () => {
+    const before = await read(recordedTables(version))
+    for (const protocol of ['ocpp1.6', 'ocpp2.0.1', null]) {
+      const tables = recordedTables(version)
+      for (const station of tables.ChargingStations) station.protocol = protocol
+
+      expect((await read(tables)).transactions).toEqual(before.transactions)
+    }
+  })
+
   it('reads the end reading as missing when CitrineOS holds no stop record', async () => {
     const tables = recordedTables(version)
     const row = tables.Transactions.find((t) => t.transactionId === '1')

@@ -55,7 +55,6 @@ const copyColumns = {
   transactionId: transactions.id,
   citrineosId: transactions.citrineosId,
   citrineosTransactionId: transactions.citrineosTransactionId,
-  citrineosStationId: transactions.citrineosStationId,
   authorizationId: transactions.authorizationId,
   authorization: authorizations.tokenValue,
   rawToken: transactions.rawToken,
@@ -65,13 +64,6 @@ const copyColumns = {
   meterStopWh: transactions.meterStopWh,
   citrineosTotalKwh: transactions.citrineosTotalKwh,
   stopReason: transactions.stopReason,
-  stationName: transactions.stationName,
-  meterSerialNumber: transactions.meterSerialNumber,
-  locationName: transactions.locationName,
-  locationStreet: transactions.locationStreet,
-  locationPostalCode: transactions.locationPostalCode,
-  locationCity: transactions.locationCity,
-  locationCountry: transactions.locationCountry,
 }
 
 /**
@@ -161,7 +153,7 @@ async function record(
 /**
  * Cause 1 (spec section 3.4): compares each Transaction CitrineOS still
  * holds with its copy where the Transaction is on an issued document, across
- * every copied field. The copy and the document stay as they are; a
+ * every copied field but those of the Station and its Location. The copy and the document stay as they are; a
  * difference is recorded, and one that is gone ends. A Transaction that is
  * gone from CitrineOS is not looked at: its copy stays, with no warning.
  */

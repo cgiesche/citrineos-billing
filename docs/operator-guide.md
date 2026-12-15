@@ -165,6 +165,14 @@ Therefore the rule for first real use:
 
 No switch enforces this. The software lets you issue with any build; it is on you not to. The [README](../README.md) says what the current build contains.
 
+## Changing Station data in CitrineOS
+
+Name (the connection name), meter serial number, and the name and address of the Location can be changed in CitrineOS at any time. The next sync takes the change over, by default within an hour.
+
+- Documents issued from then on show the new data, also for earlier Transactions that are on no issued document yet.
+- Issued documents never change, and nothing is reported on them.
+- If a Station or Location is deleted, Transactions already synced keep its last known data for later documents.
+
 ## Calibration law is your responsibility
 
 **Compliance with calibration law (in Germany: MessEG, MessEV) is the Operator's responsibility, not the system's.**

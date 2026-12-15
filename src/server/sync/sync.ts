@@ -51,6 +51,30 @@ const STALE_AFTER_MS = 24 * 60 * 60 * 1000
 const proposed = (column: AnyColumn) => sql.raw(`excluded."${column.name}"`)
 
 /**
+ * A column of the Station on a Transaction. CitrineOS blanks the Station of a
+ * Transaction when the Station is deleted: what the copy knows of it stays,
+ * so that a document issued later can still name it (ADR 0013).
+ */
+const unlessStationGone = (column: AnyColumn) =>
+  sql`CASE WHEN ${proposed(transactions.stationName)} IS NULL THEN ${column} ELSE ${proposed(column)} END`
+
+/**
+ * The same for a column of the Location. It is gone when CitrineOS holds no
+ * part of it; a single part that was cleared follows CitrineOS.
+ */
+const unlessLocationGone = (column: AnyColumn) =>
+  sql`CASE WHEN num_nonnulls(${sql.join(
+    [
+      transactions.locationName,
+      transactions.locationStreet,
+      transactions.locationPostalCode,
+      transactions.locationCity,
+      transactions.locationCountry,
+    ].map(proposed),
+    sql`, `,
+  )}) = 0 THEN ${column} ELSE ${proposed(column)} END`
+
+/**
  * The sync: the one operation behind the background poll and "Sync now". It
  * carries no User. A Postgres advisory lock, held for the length of a sync,
  * keeps two from overlapping, also across processes.
@@ -141,9 +165,10 @@ export function syncOperation(
  * Stores a snapshot. Stations and Authorizations become what CitrineOS holds
  * now. A finished Transaction without a copy gets one. A Transaction that has
  * a copy and is on no issued document follows CitrineOS in every copied field
- * (spec section 3.4); one on an issued document is left as it is, and what
+ * (spec section 3.4), but keeps its Station and Location when CitrineOS no
+ * longer holds them; one on an issued document is left as it is, and what
  * CitrineOS holds differently now is recorded as a Discrepancy (spec section
- * 5.9). The copy of a Transaction that CitrineOS no longer holds stays too.
+ * 5.9), unless it only describes the Station or its Location. The copy of a Transaction that CitrineOS no longer holds stays too.
  */
 async function copy(tx: Db, snapshot: CitrineosSnapshot, now: Date): Promise<SyncResult> {
   if (snapshot.stations.length > 0) {
@@ -192,7 +217,6 @@ async function copy(tx: Db, snapshot: CitrineosSnapshot, now: Date): Promise<Syn
         transaction.citrineosId,
         {
           citrineosTransactionId: transaction.transactionId,
-          citrineosStationId: transaction.citrineosStationId,
           authorization:
             transaction.citrineosAuthorizationId === null
               ? null
@@ -204,13 +228,6 @@ async function copy(tx: Db, snapshot: CitrineosSnapshot, now: Date): Promise<Syn
           meterStopWh: transaction.meterStopWh,
           citrineosTotalKwh: transaction.totalKwh,
           stopReason: transaction.stopReason,
-          stationName: transaction.stationName,
-          meterSerialNumber: transaction.meterSerialNumber,
-          locationName: transaction.location?.name ?? null,
-          locationStreet: transaction.location?.street ?? null,
-          locationPostalCode: transaction.location?.postalCode ?? null,
-          locationCity: transaction.location?.city ?? null,
-          locationCountry: transaction.location?.country ?? null,
         },
       ]),
     ),
@@ -250,7 +267,7 @@ async function copy(tx: Db, snapshot: CitrineosSnapshot, now: Date): Promise<Syn
         target: transactions.citrineosId,
         set: {
           citrineosTransactionId: proposed(transactions.citrineosTransactionId),
-          citrineosStationId: proposed(transactions.citrineosStationId),
+          citrineosStationId: unlessStationGone(transactions.citrineosStationId),
           authorizationId: proposed(transactions.authorizationId),
           // The token of a Transaction without an Authorization comes from a log
           // of CitrineOS that does not keep it for good: a token once copied stays.
@@ -261,13 +278,13 @@ async function copy(tx: Db, snapshot: CitrineosSnapshot, now: Date): Promise<Syn
           meterStopWh: proposed(transactions.meterStopWh),
           citrineosTotalKwh: proposed(transactions.citrineosTotalKwh),
           stopReason: proposed(transactions.stopReason),
-          stationName: proposed(transactions.stationName),
-          meterSerialNumber: proposed(transactions.meterSerialNumber),
-          locationName: proposed(transactions.locationName),
-          locationStreet: proposed(transactions.locationStreet),
-          locationPostalCode: proposed(transactions.locationPostalCode),
-          locationCity: proposed(transactions.locationCity),
-          locationCountry: proposed(transactions.locationCountry),
+          stationName: unlessStationGone(transactions.stationName),
+          meterSerialNumber: unlessStationGone(transactions.meterSerialNumber),
+          locationName: unlessLocationGone(transactions.locationName),
+          locationStreet: unlessLocationGone(transactions.locationStreet),
+          locationPostalCode: unlessLocationGone(transactions.locationPostalCode),
+          locationCity: unlessLocationGone(transactions.locationCity),
+          locationCountry: unlessLocationGone(transactions.locationCountry),
         },
         setWhere: sql`NOT EXISTS (
           SELECT 1 FROM ${invoiceLines}

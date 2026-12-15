@@ -38,7 +38,6 @@ export type Discrepancy = {
 /** The fields the catalogue has a name for; any other is shown by its own name. */
 const fields = [
   'citrineosTransactionId',
-  'citrineosStationId',
   'authorization',
   'rawToken',
   'startedAt',
@@ -47,13 +46,6 @@ const fields = [
   'meterStopWh',
   'citrineosTotalKwh',
   'stopReason',
-  'stationName',
-  'meterSerialNumber',
-  'locationName',
-  'locationStreet',
-  'locationPostalCode',
-  'locationCity',
-  'locationCountry',
   'belonging',
   'householdPrice',
 ] as const

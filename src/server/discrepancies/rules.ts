@@ -38,13 +38,15 @@ export type DiscrepancyValue = string | number | null | Belonging
 export type Difference = { field: string; oldValue: DiscrepancyValue; newValue: DiscrepancyValue }
 
 /**
- * The copied fields of a Transaction (spec section 2.8), as the copy holds
- * them or as CitrineOS holds them now. An instant is in ISO 8601; the
- * Authorization is named by its token.
+ * The copied fields of a Transaction (spec section 2.8) that say what happened
+ * in it, as the copy holds them or as CitrineOS holds them now. An instant is
+ * in ISO 8601; the Authorization is named by its token. What describes the
+ * Station and its Location is left out on purpose: whoever runs the Station
+ * may edit it at any time, and that says nothing about issued documents (ADR
+ * 0013).
  */
 export type CopiedFields = {
   citrineosTransactionId: string
-  citrineosStationId: number | null
   authorization: string | null
   rawToken: string | null
   startedAt: string
@@ -53,18 +55,10 @@ export type CopiedFields = {
   meterStopWh: number | null
   citrineosTotalKwh: number | null
   stopReason: string | null
-  stationName: string | null
-  meterSerialNumber: string | null
-  locationName: string | null
-  locationStreet: string | null
-  locationPostalCode: string | null
-  locationCity: string | null
-  locationCountry: string | null
 }
 
 export const copiedFields = [
   'citrineosTransactionId',
-  'citrineosStationId',
   'authorization',
   'rawToken',
   'startedAt',
@@ -73,20 +67,13 @@ export const copiedFields = [
   'meterStopWh',
   'citrineosTotalKwh',
   'stopReason',
-  'stationName',
-  'meterSerialNumber',
-  'locationName',
-  'locationStreet',
-  'locationPostalCode',
-  'locationCity',
-  'locationCountry',
 ] as const satisfies readonly (keyof CopiedFields)[]
 
 /**
- * Cause 1: the copied fields in which CitrineOS no longer holds what the
+ * Cause 1: the compared fields in which CitrineOS no longer holds what the
  * copy of a Transaction on an issued document holds (spec section 3.4). Every
- * copied field is compared, without knowing which ones CitrineOS changes
- * (UA-3). The token of a Transaction without an Authorization is the one
+ * field of the Transaction itself is compared, without knowing which ones
+ * CitrineOS changes (UA-3). The token of a Transaction without an Authorization is the one
  * exception: CitrineOS does not keep it for good, so its absence is no change.
  */
 export function copiedFieldDifferences(copy: CopiedFields, current: CopiedFields): Difference[] {

@@ -12,7 +12,6 @@ import {
 
 const copy: CopiedFields = {
   citrineosTransactionId: '1',
-  citrineosStationId: 4,
   authorization: 'DEADBEEF',
   rawToken: null,
   startedAt: '2026-12-11T03:13:16.000Z',
@@ -21,13 +20,6 @@ const copy: CopiedFields = {
   meterStopWh: 1_507_250,
   citrineosTotalKwh: 7.25,
   stopReason: 'Local',
-  stationName: 'cp001',
-  meterSerialNumber: null,
-  locationName: 'Hof',
-  locationStreet: 'Heidestraße 17',
-  locationPostalCode: '51147',
-  locationCity: 'Köln',
-  locationCountry: 'DE',
 }
 
 describe('cause 1: a sync changes a copied field of a Transaction on an issued document', () => {
@@ -41,10 +33,9 @@ describe('cause 1: a sync changes a copied field of a Transaction on an issued d
     ])
   })
 
-  it('finds a difference in every copied field, each on its own', () => {
+  it('finds a difference in every compared field, each on its own', () => {
     const current: CopiedFields = {
       citrineosTransactionId: '2',
-      citrineosStationId: null,
       authorization: 'CAFE',
       rawToken: 'CAFE',
       startedAt: '2026-12-11T03:14:00.000Z',
@@ -53,13 +44,6 @@ describe('cause 1: a sync changes a copied field of a Transaction on an issued d
       meterStopWh: 2,
       citrineosTotalKwh: 0.001,
       stopReason: null,
-      stationName: 'cp002',
-      meterSerialNumber: 'M-1',
-      locationName: null,
-      locationStreet: null,
-      locationPostalCode: null,
-      locationCity: null,
-      locationCountry: null,
     }
 
     const differences = copiedFieldDifferences(copy, current)
