@@ -28,6 +28,7 @@ export const refusals = [
   'assignmentEndsBeforeItStarts',
   'receiptOnlyHasNoTariff',
   'assignmentNotReceiptOnly',
+  'employerNameMissing',
   'costBasisMissing',
   'costBasisMethodUnknown',
   'costBasisMethodStart',

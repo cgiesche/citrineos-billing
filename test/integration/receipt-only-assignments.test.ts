@@ -184,6 +184,23 @@ describe('receipt-only Assignments and their Cost Basis', () => {
     expect(await assignment()).toMatchObject({ vehicleReference: 'K-EM 1234', employerName: '' })
   })
 
+  it('refuses the address of an employer without its name', async () => {
+    const employerAddress = 'Musterweg 1\n50667 Köln'
+    await expect(
+      assign({ costBasis: { method: 'quantityOnly' }, employerAddress }),
+    ).rejects.toThrow('employerNameMissing')
+    await assign({ costBasis: { method: 'quantityOnly' } })
+
+    await expect(
+      api.mutate('assignments.setReceiptDetails', {
+        id: (await assignment()).id,
+        vehicleReference: '',
+        employerName: '',
+        employerAddress,
+      }),
+    ).rejects.toThrow('employerNameMissing')
+  })
+
   it('refuses a Tariff on a receipt-only Assignment and a Cost Basis on an invoiced one', async () => {
     await expect(
       assign({ costBasis: { method: 'quantityOnly' }, tariffId: defaultTariffId }),

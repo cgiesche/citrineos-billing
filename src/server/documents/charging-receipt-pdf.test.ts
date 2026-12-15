@@ -29,7 +29,7 @@ const document: ChargingReceiptDocument = {
     footerText: '',
   },
   logo: null,
-  recipient: {
+  customer: {
     customerNumber: 10001,
     name: 'Erika Mustermann',
     street: 'Heidestraße 17',
@@ -73,6 +73,18 @@ const document: ChargingReceiptDocument = {
     householdPrices: [],
   },
   legal: chargingReceiptLegal(germany, 'de'),
+}
+
+/** What leaves the employer out: the Operator addresses the Customer. */
+const toCustomer = { employerName: '', employerAddress: '' }
+
+/** A PNG of one pixel. */
+const logo = {
+  mediaType: 'image/png' as const,
+  data: Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+    'base64',
+  ),
 }
 
 /** The same Transactions valued by the household supplier price, which changes on 15 December. */
@@ -171,7 +183,7 @@ describe('the PDF of an issued Charging Receipt', () => {
     const text = await textOf(
       await renderChargingReceiptPdf({
         ...document,
-        recipient: { ...document.recipient, street: '', postalCode: '', city: '', country: '' },
+        customer: { ...document.customer, street: '', postalCode: '', city: '', country: '' },
       }),
     )
 
@@ -183,8 +195,9 @@ describe('the PDF of an issued Charging Receipt', () => {
     const text = await textOf(
       await renderChargingReceiptPdf({
         ...document,
-        recipient: {
-          ...document.recipient,
+        ...toCustomer,
+        customer: {
+          ...document.customer,
           name: 'Fuhrpark Beispiel GmbH',
           contactPerson: 'Petra Muster',
         },
@@ -194,19 +207,38 @@ describe('the PDF of an issued Charging Receipt', () => {
     expect(text).toMatch(/Fuhrpark Beispiel GmbH\s+Petra Muster\s+Heidestraße 17/)
   })
 
-  it('shows the vehicle reference and the employer of the Assignment', async () => {
+  it('shows the vehicle reference of the Assignment', async () => {
     const text = await textOf(await renderChargingReceiptPdf(document))
 
     expect(text).toContain('Fahrzeug K-EM 1234 E')
-    expect(text).toContain('Arbeitgeber Beispiel AG Werkstraße 5 50667 Köln')
   })
 
-  it('leaves the employer out where the Assignment names none', async () => {
-    const text = await textOf(
-      await renderChargingReceiptPdf({ ...document, employerName: '', employerAddress: '' }),
-    )
+  it('goes from the Customer to the employer where there is one, and names the Operator as issuer', async () => {
+    const pdf = await renderChargingReceiptPdf({
+      ...document,
+      issuer: { ...document.issuer, phone: '+49 30 1234567', footerText: 'HRB 12345' },
+      logo,
+    })
+    const text = await textOf(pdf)
 
-    expect(text).not.toContain('Arbeitgeber')
+    expect(text).toMatch(/Beispiel AG\s+Werkstraße 5\s+50667 Köln/)
+    expect(text).toMatch(/Erika Mustermann\s+Heidestraße 17\s+51147 Köln/)
+    expect(text).toContain(
+      'Aussteller Ladepark Musterhof GmbH, Musterstraße 1, 12345 Musterstadt (Kundennummer 10001)',
+    )
+    // Nothing of the Operator looks like the Customer's own; the footer stays the issuer's.
+    expect(pdf.includes('/Subtype /Image')).toBe(false)
+    expect(text).not.toContain('+49 30 1234567')
+    expect(text).toContain('HRB 12345')
+  })
+
+  it('goes from the Operator to the Customer where the Assignment names no employer', async () => {
+    const text = await textOf(await renderChargingReceiptPdf({ ...document, ...toCustomer }))
+
+    expect(text).not.toContain('Aussteller')
+    expect(text).not.toContain('Beispiel AG')
+    expect(text).toMatch(/Ladepark Musterhof GmbH\s+Musterstraße 1\s+12345 Musterstadt/)
+    expect(text).toContain('Kundennummer 10001')
   })
 
   it('states that it is not an invoice, in the words of the Jurisdiction', async () => {
@@ -387,6 +419,7 @@ describe('the sender block, the logo and the footer of a Charging Receipt', () =
     const text = await textOf(
       await renderChargingReceiptPdf({
         ...document,
+        ...toCustomer,
         issuer: {
           ...document.issuer,
           nameLine2: 'Inh. Max Muster',
@@ -407,16 +440,8 @@ describe('the sender block, the logo and the footer of a Charging Receipt', () =
   })
 
   it('prints the logo of the Operator', async () => {
-    // A PNG of one pixel.
-    const data = Buffer.from(
-      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-      'base64',
-    )
-    const without = await renderChargingReceiptPdf(document)
-    const withLogo = await renderChargingReceiptPdf({
-      ...document,
-      logo: { mediaType: 'image/png', data },
-    })
+    const without = await renderChargingReceiptPdf({ ...document, ...toCustomer })
+    const withLogo = await renderChargingReceiptPdf({ ...document, ...toCustomer, logo })
 
     expect(without.includes('/Subtype /Image')).toBe(false)
     expect(withLogo.includes('/Subtype /Image')).toBe(true)
@@ -433,7 +458,9 @@ describe('an English Charging Receipt', () => {
     expect(text).toContain('Customer Number 10001')
     expect(text).toContain('Receipt Period 1 Dec 2026 – 31 Dec 2026')
     expect(text).toContain('Vehicle K-EM 1234 E')
-    expect(text).toContain('Employer Beispiel AG Werkstraße 5 50667 Köln')
+    expect(text).toContain(
+      'Issuer Ladepark Musterhof GmbH, Musterstraße 1, 12345 Musterstadt (Customer Number 10001)',
+    )
     expect(text).toContain(
       '11 Dec 2026, 04:13 11 Dec 2026, 05:43 SIM-16 Testkarte Blau 1,500.000 1,507.250 7.250 €0.34 €2.47',
     )

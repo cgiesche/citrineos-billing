@@ -18,7 +18,8 @@ const german = {
   date: 'Belegdatum',
   period: 'Belegzeitraum',
   vehicle: 'Fahrzeug',
-  employer: 'Arbeitgeber',
+  /** Names the Operator where it is not the sender. */
+  issuer: 'Aussteller',
   /** What the lines of a calendar month add up to; the month comes written out. */
   subtotal: (month: string) => `Zwischensumme ${month}`,
   totalQuantity: 'Gesamtmenge',
@@ -42,7 +43,7 @@ const english: ChargingReceiptTexts = {
   date: 'Receipt date',
   period: 'Receipt Period',
   vehicle: 'Vehicle',
-  employer: 'Employer',
+  issuer: 'Issuer',
   subtotal: (month) => `Subtotal ${month}`,
   totalQuantity: 'Total quantity',
   total: 'Total',

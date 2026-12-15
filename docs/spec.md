@@ -340,19 +340,21 @@ No Charging Receipt is derived from or refers to an Invoice. A Customer who pays
 
 **Lifecycle**: Draft → issued → withdrawn. No payment status.
 
-**Mandatory for Issue**: Operator name and address, Customer name, vehicle reference. Customer address and employer text are optional.
+**Mandatory for Issue**: Operator name and address, Customer name, vehicle reference. Customer address and employer are optional; an employer address needs an employer name.
+
+**Addressing** (ADR 0012): where the Assignment names an employer, the Charging Receipt goes from the Customer (sender block) to the employer (address field), and a header line "Aussteller" / "Issuer" names the Operator with its address and the Customer Number. Without an employer it goes from the Operator to the Customer. The addressing is derived, never stored. The Operator is the issuer and the Customer receives the Delivery either way.
 
 **Content**
 
 - Title "Ladebeleg" / "Charging Receipt", number, date, Receipt Period.
-- Operator as issuer with name and address and **no** tax number. Customer name and address. The Customer Number, in the header block beside number and date, frozen at Issue; a replacement after a Withdrawal prints it too. Vehicle reference and employer text from the Assignment.
+- Operator as issuer with name and address and **no** tax number. Customer name and address. The Customer Number, in the header block beside number and date, frozen at Issue; a replacement after a Withdrawal prints it too. Vehicle reference and employer from the Assignment.
 - The not-an-invoice statement (section 13.4).
 - One line per Transaction: start and end time, Station name, the Authorization's label, start and end meter reading, kWh to 3 decimals, price per kWh, gross amount. No Location address. Transactions with 0 kWh produce no line.
 - A subtotal per calendar month when the period covers several months.
 - Once per Station: meter serial number and disclosure text, as on an Invoice.
 - The Cost Basis block (section 13.4). With quantity only there is no price column, no amounts and no money total.
 - No VAT rate or amount anywhere.
-- Sender block, logo and footer text from Operator master data, as on an Invoice. No bank details, no payment block and no Customer Reference.
+- Footer text from Operator master data, as on an Invoice. Logo and contact details of the Operator too, but only where the Operator is the sender. No bank details, no payment block and no Customer Reference.
 - On a replacement: "replaces Charging Receipt no. X of date Y".
 
 **Withdrawal**: the only correction. A User withdraws an issued Charging Receipt with a mandatory reason, which releases its Transactions. There is no cancellation document and there are no negative lines. The withdrawn receipt stays stored, readable and downloadable, marked as withdrawn. A Withdrawal sends no email. A later change to the Assignment or to the household price only raises a Discrepancy on an issued receipt (section 5.9).

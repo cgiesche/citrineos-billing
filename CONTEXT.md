@@ -13,7 +13,7 @@ A person who logs in and acts for the Operator; every User may do everything, an
 _Avoid_: Admin, account, staff, operator (for the person)
 
 **Customer**:
-A private person or a business the Operator issues billing documents to; it is always the recipient of the document. A company-car driver is the Customer, their employer is not.
+A private person or a business whose Transactions the Operator's billing documents state. It is the recipient of every document but a Charging Receipt addressed to an employer, where it is the sender. A company-car driver is the Customer, their employer is not.
 _Avoid_: Client, account, user, vehicle owner
 
 **Customer Number** (Kundennummer):
@@ -123,6 +123,10 @@ _Avoid_: Open Transaction, pending, unbilled
 **Charging Receipt** (Ladebeleg):
 A non-invoice statement of the Transactions of one receipt-only Assignment, valued by its Cost Basis; it never creates a receivable, shows no VAT and has its own number range. Its typical use is submission to an employer for reimbursement, but it is available in every Jurisdiction and bound to no purpose. A Transaction is on at most one Charging Receipt that is a Draft or issued and not withdrawn.
 _Avoid_: Receipt (unqualified), Beleg, expense report
+
+**Sender and Recipient** (Absender, Empfänger):
+From whom and to whom a Charging Receipt is addressed, derived from whether the Assignment names an employer: with one, from the Customer to the employer; without one, from the Operator to the Customer. Neither says who issues it, which is always the Operator, nor whom a Delivery goes to, which is the Customer.
+_Avoid_: Issuer (for the sender), Customer (for the recipient)
 
 **Receipt Period** (Belegzeitraum):
 The span of whole days a Charging Receipt covers, by default the previous calendar month and never crossing a boundary the Jurisdiction sets (in Germany the calendar year); a Transaction belongs to the period its start day falls in. Billing Period is for Invoices only.

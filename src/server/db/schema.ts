@@ -891,7 +891,7 @@ export type FrozenIssuer = FrozenParty & {
  * empty. A Charging Receipt issued before the contact person was frozen holds
  * none.
  */
-export type FrozenRecipient = FrozenParty & {
+export type FrozenCustomer = FrozenParty & {
   customerNumber: number
   /** Of a business: its contact person; empty for none. */
   contactPerson?: string
@@ -955,7 +955,7 @@ export const chargingReceipts = pgTable(
     issuer: jsonb('issuer').$type<FrozenIssuer>(),
     /** The Operator's logo at Issue, where there was one. */
     logoId: uuid('logo_id').references(() => logos.id),
-    recipient: jsonb('recipient').$type<FrozenRecipient>(),
+    customer: jsonb('customer').$type<FrozenCustomer>(),
     // Of the Assignment at Issue. The employer is empty where it names none.
     vehicleReference: text('vehicle_reference'),
     employerName: text('employer_name'),
@@ -998,8 +998,8 @@ export const chargingReceipts = pgTable(
     check(
       'charging_receipts_state_check',
       sql`CASE ${t.state}
-        WHEN 'draft' THEN num_nonnulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.language}, ${t.issuer}, ${t.logoId}, ${t.recipient}, ${t.vehicleReference}, ${t.employerName}, ${t.employerAddress}, ${t.costBasis}, ${t.stations}, ${t.totalCents}, ${t.overridesUsed}, ${t.pdf}, ${t.pdfSha256}) = 0
-        ELSE num_nulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.language}, ${t.issuer}, ${t.recipient}, ${t.vehicleReference}, ${t.employerName}, ${t.employerAddress}, ${t.costBasis}, ${t.stations}, ${t.overridesUsed}, ${t.pdf}, ${t.pdfSha256}) = 0
+        WHEN 'draft' THEN num_nonnulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.language}, ${t.issuer}, ${t.logoId}, ${t.customer}, ${t.vehicleReference}, ${t.employerName}, ${t.employerAddress}, ${t.costBasis}, ${t.stations}, ${t.totalCents}, ${t.overridesUsed}, ${t.pdf}, ${t.pdfSha256}) = 0
+        ELSE num_nulls(${t.number}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.jurisdiction}, ${t.timeZone}, ${t.currency}, ${t.language}, ${t.issuer}, ${t.customer}, ${t.vehicleReference}, ${t.employerName}, ${t.employerAddress}, ${t.costBasis}, ${t.stations}, ${t.overridesUsed}, ${t.pdf}, ${t.pdfSha256}) = 0
       END`,
     ),
   ],

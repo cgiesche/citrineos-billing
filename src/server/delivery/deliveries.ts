@@ -174,7 +174,7 @@ export function deliveriesOf(db: Database, { now, jurisdiction, mailer }: Option
         language: chargingReceipts.language,
         periodFrom: chargingReceipts.periodFrom,
         periodTo: chargingReceipts.periodTo,
-        recipient: chargingReceipts.recipient,
+        customer: chargingReceipts.customer,
         withdrawnAt: chargingReceipts.withdrawnAt,
         customerName: customers.name,
         customerEmail: customers.email,
@@ -196,7 +196,7 @@ export function deliveriesOf(db: Database, { now, jurisdiction, mailer }: Option
         : row.customerArchivedAt
           ? 'customerArchived'
           : null,
-      customerName: row.recipient?.name ?? row.customerName,
+      customerName: row.customer?.name ?? row.customerName,
       customerEmail: row.customerEmail,
       content: {
         type: 'chargingReceipt',

@@ -1,12 +1,13 @@
 import type { Content, TableCell } from 'pdfmake'
 import pdfmake from 'pdfmake'
 import type { Language } from '../../shared/i18n/index.ts'
+import { receiptAddressing } from '../../shared/receipt-addressing.ts'
 import type { Day, Period } from '../billing/rules.ts'
 import type {
   FrozenCostBasis,
+  FrozenCustomer,
   FrozenIssuer,
   FrozenReceiptStation,
-  FrozenRecipient,
 } from '../db/schema.ts'
 import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
 import type { MonthlySubtotal } from '../receipts/receipt-lines.ts'
@@ -44,12 +45,12 @@ export type ChargingReceiptDocument = {
   timeZone: string
   /** On a replacement: the withdrawn Charging Receipt it replaces. */
   replaces: { number: string; issuedOn: Day } | null
-  /** The Operator's master data: sender block and footer text come from it. */
+  /** The Operator's master data. The footer text comes from it, and the sender block unless the employer is addressed. */
   issuer: FrozenIssuer
-  /** The Operator's logo, where there is one. */
+  /** The Operator's logo, where there is one; printed only where the Operator is the sender. */
   logo: Logo | null
-  recipient: FrozenRecipient
-  // Of the Assignment. The employer is empty where it names none.
+  customer: FrozenCustomer
+  // Of the Assignment. The employer is empty where it names none, and is the one addressed where it does (ADR 0012).
   vehicleReference: string
   employerName: string
   employerAddress: string
@@ -150,6 +151,11 @@ export function renderChargingReceiptPdf(document: ChargingReceiptDocument): Pro
   const plainPrice = new Intl.NumberFormat(locale, priceDigits)
   const address = (party: Parameters<typeof addressLines>[0]) =>
     addressLines(party, legal.homeCountry, document.language)
+  const addressing = receiptAddressing(document)
+  const recipientLines =
+    addressing.to === 'employer'
+      ? [addressing.recipient.name, addressing.recipient.address].filter(Boolean)
+      : address(addressing.recipient)
   const isDraft = document.number === null
   // With quantity only there is no price column, no amount and no money total.
   const withPrices = costBasis.method !== 'quantityOnly'
@@ -159,19 +165,17 @@ export function renderChargingReceiptPdf(document: ChargingReceiptDocument): Pro
     ...(document.issuedOn === null
       ? []
       : [[texts.date, day(document.issuedOn)] as [string, string]]),
-    [shared.customerNumber, String(document.recipient.customerNumber)],
+    // Where the Operator is not the sender, this names it as the issuer, with the Customer Number it gave.
+    addressing.to === 'employer'
+      ? [
+          texts.issuer,
+          `${address(issuer).join(', ')} (${shared.customerNumber} ${document.customer.customerNumber})`,
+        ]
+      : [shared.customerNumber, String(document.customer.customerNumber)],
     [texts.period, `${day(document.period.from)} – ${day(document.period.to)}`],
     ...(document.vehicleReference === ''
       ? []
       : [[texts.vehicle, document.vehicleReference] as [string, string]]),
-    ...(document.employerName === '' && document.employerAddress === ''
-      ? []
-      : [
-          [
-            texts.employer,
-            [document.employerName, document.employerAddress].filter(Boolean).join('\n'),
-          ] as [string, string],
-        ]),
   ]
 
   const right = (text: string): TableCell => ({ text, alignment: 'right' })
@@ -281,15 +285,15 @@ export function renderChargingReceiptPdf(document: ChargingReceiptDocument): Pro
   const content: Content = [
     {
       columns: [
-        { width: '*', text: address(document.recipient).join('\n'), margin: [0, 60, 0, 0] },
+        { width: '*', text: recipientLines.join('\n'), margin: [0, 60, 0, 0] },
         {
           width: 200,
           stack: [
-            ...(document.logo
+            ...(document.logo && addressing.to === 'customer'
               ? [{ ...logoImage(document.logo), margin: [0, 0, 0, 8] as Margin }]
               : []),
-            { text: address(issuer).join('\n') },
-            ...(contact.length > 0
+            { text: address(addressing.sender).join('\n') },
+            ...(contact.length > 0 && addressing.to === 'customer'
               ? [{ text: contact.join('\n'), margin: [0, 4, 0, 0] as Margin }]
               : []),
           ],

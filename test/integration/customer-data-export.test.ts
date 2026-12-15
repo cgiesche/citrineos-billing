@@ -357,7 +357,7 @@ describe('the per-Customer data export', () => {
         receiptPeriod: { from: '2026-12-01', to: '2026-12-31' },
         issuedOn: '2027-01-20',
         totalCents: 250,
-        recipient: { customerNumber: 10001, name: 'Anna Beispiel' },
+        customer: { customerNumber: 10001, name: 'Anna Beispiel' },
         vehicleReference: 'K-AB 1234 E',
         costBasisMethod: 'officialPrice',
         withdrawnAt: null,
