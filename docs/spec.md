@@ -185,8 +185,9 @@ Tickets: [CitrineOS data access surface](https://github.com/cgiesche/citrineos-b
 - The list of Authorizations: token, type, status and the CitrineOS name. CitrineOS has no name column; by convention the name is an entry of type `name` in the `additionalInfo` list. The sync takes the first such entry that is not blank, trimmed; anything else counts as no CitrineOS name.
 - Stations: name, protocol, meter serial number.
 - The raw token of a Transaction without an Authorization: from the Station's `TransactionEvent` messages in CitrineOS's log of OCPP messages, the only place CitrineOS records it (UA-1). The log is not relied on: a token it no longer holds is not copied, and one already copied stays.
-- Station name, meter serial number and Location data on a Transaction follow CitrineOS until Issue freezes them on the document.
+- Station name, meter serial number and Location data on a Transaction follow CitrineOS until Issue freezes them on the document. A later change reaches future documents only and raises nothing on issued ones (ADR 0013). When CitrineOS no longer holds the Station or the Location of a Transaction, the copy keeps what it last knew of it.
 - Meter readings by protocol:
+  - Which of the two applies follows from the records of the Transaction, not from the protocol its Station speaks now.
   - OCPP 1.6: from the Station's start and stop records. Verified on the live instance.
   - OCPP 2.0.1: the first and last energy register value of the Transaction, from its meter values (UA-2, confirmed with a simulated Station). A Transaction whose readings cannot be determined is a Held Transaction.
 - Facts about the source data the adapter must respect: CitrineOS mixes units (`Transactions.meterStart` in kWh, start and stop records and meter values in Wh); `timeSpentCharging` is the duration, not charging time, and is not used; `Evses.evseId` is not an EVSE ID in the public format and is not printed.
@@ -196,7 +197,7 @@ Tickets: [CitrineOS data access surface](https://github.com/cgiesche/citrineos-b
 Every poll compares each Transaction still present in CitrineOS with its copy, across every copied field.
 
 - Not on an issued document: the copy is updated and any Draft re-prices. A Transaction on a Draft that becomes a Held Transaction stays there as a blocked line; one that drops to zero quantity leaves the Draft (section 5.1).
-- On an issued document: the document stays untouched. The change raises a Discrepancy with old and new values (section 5.9), and the Operator decides whether to cancel and reissue, withdraw and replace, or acknowledge (UA-3).
+- On an issued document: the document stays untouched. The change raises a Discrepancy with old and new values (section 5.9), and the Operator decides whether to cancel and reissue, withdraw and replace, or acknowledge (UA-3). A change to the Station (id, name, meter serial number) or to its Location raises nothing: it counts for future documents only (ADR 0013).
 - Gone from CitrineOS (retention drop, deletion): the copy stays, with no warning.
 
 ### 3.5 Failure and schema drift
@@ -377,11 +378,11 @@ A Discrepancy is a recorded difference between a line of an issued document and 
 
 **Raised by exactly three causes:**
 
-1. A sync changes a copied field of a Transaction on an issued document (section 3.4).
+1. A sync changes a copied field of a Transaction on an issued document (section 3.4), other than those that describe the Station or its Location.
 2. An Assignment or Exemption change after which the Transaction would no longer belong to the document's Customer, Assignment or Billing Mode.
 3. A household price change that covers the start day of a line on an issued Charging Receipt.
 
-Not a cause: Tariff and Price Version changes, Customer master data, Labels, Overrides.
+Not a cause: changes to a Station or its Location (ADR 0013), Tariff and Price Version changes, Customer master data, Labels, Overrides.
 
 **Shown** as a badge on the document in the document list (with a filter), as a section on the document's detail page listing each Discrepancy with old and new value, and as the count tile "Documents to check" on the Overview.
 
@@ -797,7 +798,7 @@ When a check contradicts the reasoning: if the decided behaviour still holds, th
 | --- | --- | --- | --- |
 | **UA-1** Transactions without an Authorization | A Transaction started with a token unknown to CitrineOS is stored with no Authorization link, and the raw token is readable from the Transaction's event or start record. **Checked: holds in part.** An OCPP 2.0.1 Transaction is stored with no Authorization link. Its token is on no record of the Transaction; CitrineOS holds it only in its log of OCPP messages. An OCPP 1.6 start with an unknown token is refused and stored as no Transaction at all. | The adapter reads the row differently. The behaviour holds either way: an Unassigned Transaction that can only be dismissed. **OCPP 2.0.1: it holds.** The adapter takes the token from the log of OCPP messages, asked only when such a Transaction is there; a token once copied stays, and where the log does not hold it the Transaction is listed without a token. **OCPP 1.6: there is no Transaction** for the behaviour to apply to; the question is back with the Operator in [OCPP 1.6 starts with a token unknown to CitrineOS leave no Transaction](https://github.com/cgiesche/citrineos-billing/issues/69). | Fixture capture: provoke one with a station simulator and record the Hasura response. **Done.** |
 | **UA-2** OCPP 2.0.1 meter readings | The start and end readings are the first and last energy register value of the Transaction, reachable through Hasura. **Checked: holds.** The values are the Transaction's meter values, in the unit the Station sent. | Readings cannot be determined and the Transaction is a Held Transaction that can only be dismissed. If register values are not reachable at all, the case goes back to the Operator. **They are reachable; nothing went back.** | Fixture capture with a simulated 2.0.1 Station. **Done.** A simulator shows where CitrineOS puts the values, not what a real Station reports. |
-| **UA-3** Changes after Issue | Comparing every copied field detects whatever CitrineOS changes on a finished Transaction, without knowing which changes it makes. | The mark fires too often or not at all. Documents stay untouched in either case; noise is adjusted after the first real months. | Adapter tests with altered copies of the fixtures. |
+| **UA-3** Changes after Issue | Comparing every copied field but those of the Station and its Location (ADR 0013) detects whatever CitrineOS changes on a finished Transaction, without knowing which changes it makes. | The mark fires too often or not at all. Documents stay untouched in either case; noise is adjusted after the first real months. | Adapter tests with altered copies of the fixtures. |
 
 ### 19.2 Legal and tax
 

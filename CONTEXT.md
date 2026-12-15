@@ -153,7 +153,7 @@ A single Transaction the Operator has explicitly excluded from all documents, wi
 _Avoid_: Deleted, ignored, cancelled
 
 **Discrepancy** (Abweichung):
-A recorded difference between an issued document and the current data, raised when a sync changes a Transaction on it, when an Assignment or Exemption change takes a Transaction away from it, or when the household price behind a Charging Receipt line changes. It never changes the document; it ends when the document is cancelled or withdrawn, when the data matches again, or when the Operator acknowledges it.
+A recorded difference between an issued document and the current data, raised when a sync changes a Transaction on it, when an Assignment or Exemption change takes a Transaction away from it, or when the household price behind a Charging Receipt line changes. A change to a Station or its Location raises none. It never changes the document; it ends when the document is cancelled or withdrawn, when the data matches again, or when the Operator acknowledges it.
 _Avoid_: Flag, mark, changed after Issue, warning, conflict
 
 **Retention Period** (Aufbewahrungsfrist):

@@ -254,9 +254,6 @@ const tokenOfMessage = z.object({
   transactionInfo: z.object({ transactionId: z.string() }),
 })
 
-const OCPP_1_6 = 'ocpp1.6'
-const OCPP_2_0_1 = 'ocpp2.0.1'
-
 export function citrineosAdapter(transport: GraphqlTransport): CitrineosReader {
   const ask = async <T>(query: string, shape: z.ZodType<T>): Promise<T> => {
     const answer = await transport(query)
@@ -329,25 +326,21 @@ export function citrineosAdapter(transport: GraphqlTransport): CitrineosReader {
         transactions: Transactions.map((row) => {
           const station = row.stationId === null ? undefined : stations.get(row.stationId)
           const location = row.locationId === null ? undefined : locations.get(row.locationId)
+          // The records of the Transaction itself say where its readings are, never the
+          // protocol of its Station: that is what the Station speaks now, and it may have
+          // been upgraded or deleted since.
           // OCPP 1.6: the readings are on the Station's start and stop records.
-          // CitrineOS blanks the Station of a Transaction when the Station is deleted;
-          // a start record then still says that it was an OCPP 1.6 one.
-          const hasStartAndStopRecords = station
-            ? station.protocol === OCPP_1_6
-            : row.StartTransaction != null
-          // OCPP 2.0.1: the readings are the first and the last energy register value
-          // among the meter values the Station sent with the events of the Transaction.
-          // The meter values of an OCPP 1.6 Transaction came with no event: they are
-          // samples in between and never its readings.
-          const hasEvents = station ? station.protocol === OCPP_2_0_1 : !hasStartAndStopRecords
-          const readings = hasStartAndStopRecords
-            ? {
-                meterStartWh: wholeWh(row.StartTransaction?.meterStart),
-                meterStopWh: wholeWh(row.StopTransaction?.meterStop),
-              }
-            : hasEvents
-              ? registerReadings(row.MeterValues.filter((sent) => sent.transactionEventId !== null))
-              : { meterStartWh: null, meterStopWh: null }
+          // OCPP 2.0.1: they are the first and the last energy register value among the
+          // meter values the Station sent with the events of the Transaction. The meter
+          // values of an OCPP 1.6 Transaction came with no event: they are samples in
+          // between and never its readings.
+          const readings =
+            row.StartTransaction || row.StopTransaction
+              ? {
+                  meterStartWh: wholeWh(row.StartTransaction?.meterStart),
+                  meterStopWh: wholeWh(row.StopTransaction?.meterStop),
+                }
+              : registerReadings(row.MeterValues.filter((sent) => sent.transactionEventId !== null))
           return {
             citrineosId: row.id,
             transactionId: row.transactionId,

@@ -485,6 +485,35 @@ describe('changes CitrineOS makes after the import', () => {
     await api.mutate('invoices.issue', { id: draft.id })
   })
 
+  it('keep the Station and the Location of a Transaction when CitrineOS has deleted them', async () => {
+    const before = await storedCopy(ocpp201)
+    expect(before).toMatchObject({ stationName: 'SIM-201', citrineosStationId: 3 })
+    expect(before?.locationName).not.toBeNull()
+    const row = tables.Transactions.find((each) => each.transactionId === ocpp201) as Row
+    const { stationId, locationId } = row
+    Object.assign(row, { stationId: null, locationId: null })
+
+    await api.mutate('sync.run')
+
+    expect(await storedCopy(ocpp201)).toEqual(before)
+    Object.assign(row, { stationId, locationId })
+  })
+
+  it('let a single part of the Location be cleared', async () => {
+    const location = tables.Locations[0] as Row
+    const { postalCode } = location
+    location.postalCode = null
+
+    await api.mutate('sync.run')
+
+    expect(await storedCopy(ocpp201)).toMatchObject({
+      locationPostalCode: null,
+      locationName: location.name,
+    })
+    location.postalCode = postalCode
+    await api.mutate('sync.run')
+  })
+
   it('leave the copy of a Transaction on an issued document untouched', async () => {
     const before = await storedCopy('1')
     Object.assign(plain, {

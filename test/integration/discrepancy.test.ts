@@ -40,6 +40,7 @@ function winterCitrineos() {
   tables.Transactions.push(december)
   return {
     reader: citrineosAdapter(fakeHasura('2.1.0', tables).transport),
+    tables,
     december,
     /** CitrineOS holds another end reading and total for the Transaction of 20 December. */
     correct(kwh: number) {
@@ -197,6 +198,51 @@ describe('a Discrepancy on an issued Invoice', () => {
 
     expect(await discrepancies()).toEqual([])
     expect(await badge()).toBe(0)
+  })
+
+  it('is not raised by any change to the Station or its Location, nor by their deletion', async () => {
+    const before = await invoice()
+    const pdfBefore = await pdf()
+    const { tables } = citrineos
+    const held = structuredClone({
+      stations: tables.ChargingStations,
+      locations: tables.Locations,
+      transactions: tables.Transactions,
+    })
+    for (const station of tables.ChargingStations) {
+      Object.assign(station, {
+        ocppConnectionName: `NEU-${station.id}`,
+        meterSerialNumber: 'M-NEU',
+        protocol: 'ocpp2.0.1',
+      })
+    }
+    for (const location of tables.Locations) {
+      Object.assign(location, {
+        name: 'Neuer Hof',
+        address: 'Neue Straße 2',
+        postalCode: '99999',
+        city: 'Neustadt',
+        country: 'AT',
+      })
+    }
+    await sync()
+    expect(await invoice()).toEqual(before)
+
+    // CitrineOS blanks the Station of a Transaction when the Station is deleted.
+    tables.ChargingStations = []
+    tables.Locations = []
+    for (const row of tables.Transactions) Object.assign(row, { stationId: null, locationId: null })
+    await sync()
+    expect(await invoice()).toEqual(before)
+    expect((await pdf()).equals(pdfBefore)).toBe(true)
+
+    tables.ChargingStations = held.stations
+    tables.Locations = held.locations
+    for (const [index, row] of tables.Transactions.entries()) {
+      const { stationId, locationId } = held.transactions[index] ?? {}
+      Object.assign(row, { stationId, locationId })
+    }
+    await sync()
   })
 
   describe('when a sync finds a copied field of a Transaction on it changed (UA-3)', () => {

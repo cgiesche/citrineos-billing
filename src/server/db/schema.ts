@@ -1132,7 +1132,7 @@ export const discrepancies = pgTable(
       { onDelete: 'cascade' },
     ),
     cause: text('cause').$type<DiscrepancyCause>().notNull(),
-    /** What differs: a copied field of the Transaction, `belonging` or `householdPrice`. */
+    /** What differs: a compared field of the Transaction, `belonging` or `householdPrice`. */
     field: text('field').notNull(),
     /** What the document says; absent where it says nothing. */
     oldValue: jsonb('old_value').$type<DiscrepancyValue>(),
