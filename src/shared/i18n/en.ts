@@ -138,6 +138,7 @@ export const en: Messages = {
       'A receipt-only Assignment has no Tariff. Its Transactions are valued by its Cost Basis.',
     assignmentNotReceiptOnly:
       'Only a receipt-only Assignment has a Cost Basis, a vehicle and an employer.',
+    employerNameMissing: 'The address of the employer needs a name. Enter the employer.',
     costBasisMissing: 'A receipt-only Assignment needs a Cost Basis.',
     costBasisMethodUnknown: 'This Cost Basis is not available here.',
     costBasisMethodStart:
@@ -375,6 +376,8 @@ export const en: Messages = {
     vehicleReferenceHint:
       'For example the licence plate. Without it no Charging Receipt can be issued.',
     employerName: 'Employer (optional)',
+    employerNameHint:
+      'With an employer the Charging Receipt is addressed from the Customer to the employer. Without one it is addressed from you to the Customer.',
     employerAddress: 'Address of the employer (optional)',
     detailsTitle: 'Vehicle and employer',
     methodsTitle: 'Cost Basis by period',
@@ -850,7 +853,8 @@ export const en: Messages = {
     number: 'Receipt number',
     date: 'Receipt date',
     vehicle: 'Vehicle',
-    employer: 'Employer',
+    sender: 'Sender',
+    recipient: 'Recipient',
     costBasis: 'Cost Basis',
     statutoryValue: '{{year}}: {{price}} per kWh',
     householdPriceFrom: 'from {{day}}: {{price}} per kWh',

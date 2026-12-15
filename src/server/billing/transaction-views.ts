@@ -135,7 +135,7 @@ export async function transactionViews(
           transactionId: chargingReceiptLines.transactionId,
           state: chargingReceipts.state,
           customerId: customers.id,
-          recipient: chargingReceipts.recipient,
+          customer: chargingReceipts.customer,
           customerName: customers.name,
         })
         .from(chargingReceiptLines)
@@ -146,7 +146,7 @@ export async function transactionViews(
         .innerJoin(assignments, eq(assignments.id, chargingReceipts.assignmentId))
         .innerJoin(customers, eq(customers.id, assignments.customerId))
         .where(not(chargingReceiptLines.released))
-    ).map(({ recipient, ...line }) => [line.transactionId, { ...line, buyer: recipient }]),
+    ).map(({ customer, ...line }) => [line.transactionId, { ...line, buyer: customer }]),
   )
   const restorers = alias(users, 'restorers')
   const dismissed = new Map<string, DismissalView>()

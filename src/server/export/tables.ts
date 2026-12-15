@@ -2,8 +2,8 @@ import type { PriceKind } from '../../shared/price-kind.ts'
 import type { Day, Period } from '../billing/rules.ts'
 import type {
   FrozenBuyer,
+  FrozenCustomer,
   FrozenLocation,
-  FrozenRecipient,
   VatBreakdownEntry,
 } from '../db/schema.ts'
 
@@ -130,7 +130,7 @@ export type ExportReceipt = {
   issuedOn: Day
   /** The Receipt Period. */
   period: Period
-  recipient: FrozenRecipient
+  customer: FrozenCustomer
   vehicleReference: string
   employerName: string
   employerAddress: string
@@ -572,7 +572,7 @@ export const receiptTable: Table<ExportReceipt> = {
       en: 'Last day of the Receipt Period.',
       value: (row) => row.period.to,
     },
-    ...customerColumns<ExportReceipt>((row) => row.recipient),
+    ...customerColumns<ExportReceipt>((row) => row.customer),
     {
       name: 'vehicle_reference',
       de: 'Fahrzeugangabe (z. B. das Kennzeichen), wie auf dem Ladebeleg.',

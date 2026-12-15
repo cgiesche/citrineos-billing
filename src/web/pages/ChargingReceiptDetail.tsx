@@ -15,6 +15,7 @@ import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
 import { rememberIssued } from '@/lib/just-issued'
 import { useFailureText } from '@/lib/refusal'
+import { receiptAddressing } from '../../shared/receipt-addressing.ts'
 import { NotFound } from './NotFound.tsx'
 
 /**
@@ -72,6 +73,7 @@ export function ChargingReceiptDetail({
   if (!receipt.data) return <p className="text-sm text-muted-foreground">{t('app.loading')}</p>
   const { data } = receipt
   const isDraft = data.state === 'draft'
+  const addressing = receiptAddressing({ ...data, issuer: data.operator })
   const blocked = data.issueBlockedBy.length > 0
   // With quantity only there is no price column, no amount and no money total.
   const withPrices = data.costBasis.method !== 'quantityOnly'
@@ -229,9 +231,13 @@ export function ChargingReceiptDetail({
           )}
           <dt className="text-muted-foreground">{t('chargingReceipts.vehicle')}</dt>
           <dd>{data.vehicleReference || '–'}</dd>
-          <dt className="text-muted-foreground">{t('chargingReceipts.employer')}</dt>
+          <dt className="text-muted-foreground">{t('chargingReceipts.sender')}</dt>
+          <dd>{addressing.sender.name || '–'}</dd>
+          <dt className="text-muted-foreground">{t('chargingReceipts.recipient')}</dt>
           <dd className="whitespace-pre-line">
-            {[data.employerName, data.employerAddress].filter(Boolean).join('\n') || '–'}
+            {addressing.to === 'employer'
+              ? [addressing.recipient.name, addressing.recipient.address].filter(Boolean).join('\n')
+              : addressing.recipient.name || '–'}
           </dd>
           <dt className="text-muted-foreground">{t('chargingReceipts.costBasis')}</dt>
           <dd>

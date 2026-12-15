@@ -47,9 +47,9 @@ import {
   customers,
   dismissals,
   type FrozenCostBasis,
+  type FrozenCustomer,
   type FrozenIssuer,
   type FrozenReceiptStation,
-  type FrozenRecipient,
   invoiceLines,
   type OverrideUse,
   stations,
@@ -154,7 +154,7 @@ export type ChargingReceiptView = {
   /** The document language of the Customer as of now on a Draft, as frozen on an issued one. */
   language: Language
   /** The Customer: as of now on a Draft, as frozen on an issued Charging Receipt. */
-  customer: FrozenRecipient
+  customer: FrozenCustomer
   /** The Operator: as of now on a Draft, as frozen on an issued Charging Receipt. */
   operator: FrozenIssuer
   // Of the Assignment: as of now on a Draft, as frozen on an issued Charging Receipt.
@@ -419,7 +419,7 @@ async function draftContent(db: Db, receipt: ReceiptRow, clock: Instance) {
   const { seller, logo } = await currentOperator(db, language)
   // A Charging Receipt names the Operator without tax identifiers and bank details.
   const { taxIdentifiers: _taxIdentifiers, bank: _bank, ...issuer } = seller
-  const recipient: FrozenRecipient = {
+  const frozenCustomer: FrozenCustomer = {
     customerNumber: customer.customerNumber,
     name: customer.name,
     contactPerson: customer.contactPerson,
@@ -434,7 +434,7 @@ async function draftContent(db: Db, receipt: ReceiptRow, clock: Instance) {
       ['operatorName', 'operatorAddress', 'customerName'] as const,
       [],
       { ...issuer, taxIdentifiers: [] },
-      recipient,
+      frozenCustomer,
     ).flatMap((field) =>
       field === 'operatorName' || field === 'operatorAddress' || field === 'customerName'
         ? [field]
@@ -464,7 +464,7 @@ async function draftContent(db: Db, receipt: ReceiptRow, clock: Instance) {
     language,
     issuer,
     logo,
-    recipient,
+    customer: frozenCustomer,
     vehicleReference: assignment.vehicleReference,
     employerName: assignment.employerName,
     employerAddress: assignment.employerAddress,
@@ -511,7 +511,7 @@ function documentOf(
     replaces: content.replaces,
     issuer: content.issuer,
     logo: content.logo,
-    recipient: content.recipient,
+    customer: content.customer,
     vehicleReference: content.vehicleReference,
     employerName: content.employerName,
     employerAddress: content.employerAddress,
@@ -824,7 +824,7 @@ export function chargingReceiptsOf(db: Database, clock: Instance) {
           issuedBy: null,
           customerId: content.customerId,
           language: content.language,
-          customer: content.recipient,
+          customer: content.customer,
           operator: content.issuer,
           vehicleReference: content.vehicleReference,
           employerName: content.employerName,
@@ -860,8 +860,8 @@ export function chargingReceiptsOf(db: Database, clock: Instance) {
                 .where(eq(users.id, userId))
             )[0]?.displayName
           : undefined
-      const { recipient, issuer: operator, language, costBasis, timeZone } = receipt
-      if (!assignment || !recipient || !operator || !language || !costBasis || !timeZone)
+      const { customer, issuer: operator, language, costBasis, timeZone } = receipt
+      if (!assignment || !customer || !operator || !language || !costBasis || !timeZone)
         throw new Error(`issued Charging Receipt ${id} is incomplete`)
       return {
         ...base,
@@ -869,7 +869,7 @@ export function chargingReceiptsOf(db: Database, clock: Instance) {
         issuedBy: (await nameOf(receipt.issuedBy)) ?? null,
         customerId: assignment.customerId,
         language,
-        customer: recipient,
+        customer,
         operator,
         vehicleReference: receipt.vehicleReference ?? '',
         employerName: receipt.employerName ?? '',
@@ -954,7 +954,7 @@ export function chargingReceiptsOf(db: Database, clock: Instance) {
             issuedAt: receipt.issuedAt,
             assignmentId: receipt.assignmentId,
             customerId: customer.id,
-            customerName: receipt.recipient?.name ?? customer.name,
+            customerName: receipt.customer?.name ?? customer.name,
             customerNumber: customer.customerNumber,
             vehicleReference: receipt.vehicleReference ?? vehicleReference,
             /** Absent with quantity only, which has no money total. */
@@ -1149,7 +1149,7 @@ export function chargingReceiptsOf(db: Database, clock: Instance) {
             language: content.language,
             issuer: content.issuer,
             logoId: content.logo?.id ?? null,
-            recipient: content.recipient,
+            customer: content.customer,
             vehicleReference: content.vehicleReference,
             employerName: content.employerName,
             employerAddress: content.employerAddress,

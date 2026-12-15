@@ -239,7 +239,7 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
         issuedOn: chargingReceipts.issuedOn,
         language: chargingReceipts.language,
         currency: chargingReceipts.currency,
-        recipient: chargingReceipts.recipient,
+        customer: chargingReceipts.customer,
         vehicleReference: chargingReceipts.vehicleReference,
         employerName: chargingReceipts.employerName,
         employerAddress: chargingReceipts.employerAddress,
@@ -296,7 +296,7 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
         language: row.language,
         currency: row.currency,
         /** The Customer as the document froze it at Issue. */
-        recipient: row.recipient,
+        customer: row.customer,
         vehicleReference: row.vehicleReference,
         employerName: row.employerName,
         employerAddress: row.employerAddress,

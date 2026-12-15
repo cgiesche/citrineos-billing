@@ -120,6 +120,8 @@ export const de = {
       'Eine Zuordnung mit der Abrechnungsart „Nur Ladebeleg“ hat keinen Tarif. Ihre Ladevorgänge werden mit der Kostenbasis bewertet.',
     assignmentNotReceiptOnly:
       'Kostenbasis, Fahrzeug und Arbeitgeber gibt es nur bei einer Zuordnung mit der Abrechnungsart „Nur Ladebeleg“.',
+    employerNameMissing:
+      'Zur Anschrift des Arbeitgebers fehlt der Name. Tragen Sie den Arbeitgeber ein.',
     costBasisMissing:
       'Eine Zuordnung mit der Abrechnungsart „Nur Ladebeleg“ braucht eine Kostenbasis.',
     costBasisMethodUnknown: 'Diese Kostenbasis gibt es hier nicht.',
@@ -388,6 +390,8 @@ export const de = {
     vehicleReferenceHint:
       'Zum Beispiel das Kennzeichen. Ohne diese Angabe lässt sich kein Ladebeleg ausstellen.',
     employerName: 'Arbeitgeber (optional)',
+    employerNameHint:
+      'Mit Arbeitgeber geht der Ladebeleg vom Kunden an den Arbeitgeber, ohne von Ihnen an den Kunden.',
     employerAddress: 'Anschrift des Arbeitgebers (optional)',
     detailsTitle: 'Fahrzeug und Arbeitgeber',
     methodsTitle: 'Kostenbasis nach Zeitraum',
@@ -870,7 +874,8 @@ export const de = {
     number: 'Belegnummer',
     date: 'Belegdatum',
     vehicle: 'Fahrzeug',
-    employer: 'Arbeitgeber',
+    sender: 'Absender',
+    recipient: 'Empfänger',
     costBasis: 'Kostenbasis',
     statutoryValue: '{{year}}: {{price}} je kWh',
     householdPriceFrom: 'ab {{day}}: {{price}} je kWh',

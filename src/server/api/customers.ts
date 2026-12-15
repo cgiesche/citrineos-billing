@@ -74,6 +74,11 @@ const receiptDetails = {
   employerAddress: z.string().trim().max(500),
 }
 
+/** A Charging Receipt is addressed to the employer, so an address alone is not enough (ADR 0012). */
+function refuseUnnamedEmployer(details: { employerName: string; employerAddress: string }) {
+  if (details.employerAddress && !details.employerName) refuse('employerNameMissing')
+}
+
 /**
  * The master data of a Customer (spec section 2.1). What only a business has
  * is dropped for a private person: the contact person and the tax identifiers.
@@ -463,6 +468,7 @@ export const assignmentsRouter = router({
       } else if (costBasis || vehicleReference || employerName || employerAddress) {
         return refuse('assignmentNotReceiptOnly')
       }
+      refuseUnnamedEmployer(input)
       const tariffId = await offeredTariff(ctx.db, input.tariffId ?? null)
       return ctx.db.transaction(async (tx) => {
         await refuseArchivedCustomer(tx, input.customerId)
@@ -646,6 +652,7 @@ export const assignmentsRouter = router({
   /** Changes the vehicle reference and the employer of a receipt-only Assignment. */
   setReceiptDetails: procedure.input(id.extend(receiptDetails)).mutation(async ({ ctx, input }) => {
     const { id: assignmentId, ...details } = input
+    refuseUnnamedEmployer(details)
     await ctx.db.transaction(async (tx) => {
       await receiptOnlyAssignment(tx, assignmentId)
       await tx.update(assignments).set(details).where(eq(assignments.id, assignmentId))

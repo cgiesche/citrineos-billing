@@ -88,11 +88,12 @@ function ReceiptDetailFields({
           />
         )}
       </Field>
-      <Field label={t('costBasis.employerName')}>
+      <Field label={t('costBasis.employerName')} hint={t('costBasis.employerNameHint')}>
         {(id) => (
           <Input
             id={id}
             maxLength={200}
+            required={value.employerAddress.trim() !== ''}
             value={value.employerName}
             onChange={(event) => onChange({ ...value, employerName: event.target.value })}
           />
