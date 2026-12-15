@@ -10,6 +10,7 @@ import { Field } from '@/components/Field'
 import { useInvoiceStatusText } from '@/components/InvoiceList'
 import { InvoiceTotals, priceLabels } from '@/components/InvoiceTotals'
 import { PageTitle } from '@/components/PageTitle'
+import { StationOfLine } from '@/components/StationOfLine'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
@@ -135,6 +136,7 @@ export function InvoiceDetail() {
         <DataTable
           empty={t('common.none')}
           columns={[
+            { label: t('transactions.position'), align: 'right' },
             { label: t('transactions.start') },
             { label: t('transactions.end') },
             { label: t('transactions.station') },
@@ -154,12 +156,13 @@ export function InvoiceDetail() {
               : []),
             { label: labels.amount, align: 'right' },
           ]}
-          rows={data.lines.map((line) => ({
+          rows={data.lines.map((line, index) => ({
             key: line.transactionId,
             cells: [
+              index + 1,
               format.time(line.startedAt),
               line.endedAt ? format.time(line.endedAt) : '–',
-              line.stationName,
+              <StationOfLine key="station" line={line} />,
               line.label,
               line.quantity === null ? '–' : format.kwh(line.quantity),
               line.unitPrice === null ? '–' : format.price(line.unitPrice),

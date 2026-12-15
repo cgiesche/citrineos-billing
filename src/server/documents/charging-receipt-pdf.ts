@@ -22,7 +22,7 @@ import {
   logoImage,
   type Margin,
 } from './invoice-pdf.ts'
-import { addressLines, invoiceTexts } from './invoice-texts.ts'
+import { addressLines, invoiceTexts, stationOfLine } from './invoice-texts.ts'
 
 /**
  * The Charging Receipt layout (spec section 5.6): code shipped with the
@@ -71,6 +71,10 @@ export type ChargingReceiptDocumentLine = {
   /** Absent where CitrineOS held no end time. */
   endedAt: Date | null
   stationName: string
+  /** The public EVSE ID, where there is one. */
+  evseId: string | null
+  /** The number of the EVSE, where the Station has several. */
+  evseNumber: number | null
   label: string
   meterStartWh: number
   meterStopWh: number
@@ -191,10 +195,10 @@ export function renderChargingReceiptPdf(document: ChargingReceiptDocument): Pro
   const subtotalRow = (subtotal: MonthlySubtotal): TableCell[] => [
     {
       text: texts.subtotal(monthFormat.format(new Date(`${subtotal.month}-01T00:00:00Z`))),
-      colSpan: 6,
+      colSpan: 7,
       bold: true,
     },
-    ...Array.from({ length: 5 }, () => ''),
+    ...Array.from({ length: 6 }, () => ''),
     { text: kwh.format(subtotal.quantityWh / 1000), alignment: 'right', bold: true },
     ...priceCells('', { text: amountText(subtotal.amountCents), alignment: 'right', bold: true }),
   ]
@@ -207,9 +211,10 @@ export function renderChargingReceiptPdf(document: ChargingReceiptDocument): Pro
         : document.subtotals.find((each) => each.month === month)
     return [
       [
+        right(String(index + 1)),
         time.format(line.startedAt),
         line.endedAt ? time.format(line.endedAt) : '–',
-        line.stationName,
+        stationOfLine(line, shared),
         line.label,
         right(kwh.format(line.meterStartWh / 1000)),
         right(kwh.format(line.meterStopWh / 1000)),
@@ -258,7 +263,7 @@ export function renderChargingReceiptPdf(document: ChargingReceiptDocument): Pro
     ...(issuer.website === '' ? [] : [issuer.website]),
   ]
 
-  /** Each Station once: its name with its meter serial number where it has one, and its disclosure text. */
+  /** Each Station once: its name and its disclosure text. */
   const stationBlock: Content =
     document.stations.length === 0
       ? []
@@ -268,14 +273,7 @@ export function renderChargingReceiptPdf(document: ChargingReceiptDocument): Pro
             { text: shared.stations.title, style: 'heading' },
             ...document.stations.map((station, index) => ({
               margin: [0, index === 0 ? 0 : 6, 0, 0] as Margin,
-              stack: [
-                {
-                  text: station.meterSerialNumber
-                    ? `${station.name}, ${shared.stations.meterSerialNumber(station.meterSerialNumber)}`
-                    : station.name,
-                },
-                { text: legal.disclosureText(station) },
-              ],
+              stack: [{ text: station.name }, { text: legal.disclosureText(station) }],
             })),
           ],
         }
@@ -324,10 +322,11 @@ export function renderChargingReceiptPdf(document: ChargingReceiptDocument): Pro
         headerRows: 1,
         dontBreakRows: true,
         widths: withPrices
-          ? [58, 58, '*', '*', 46, 46, 30, 46, 40]
-          : [58, 58, '*', '*', 52, 52, 40],
+          ? [16, 42, 42, '*', '*', 46, 46, 30, 44, 40]
+          : [16, 48, 48, '*', '*', 52, 52, 40],
         body: [
           [
+            head(columns.position, 'right'),
             head(columns.start),
             head(columns.end),
             head(columns.station),

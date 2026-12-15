@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
 import { InvoiceTotals, priceLabels } from '@/components/InvoiceTotals'
+import { StationOfLine } from '@/components/StationOfLine'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
@@ -237,7 +238,7 @@ export function DraftPane({ id }: { id: string }) {
               cells: [
                 format.time(line.startedAt),
                 line.endedAt ? format.time(line.endedAt) : '–',
-                line.stationName,
+                <StationOfLine key="station" line={line} />,
                 line.label,
                 line.meterStartWh === null ? '–' : format.reading(line.meterStartWh),
                 line.meterStopWh === null ? '–' : format.reading(line.meterStopWh),

@@ -58,6 +58,10 @@ const proposed = (column: AnyColumn) => sql.raw(`excluded."${column.name}"`)
 const unlessStationGone = (column: AnyColumn) =>
   sql`CASE WHEN ${proposed(transactions.stationName)} IS NULL THEN ${column} ELSE ${proposed(column)} END`
 
+/** The same for a column of the EVSE, which can be deleted on its own. */
+const unlessEvseGone = (column: AnyColumn) =>
+  sql`CASE WHEN ${proposed(transactions.citrineosEvseId)} IS NULL THEN ${column} ELSE ${proposed(column)} END`
+
 /**
  * The same for a column of the Location. It is gone when CitrineOS holds no
  * part of it; a single part that was cleared follows CitrineOS.
@@ -180,7 +184,6 @@ async function copy(tx: Db, snapshot: CitrineosSnapshot, now: Date): Promise<Syn
         set: {
           name: proposed(stations.name),
           protocol: proposed(stations.protocol),
-          meterSerialNumber: proposed(stations.meterSerialNumber),
         },
       })
   }
@@ -255,7 +258,9 @@ async function copy(tx: Db, snapshot: CitrineosSnapshot, now: Date): Promise<Syn
           citrineosTotalKwh: transaction.totalKwh,
           stopReason: transaction.stopReason,
           stationName: transaction.stationName,
-          meterSerialNumber: transaction.meterSerialNumber,
+          citrineosEvseId: transaction.evse?.citrineosId ?? null,
+          evseId: transaction.evse?.evseId ?? null,
+          evseNumber: transaction.evse?.number ?? null,
           locationName: transaction.location?.name ?? null,
           locationStreet: transaction.location?.street ?? null,
           locationPostalCode: transaction.location?.postalCode ?? null,
@@ -279,7 +284,9 @@ async function copy(tx: Db, snapshot: CitrineosSnapshot, now: Date): Promise<Syn
           citrineosTotalKwh: proposed(transactions.citrineosTotalKwh),
           stopReason: proposed(transactions.stopReason),
           stationName: unlessStationGone(transactions.stationName),
-          meterSerialNumber: unlessStationGone(transactions.meterSerialNumber),
+          citrineosEvseId: unlessEvseGone(transactions.citrineosEvseId),
+          evseId: unlessEvseGone(transactions.evseId),
+          evseNumber: unlessEvseGone(transactions.evseNumber),
           locationName: unlessLocationGone(transactions.locationName),
           locationStreet: unlessLocationGone(transactions.locationStreet),
           locationPostalCode: unlessLocationGone(transactions.locationPostalCode),

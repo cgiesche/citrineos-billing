@@ -21,6 +21,10 @@ export type ReceiptLineSource = MeterReadings & {
   startedAt: Date
   endedAt: Date | null
   stationName: string
+  /** The public EVSE ID, where there is one. */
+  evseId: string | null
+  /** The number of the EVSE, where the Station has several. */
+  evseNumber: number | null
   /** The Label of the Authorization. */
   label: string
 }

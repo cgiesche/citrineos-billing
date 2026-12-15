@@ -117,6 +117,8 @@ export type InvoiceLineView = {
   startedAt: string
   endedAt: string | null
   stationName: string
+  evseId: string | null
+  evseNumber: number | null
   label: string
   meterStartWh: number | null
   meterStopWh: number | null
@@ -256,13 +258,12 @@ const buyerOf = (customer: typeof customers.$inferSelect): FrozenBuyer => ({
 
 /**
  * The Stations of the lines in the order of the lines, each once with its
- * meter serial number and Location as the Transaction copies hold them, and
- * with its Metering Statement as it is now.
+ * Location as the Transaction copies hold it, and with its Metering Statement
+ * as it is now.
  */
 function stationsOf(
   lines: readonly {
     stationName: string
-    meterSerialNumber: string | null
     meteringStatement: MeteringStatement
     locationName: string | null
     locationStreet: string | null
@@ -282,7 +283,6 @@ function stationsOf(
     ]
     const station: FrozenStation = {
       name: line.stationName,
-      meterSerialNumber: line.meterSerialNumber,
       meteringStatement: line.meteringStatement,
       location: parts.every((part) => part === null)
         ? null
@@ -294,8 +294,7 @@ function stationsOf(
             country: line.locationCountry ?? '',
           },
     }
-    // A Station whose Location or meter serial number changed between two of its
-    // Transactions is named with both.
+    // A Station whose Location changed between two of its Transactions is named with both.
     const key = JSON.stringify(station)
     if (!named.has(key)) named.set(key, station)
   }
@@ -316,7 +315,8 @@ async function draftContent(db: Db, invoice: InvoiceRow, clock: Instance) {
       startedAt: transactions.startedAt,
       endedAt: transactions.endedAt,
       stationName: transactions.stationName,
-      meterSerialNumber: transactions.meterSerialNumber,
+      evseId: transactions.evseId,
+      evseNumber: transactions.evseNumber,
       meteringStatement: stations.meteringStatement,
       locationName: transactions.locationName,
       locationStreet: transactions.locationStreet,
@@ -484,6 +484,8 @@ const lineView = (line: PricedLine): InvoiceLineView => ({
   startedAt: line.startedAt.toISOString(),
   endedAt: line.endedAt?.toISOString() ?? null,
   stationName: line.stationName,
+  evseId: line.evseId,
+  evseNumber: line.evseNumber,
   label: line.label,
   meterStartWh: line.meterStartWh,
   meterStopWh: line.meterStopWh,
@@ -538,6 +540,8 @@ function documentOf(
               startedAt: line.startedAt,
               endedAt: line.endedAt,
               stationName: line.stationName,
+              evseId: line.evseId,
+              evseNumber: line.evseNumber,
               label: line.label,
               meterStartWh: line.meterStartWh,
               meterStopWh: line.meterStopWh,
@@ -887,6 +891,8 @@ export function invoicing(db: Database, clock: Instance) {
           startedAt: line.startedAt?.toISOString() ?? '',
           endedAt: line.endedAt?.toISOString() ?? null,
           stationName: line.stationName ?? '',
+          evseId: line.evseId,
+          evseNumber: line.evseNumber,
           label: line.label ?? '',
           meterStartWh: line.meterStartWh,
           meterStopWh: line.meterStopWh,
@@ -1096,6 +1102,8 @@ export function invoicing(db: Database, clock: Instance) {
               startedAt: line.startedAt,
               endedAt: line.endedAt,
               stationName: line.stationName,
+              evseId: line.evseId,
+              evseNumber: line.evseNumber,
               label: line.label,
               meterStartWh: line.meterStartWh,
               meterStopWh: line.meterStopWh,
@@ -1262,6 +1270,8 @@ export function invoicing(db: Database, clock: Instance) {
               startedAt: line.startedAt,
               endedAt: line.endedAt,
               stationName: line.stationName ?? '',
+              evseId: line.evseId,
+              evseNumber: line.evseNumber,
               label: line.label ?? '',
               meterStartWh: line.meterStartWh,
               meterStopWh: line.meterStopWh,

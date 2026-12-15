@@ -4,7 +4,13 @@ import { loadCitrineosFixture } from './citrineos-fixtures.ts'
 
 type Row = Record<string, unknown>
 type Tables = Record<
-  'Transactions' | 'Authorizations' | 'ChargingStations' | 'Locations' | 'OCPPMessages',
+  | 'Transactions'
+  | 'Authorizations'
+  | 'ChargingStations'
+  | 'Evses'
+  | 'Connectors'
+  | 'Locations'
+  | 'OCPPMessages',
   Row[]
 >
 
@@ -12,10 +18,14 @@ type Tables = Record<
 export function recordedTables(version: string): Tables {
   const rows = (fixture: string, table: string) =>
     structuredClone(loadCitrineosFixture(version, fixture).response.data[table]) as Row[]
+  // The capture recorded them nested below their Stations.
+  const evses = rows('stations', 'ChargingStations').flatMap((station) => station.Evses as Row[])
   return {
     Transactions: rows('transactions', 'Transactions'),
     Authorizations: rows('authorizations', 'Authorizations'),
     ChargingStations: rows('stations', 'ChargingStations'),
+    Evses: evses,
+    Connectors: evses.flatMap((evse) => evse.Connectors as Row[]),
     Locations: rows('locations', 'Locations'),
     OCPPMessages: rows('ocpp-messages', 'OCPPMessages'),
   }

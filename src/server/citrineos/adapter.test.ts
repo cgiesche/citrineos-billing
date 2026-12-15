@@ -55,7 +55,7 @@ describe(`CitrineOS adapter against the fixtures of CitrineOS ${version}`, () =>
       totalKwh: 7.25,
       stopReason: 'Local',
       stationName: 'SIM-16',
-      meterSerialNumber: 'SIM-METER-16-0001',
+      evse: { citrineosId: 1, evseId: null, number: null },
       location: {
         name: 'Musterhof',
         street: 'Musterstraße 1',
@@ -100,6 +100,72 @@ describe(`CitrineOS adapter against the fixtures of CitrineOS ${version}`, () =>
 
       expect((await read(tables)).transactions).toEqual(before.transactions)
     }
+  })
+
+  describe('the EVSE of a Transaction', () => {
+    const evseOf = async (transactionId: string, tables: ReturnType<typeof recordedTables>) =>
+      (await read(tables)).transactions.find((each) => each.transactionId === transactionId)?.evse
+    const ocpp201Id = () =>
+      recordedTables(version).Transactions.find(
+        (row) => row.StartTransaction === null && row.isActive === false,
+      )?.transactionId as string
+
+    it('has its public EVSE ID, with or without separators', async () => {
+      for (const evseId of ['DE*821*E4050*1', 'DE821E40501', ' DE*821*E4050*1 ']) {
+        const tables = recordedTables(version)
+        Object.assign(tables.Evses.find((evse) => evse.id === 1) ?? {}, { evseId })
+
+        expect(await evseOf('1', tables)).toMatchObject({ evseId: evseId.trim(), number: null })
+      }
+    })
+
+    it('has none where CitrineOS holds another text for it', async () => {
+      for (const evseId of ['0b1f2c9e-6f57-4a3c-9a51-2f1f5f0a7c11', '1', 'links', '', null]) {
+        const tables = recordedTables(version)
+        Object.assign(tables.Evses.find((evse) => evse.id === 1) ?? {}, { evseId })
+
+        expect((await evseOf('1', tables))?.evseId).toBeNull()
+      }
+    })
+
+    it('has the number of its connector where an OCPP 1.6 Station has several', async () => {
+      const tables = recordedTables(version)
+      expect((await evseOf('1', tables))?.number).toBeNull()
+
+      // CitrineOS makes one EVSE per connector. The EVSE numbers were typed in and count from 0.
+      Object.assign(tables.Evses.find((evse) => evse.id === 1) ?? {}, { evseTypeId: 0 })
+      tables.Evses.push({ id: 8, stationId: 2, evseTypeId: 1, evseId: null })
+      tables.Connectors.push({ id: 81, stationId: 2, evseId: 8, connectorId: 2 })
+      expect((await evseOf('1', tables))?.number).toBe(1)
+      Object.assign(tables.Transactions.find((row) => row.transactionId === '1') ?? {}, {
+        evseId: 8,
+        connectorId: 81,
+      })
+      expect((await evseOf('1', tables))?.number).toBe(2)
+    })
+
+    it('has its own number where an OCPP 2.0.1 Station has several, not that of its connector', async () => {
+      const tables = recordedTables(version)
+      tables.Evses.push({ id: 9, stationId: 3, evseTypeId: 2, evseId: null })
+      tables.Connectors.push({ id: 90, stationId: 3, evseId: 9, connectorId: 1 })
+      Object.assign(tables.Transactions.find((row) => row.transactionId === ocpp201Id()) ?? {}, {
+        evseId: 9,
+        connectorId: 90,
+      })
+
+      expect(await evseOf(ocpp201Id(), tables)).toEqual({
+        citrineosId: 9,
+        evseId: null,
+        number: 2,
+      })
+    })
+
+    it('is absent when CitrineOS no longer holds it', async () => {
+      const tables = recordedTables(version)
+      tables.Evses = []
+
+      expect(await evseOf('1', tables)).toBeNull()
+    })
   })
 
   it('reads the end reading as missing when CitrineOS holds no stop record', async () => {
@@ -350,7 +416,7 @@ describe(`CitrineOS adapter against the fixtures of CitrineOS ${version}`, () =>
     expect(authorizations[0]?.citrineosName).toBe(expected)
   })
 
-  it('reads the Stations with name, protocol and meter serial number', async () => {
+  it('reads the Stations with name and protocol', async () => {
     const { stations } = await read()
 
     expect(stations).toEqual([
@@ -358,9 +424,8 @@ describe(`CitrineOS adapter against the fixtures of CitrineOS ${version}`, () =>
         citrineosId: 2,
         name: 'SIM-16',
         protocol: 'ocpp1.6',
-        meterSerialNumber: 'SIM-METER-16-0001',
       },
-      { citrineosId: 3, name: 'SIM-201', protocol: 'ocpp2.0.1', meterSerialNumber: null },
+      { citrineosId: 3, name: 'SIM-201', protocol: 'ocpp2.0.1' },
     ])
   })
 
@@ -389,11 +454,11 @@ describe(`what the sync compares, read from altered fixtures of CitrineOS ${vers
   it('reads a renamed Station and a changed meter on its Transactions', async () => {
     const tables = recordedTables(version)
     const station = tables.ChargingStations.find((row) => row.id === 2)
-    if (station) Object.assign(station, { ocppConnectionName: 'HOF-1', meterSerialNumber: 'M-2' })
+    if (station) Object.assign(station, { ocppConnectionName: 'HOF-1' })
 
     const { transactions } = await read(tables)
 
-    expect(plain(transactions)).toMatchObject({ stationName: 'HOF-1', meterSerialNumber: 'M-2' })
+    expect(plain(transactions)).toMatchObject({ stationName: 'HOF-1' })
   })
 
   it('reads changed Location data on its Transactions', async () => {

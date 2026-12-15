@@ -8,6 +8,7 @@ import { DataTable } from '@/components/DataTable'
 import { Dialog } from '@/components/Dialog'
 import { Field } from '@/components/Field'
 import { PageTitle } from '@/components/PageTitle'
+import { StationOfLine } from '@/components/StationOfLine'
 import { useSyncNow } from '@/components/SyncStatus'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
@@ -134,7 +135,7 @@ export function Transactions() {
             cells: [
               format.time(transaction.startedAt),
               transaction.endedAt ? format.time(transaction.endedAt) : '–',
-              transaction.stationName ?? '–',
+              <StationOfLine key="station" line={transaction} />,
               transaction.label ?? transaction.rawToken ?? t('transactions.noAuthorization'),
               transaction.customer ? (
                 <Link

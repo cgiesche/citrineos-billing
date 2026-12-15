@@ -20,7 +20,6 @@ export const stationsRouter = router({
       id: station.id,
       name: station.name,
       protocol: station.protocol,
-      meterSerialNumber: station.meterSerialNumber,
       meteringStatement: station.meteringStatement,
       meteringStatementChangedBy: changedBy,
       meteringStatementChangedAt: station.meteringStatementChangedAt?.toISOString() ?? null,

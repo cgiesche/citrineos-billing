@@ -22,8 +22,7 @@ const dayMs = 24 * 60 * 60 * 1000
 /**
  * The recorded CitrineOS with three finished OCPP 1.6 Transactions of one
  * Authorization, one per day from the day of the recorded one on. The one of
- * the second day is of a second Station, SIM-17, which has no meter serial
- * number.
+ * the second day is of a second Station, SIM-17.
  */
 function testCitrineos() {
   const tables = recordedTables('2.1.0')
@@ -37,7 +36,6 @@ function testCitrineos() {
     ...tables.ChargingStations.find((station) => station.ocppConnectionName === 'SIM-16'),
     id: 77,
     ocppConnectionName: 'SIM-17',
-    meterSerialNumber: null,
   })
   for (const days of [1, 2]) {
     tables.Transactions.push({
@@ -64,7 +62,6 @@ type Station = {
   id: string
   name: string
   protocol: string | null
-  meterSerialNumber: string | null
   meteringStatement: string
   meteringStatementChangedBy: string | null
   meteringStatementChangedAt: string | null
@@ -148,17 +145,11 @@ describe('Stations and their Metering Statements', () => {
   afterAll(() => t.stop())
 
   describe('the list of Stations', () => {
-    it('holds the Stations CitrineOS knows, by name, with protocol and meter serial number', async () => {
-      expect(
-        (await stations()).map(({ name, protocol, meterSerialNumber }) => ({
-          name,
-          protocol,
-          meterSerialNumber,
-        })),
-      ).toEqual([
-        { name: 'SIM-16', protocol: 'ocpp1.6', meterSerialNumber: 'SIM-METER-16-0001' },
-        { name: 'SIM-17', protocol: 'ocpp1.6', meterSerialNumber: null },
-        { name: 'SIM-201', protocol: 'ocpp2.0.1', meterSerialNumber: null },
+    it('holds the Stations CitrineOS knows, by name and with protocol', async () => {
+      expect((await stations()).map(({ name, protocol }) => ({ name, protocol }))).toEqual([
+        { name: 'SIM-16', protocol: 'ocpp1.6' },
+        { name: 'SIM-17', protocol: 'ocpp1.6' },
+        { name: 'SIM-201', protocol: 'ocpp2.0.1' },
       ])
     })
 
@@ -249,14 +240,14 @@ describe('Stations and their Metering Statements', () => {
       const row = citrineos.tables.ChargingStations.find(
         (candidate) => candidate.ocppConnectionName === 'SIM-201',
       )
-      Object.assign(row ?? {}, { meterSerialNumber: 'SIM-METER-201-0001' })
+      Object.assign(row ?? {}, { protocol: 'ocpp2.1' })
       await api.mutate('sync.run')
 
       expect(await station('SIM-17')).toMatchObject({
         meteringStatement: 'conformityAssessedMeter',
       })
       expect(await station('SIM-201')).toMatchObject({
-        meterSerialNumber: 'SIM-METER-201-0001',
+        protocol: 'ocpp2.1',
         meteringStatement: 'notStated',
       })
     })
@@ -284,42 +275,41 @@ describe('Stations and their Metering Statements', () => {
     it('shows on the preview the disclosure text of each Station as its statement is now', async () => {
       const text = await textOf(await pdf(id, 'preview'))
 
-      expect(text).toContain(disclosure.notStated('SIM-16 (Zählernummer SIM-METER-16-0001)'))
+      expect(text).toContain(disclosure.notStated('SIM-16'))
       expect(text).toContain(disclosure.conformityAssessedMeter('SIM-17'))
     })
 
-    it('freezes the Metering Statement and the meter serial number of each Station at Issue', async () => {
+    it('freezes the Metering Statement of each Station at Issue', async () => {
       await api.mutate('invoices.issue', { id })
 
       expect(await frozenStations(id)).toMatchObject([
-        { name: 'SIM-16', meterSerialNumber: 'SIM-METER-16-0001', meteringStatement: 'notStated' },
-        { name: 'SIM-17', meterSerialNumber: null, meteringStatement: 'conformityAssessedMeter' },
+        { name: 'SIM-16', meteringStatement: 'notStated' },
+        { name: 'SIM-17', meteringStatement: 'conformityAssessedMeter' },
       ])
     })
 
-    it('prints, once per Station, the meter serial number beside the name and the disclosure text', async () => {
+    it('prints, once per Station, the name and the disclosure text', async () => {
       const text = await textOf(await pdf(id, 'invoice'))
 
-      expect(text).toContain('SIM-16, Zählernummer SIM-METER-16-0001: Musterhof')
-      expect(text).toContain(disclosure.notStated('SIM-16 (Zählernummer SIM-METER-16-0001)'))
-      // The name alone, and no bracket: CitrineOS has no meter serial number for SIM-17.
+      expect(text).toContain('SIM-16: Musterhof')
+      expect(text).toContain(disclosure.notStated('SIM-16'))
       expect(text).toContain('SIM-17: Musterhof')
       expect(text).toContain(disclosure.conformityAssessedMeter('SIM-17'))
       expect(text.split('Die Energiemengen ergeben sich').length - 1).toBe(2)
     })
 
-    it('keeps what it froze when the Metering Statement or the meter serial number changes afterwards', async () => {
+    it('keeps what it froze when the Metering Statement or the Location changes afterwards', async () => {
       const original = await pdf(id, 'invoice')
       await state('SIM-16', 'signedRecords')
-      const row = citrineos.tables.ChargingStations.find(
-        (candidate) => candidate.ocppConnectionName === 'SIM-17',
-      )
-      Object.assign(row ?? {}, { meterSerialNumber: 'SIM-METER-17-0001' })
+      const [location] = citrineos.tables.Locations
+      const held = { ...location }
+      Object.assign(location ?? {}, { address: 'Neue Straße 2' })
       await api.mutate('sync.run')
+      Object.assign(location ?? {}, held)
 
       expect(await frozenStations(id)).toMatchObject([
-        { name: 'SIM-16', meterSerialNumber: 'SIM-METER-16-0001', meteringStatement: 'notStated' },
-        { name: 'SIM-17', meterSerialNumber: null, meteringStatement: 'conformityAssessedMeter' },
+        { name: 'SIM-16', meteringStatement: 'notStated' },
+        { name: 'SIM-17', meteringStatement: 'conformityAssessedMeter' },
       ])
       expect((await pdf(id, 'invoice')).equals(original)).toBe(true)
     })

@@ -121,6 +121,8 @@ export type ChargingReceiptLineView = {
   startedAt: string
   endedAt: string | null
   stationName: string
+  evseId: string | null
+  evseNumber: number | null
   label: string
   meterStartWh: number | null
   meterStopWh: number | null
@@ -274,9 +276,8 @@ async function purgedReceipt(db: Db, id: string) {
 /** The Stations of the lines in the order of the lines, each once. */
 function stationsOf(lines: readonly FrozenReceiptStation[]): FrozenReceiptStation[] {
   const named = new Map<string, FrozenReceiptStation>()
-  for (const { name, meterSerialNumber, meteringStatement } of lines) {
-    // A Station whose meter serial number changed between two of its Transactions is named with both.
-    const station = { name, meterSerialNumber, meteringStatement }
+  for (const { name, meteringStatement } of lines) {
+    const station = { name, meteringStatement }
     const key = JSON.stringify(station)
     if (!named.has(key)) named.set(key, station)
   }
@@ -325,7 +326,8 @@ async function draftContent(db: Db, receipt: ReceiptRow, clock: Instance) {
       startedAt: transactions.startedAt,
       endedAt: transactions.endedAt,
       stationName: transactions.stationName,
-      meterSerialNumber: transactions.meterSerialNumber,
+      evseId: transactions.evseId,
+      evseNumber: transactions.evseNumber,
       meteringStatement: stations.meteringStatement,
       meterStartWh: transactions.meterStartWh,
       meterStopWh: transactions.meterStopWh,
@@ -482,6 +484,8 @@ const lineView = (line: ValuedLine): ChargingReceiptLineView => ({
   startedAt: line.startedAt.toISOString(),
   endedAt: line.endedAt?.toISOString() ?? null,
   stationName: line.stationName,
+  evseId: line.evseId,
+  evseNumber: line.evseNumber,
   label: line.label,
   meterStartWh: line.meterStartWh,
   meterStopWh: line.meterStopWh,
@@ -526,6 +530,8 @@ function documentOf(
               startedAt: line.startedAt,
               endedAt: line.endedAt,
               stationName: line.stationName,
+              evseId: line.evseId,
+              evseNumber: line.evseNumber,
               label: line.label,
               meterStartWh: line.meterStartWh,
               meterStopWh: line.meterStopWh,
@@ -880,6 +886,8 @@ export function chargingReceiptsOf(db: Database, clock: Instance) {
           startedAt: line.startedAt?.toISOString() ?? '',
           endedAt: line.endedAt?.toISOString() ?? null,
           stationName: line.stationName ?? '',
+          evseId: line.evseId,
+          evseNumber: line.evseNumber,
           label: line.label ?? '',
           meterStartWh: line.meterStartWh,
           meterStopWh: line.meterStopWh,
@@ -1121,6 +1129,8 @@ export function chargingReceiptsOf(db: Database, clock: Instance) {
               startedAt: line.startedAt,
               endedAt: line.endedAt,
               stationName: line.stationName,
+              evseId: line.evseId,
+              evseNumber: line.evseNumber,
               label: line.label,
               meterStartWh: line.meterStartWh,
               meterStopWh: line.meterStopWh,

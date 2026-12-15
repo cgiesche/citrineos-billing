@@ -162,6 +162,20 @@
       "when": 1797343275999,
       "tag": "0022_station_discrepancies",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797345120947,
+      "tag": "0023_evse",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797345121412,
+      "tag": "0024_no_meter_serial_number",
+      "breakpoints": true
     }
   ]
 }

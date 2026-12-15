@@ -141,11 +141,7 @@ export type Jurisdiction = {
 
   /** The measured-value disclosure text of a Station, by its Metering Statement. */
   disclosureText: InEveryLanguage<
-    (station: {
-      name: string
-      meterSerialNumber: string | null
-      meteringStatement: MeteringStatement
-    }) => string
+    (station: { name: string; meteringStatement: MeteringStatement }) => string
   >
 }
 

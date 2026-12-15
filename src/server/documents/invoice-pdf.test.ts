@@ -46,7 +46,6 @@ const document: InvoiceDocument = {
   stations: [
     {
       name: 'SIM-16',
-      meterSerialNumber: null,
       meteringStatement: 'notStated',
       location: {
         name: 'Musterhof',
@@ -63,6 +62,8 @@ const document: InvoiceDocument = {
       startedAt: new Date('2026-12-11T03:13:16Z'),
       endedAt: new Date('2026-12-11T04:43:16Z'),
       stationName: 'SIM-16',
+      evseId: null,
+      evseNumber: null,
       label: 'Testkarte Blau',
       meterStartWh: 1_500_000,
       meterStopWh: 1_507_250,
@@ -75,6 +76,8 @@ const document: InvoiceDocument = {
       startedAt: new Date('2026-12-31T22:30:00Z'),
       endedAt: new Date('2027-01-01T00:10:00Z'),
       stationName: 'SIM-16',
+      evseId: null,
+      evseNumber: null,
       label: '04F6E5D4C3B2A1',
       meterStartWh: 1_507_250,
       meterStopWh: 1_527_250,
@@ -125,6 +128,27 @@ describe('the PDF of an issued Invoice', () => {
     expect(text).toContain('Erika Mustermann')
     expect(text).toContain('Heidestraße 17')
     expect(text).toContain('51147 Köln')
+  })
+
+  it('numbers the lines and names below the Station its EVSE, by its public ID before its number', async () => {
+    const [line, other] = document.lines
+    if (!line || !other) throw new Error('the document has two lines')
+    const text = await textOf(
+      await renderInvoicePdf({
+        ...document,
+        lines: [
+          { ...line, evseId: 'DE*821*E4050*1', evseNumber: 1 },
+          { ...other, evseNumber: 2 },
+          line,
+        ],
+      }),
+    )
+
+    expect(text).toContain('Pos. Beginn Ende')
+    expect(text).toMatch(/ 1 11\.12\.2026,.* 2 31\.12\.2026,.* 3 11\.12\.2026,/s)
+    expect(text).toContain('SIM-16 DE*821*E4050*1')
+    expect(text).toContain('SIM-16 Ladepunkt 2')
+    expect(text).not.toContain('Ladepunkt 1')
   })
 
   it('shows one line per Transaction, with times in the time zone of the instance', async () => {
@@ -407,7 +431,6 @@ describe('the Stations of an Invoice', () => {
         station,
         {
           name: 'SIM-17',
-          meterSerialNumber: null,
           meteringStatement: 'notStated',
           location: {
             name: 'Parkhaus Nord',
@@ -436,15 +459,14 @@ describe('the Stations of an Invoice', () => {
     expect(text).not.toContain('SIM-16:')
   })
 
-  it('prints for two Stations with different Metering Statements the meter serial number beside the name and the disclosure text of each', async () => {
+  it('prints for two Stations with different Metering Statements the name and the disclosure text of each', async () => {
     const two: InvoiceDocument = {
       ...document,
       lines: [first, { ...second, stationName: 'SIM-17' }],
       stations: [
-        { ...station, meterSerialNumber: '1EBZ0100123456', meteringStatement: 'signedRecords' },
+        { ...station, meteringStatement: 'signedRecords' },
         {
           name: 'SIM-17',
-          meterSerialNumber: null,
           meteringStatement: 'conformityAssessedMeter',
           location: null,
         },
@@ -453,15 +475,15 @@ describe('the Stations of an Invoice', () => {
     const text = await textOf(await renderInvoicePdf(two))
 
     expect(text).toContain(
-      'SIM-16, Zählernummer 1EBZ0100123456: Musterhof, Hofweg 3, 12345 Musterstadt ' +
-        'Die Energiemengen ergeben sich aus der Differenz zwischen End- und Anfangszählerstand des Zählers der Ladestation SIM-16 (Zählernummer 1EBZ0100123456). Die Zählerstände wurden von der Ladestation elektronisch übermittelt und ohne manuelle Eingabe übernommen. Signierte Messdatensätze der Ladestation stellt der Betreiber auf Anfrage bereit. ' +
-        // The name alone: CitrineOS has no meter serial number for this Station.
+      'SIM-16: Musterhof, Hofweg 3, 12345 Musterstadt ' +
+        'Die Energiemengen ergeben sich aus der Differenz zwischen End- und Anfangszählerstand des Zählers der Ladestation SIM-16. Die Zählerstände wurden von der Ladestation elektronisch übermittelt und ohne manuelle Eingabe übernommen. Signierte Messdatensätze der Ladestation stellt der Betreiber auf Anfrage bereit. ' +
         'SIM-17 ' +
         'Die Energiemengen ergeben sich aus der Differenz zwischen End- und Anfangszählerstand des konformitätsbewerteten Zählers (MID) der Ladestation SIM-17. Die Zählerstände wurden von der Ladestation elektronisch übermittelt und ohne manuelle Eingabe übernommen. Signierte Messdatensätze liegen nicht vor.',
     )
     // Once per Station, however many lines it has.
     expect(text.split('Die Energiemengen ergeben sich').length - 1).toBe(2)
-    expect(text.split('Zählernummer 1EBZ0100123456:').length - 1).toBe(1)
+    expect(text.split('SIM-16:').length - 1).toBe(1)
+    expect(text).not.toContain('Zählernummer')
   })
 })
 
@@ -1007,7 +1029,6 @@ describe('an English Invoice', () => {
     stations: [
       {
         name: 'SIM-16',
-        meterSerialNumber: 'M-0815',
         meteringStatement: 'conformityAssessedMeter',
         location: {
           name: 'Musterhof',
@@ -1143,11 +1164,9 @@ describe('an English Invoice', () => {
   it('names the Stations with the English disclosure text of the Jurisdiction', async () => {
     const text = await rendered()
 
+    expect(text).toContain('Stations SIM-16: Musterhof, Hofweg 3, 12345 Musterstadt')
     expect(text).toContain(
-      'Stations SIM-16, meter number M-0815: Musterhof, Hofweg 3, 12345 Musterstadt',
-    )
-    expect(text).toContain(
-      'The energy quantities are the difference between the end and start readings of the conformity-assessed meter (MID) of Station SIM-16 (meter number M-0815). The readings were transmitted electronically by the Station and taken over without manual entry. Signed measurement records are not available.',
+      'The energy quantities are the difference between the end and start readings of the conformity-assessed meter (MID) of Station SIM-16. The readings were transmitted electronically by the Station and taken over without manual entry. Signed measurement records are not available.',
     )
   })
 

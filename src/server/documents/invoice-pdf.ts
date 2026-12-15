@@ -7,7 +7,7 @@ import type { Day, Period } from '../billing/rules.ts'
 import type { FrozenBuyer, FrozenSeller, FrozenStation } from '../db/schema.ts'
 import type { InvoiceTotals, PriceKind } from '../invoicing/pricing.ts'
 import type { Jurisdiction, TaxRegime } from '../jurisdiction/jurisdiction.ts'
-import { addressLines, invoiceTexts } from './invoice-texts.ts'
+import { addressLines, invoiceTexts, stationOfLine } from './invoice-texts.ts'
 
 /**
  * The Invoice layout: code shipped with the service and rendered in-process
@@ -135,6 +135,10 @@ export type InvoiceDocumentLine = {
   startedAt: Date
   endedAt: Date
   stationName: string
+  /** The public EVSE ID, where there is one. */
+  evseId: string | null
+  /** The number of the EVSE, where the Station has several. */
+  evseNumber: number | null
   label: string
   meterStartWh: number
   meterStopWh: number
@@ -281,10 +285,11 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
   // Cancellation Invoice it is negative.
   const withFlatFee = document.lines.some((line) => line.flatFeeCents !== 0)
   const flatFeeCell = (cell: TableCell): TableCell[] => (withFlatFee ? [cell] : [])
-  const lineRows: TableCell[][] = document.lines.map((line) => [
+  const lineRows: TableCell[][] = document.lines.map((line, index) => [
+    right(String(index + 1)),
     time.format(line.startedAt),
     time.format(line.endedAt),
-    line.stationName,
+    stationOfLine(line, texts),
     line.label,
     right(kwh.format(line.meterStartWh / 1000)),
     right(kwh.format(line.meterStopWh / 1000)),
@@ -409,9 +414,8 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
   }
 
   /**
-   * Each Station once: its name with its meter serial number where it has
-   * one, its Location where it has one, and the disclosure text for its
-   * Metering Statement.
+   * Each Station once: its name, its Location where it has one, and the
+   * disclosure text for its Metering Statement.
    */
   const stationBlock: Content =
     document.stations.length === 0
@@ -421,9 +425,7 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
           stack: [
             { text: texts.stations.title, style: 'heading' },
             ...document.stations.map((station, index) => {
-              const name = station.meterSerialNumber
-                ? `${station.name}, ${texts.stations.meterSerialNumber(station.meterSerialNumber)}`
-                : station.name
+              const { name } = station
               return {
                 margin: [0, index === 0 ? 0 : 6, 0, 0] as Margin,
                 stack: [
@@ -485,18 +487,19 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     { text: texts.supply, margin: [0, 12, 0, 8] },
     {
       layout: lineTable,
-      // The tenth column fits a portrait page only in a smaller type.
+      // The eleventh column fits a portrait page only in a smaller type.
       ...(withFlatFee ? { fontSize: 7 } : {}),
       table: {
         // The header row is repeated on every page the table runs onto, and no line is cut in two.
         headerRows: 1,
         dontBreakRows: true,
-        // Nine or ten columns on a portrait page: the two texts share what the numbers leave.
+        // Ten or eleven columns on a portrait page: the two texts share what the numbers leave.
         widths: withFlatFee
-          ? [40, 40, '*', '*', 40, 40, 28, 40, 36, 36]
-          : [58, 58, '*', '*', 46, 46, 30, 46, 40],
+          ? [16, 38, 38, '*', '*', 38, 38, 28, 36, 34, 34]
+          : [16, 42, 42, '*', '*', 46, 46, 30, 44, 40],
         body: [
           [
+            head(columns.position, 'right'),
             head(columns.start),
             head(columns.end),
             head(columns.station),

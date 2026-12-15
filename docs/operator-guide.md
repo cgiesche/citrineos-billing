@@ -167,11 +167,13 @@ No switch enforces this. The software lets you issue with any build; it is on yo
 
 ## Changing Station data in CitrineOS
 
-Name (the connection name), meter serial number, and the name and address of the Location can be changed in CitrineOS at any time. The next sync takes the change over, by default within an hour.
+Name (the connection name), the EVSE IDs, and the name and address of the Location can be changed in CitrineOS at any time. The next sync takes the change over, by default within an hour.
 
 - Documents issued from then on show the new data, also for earlier Transactions that are on no issued document yet.
 - Issued documents never change, and nothing is reported on them.
-- If a Station or Location is deleted, Transactions already synced keep its last known data for later documents.
+- Enter the EVSE ID of each charge point in its public form, such as `DE*821*E4050*1`, to have it printed on the lines. Without one, a Station with several charge points is printed with their number.
+- A Station that charges two vehicles at once needs two EVSEs in CitrineOS, each with its own connector. Two connectors under one EVSE are taken for one charge point.
+- If a Station, EVSE or Location is deleted, Transactions already synced keep its last known data for later documents.
 
 ## Calibration law is your responsibility
 

@@ -36,8 +36,17 @@ export type CitrineosTransaction = {
   totalKwh: number | null
   stopReason: string | null
   stationName: string | null
-  meterSerialNumber: string | null
+  evse: CitrineosEvse | null
   location: CitrineosLocation | null
+}
+
+/** The EVSE of a Station at which a Transaction took place. */
+export type CitrineosEvse = {
+  citrineosId: number
+  /** Its public EVSE ID, such as `DE*821*E4050*1`; absent where CitrineOS holds none of that form. */
+  evseId: string | null
+  /** Its number at the Station; absent where the Station has only one EVSE. */
+  number: number | null
 }
 
 export type CitrineosLocation = {
@@ -61,7 +70,6 @@ export type CitrineosStation = {
   citrineosId: number
   name: string
   protocol: string | null
-  meterSerialNumber: string | null
 }
 
 export type CitrineosReader = {
@@ -91,6 +99,8 @@ const selections: Record<string, Selection> = {
     stationId: true,
     locationId: true,
     authorizationId: true,
+    evseId: true,
+    connectorId: true,
     startTime: true,
     endTime: true,
     totalKwh: true,
@@ -107,7 +117,11 @@ const selections: Record<string, Selection> = {
     status: true,
     additionalInfo: true,
   },
-  ChargingStations: { id: true, ocppConnectionName: true, protocol: true, meterSerialNumber: true },
+  ChargingStations: { id: true, ocppConnectionName: true, protocol: true },
+  // `evseTypeId` is the number of the EVSE in OCPP 2.0.1, `evseId` its public EVSE ID.
+  Evses: { id: true, stationId: true, evseTypeId: true, evseId: true },
+  // `connectorId` is the number of the connector in OCPP 1.6.
+  Connectors: { id: true, connectorId: true },
   Locations: { id: true, name: true, address: true, postalCode: true, city: true, country: true },
   // CitrineOS's log of OCPP messages: the only place that holds the token of a
   // Transaction started with a token unknown to CitrineOS (UA-1).
@@ -115,7 +129,14 @@ const selections: Record<string, Selection> = {
 }
 
 /** The tables of the snapshot; the log of OCPP messages is asked on its own, and only when needed. */
-const snapshotTables = ['Transactions', 'Authorizations', 'ChargingStations', 'Locations']
+const snapshotTables = [
+  'Transactions',
+  'Authorizations',
+  'ChargingStations',
+  'Evses',
+  'Connectors',
+  'Locations',
+]
 
 /**
  * What narrows a table, and the fields only the filter reads. Only finished
@@ -196,6 +217,8 @@ const snapshotShape = z.object({
       stationId: z.number().nullable(),
       locationId: z.number().nullable(),
       authorizationId: z.number().nullable(),
+      evseId: z.number().nullable(),
+      connectorId: z.number().nullable(),
       startTime: instant,
       endTime: instant.nullable(),
       totalKwh: numeric,
@@ -225,7 +248,20 @@ const snapshotShape = z.object({
       id: z.number(),
       ocppConnectionName: z.string(),
       protocol: text,
-      meterSerialNumber: text,
+    }),
+  ),
+  Evses: z.array(
+    z.object({
+      id: z.number(),
+      stationId: z.number(),
+      evseTypeId: z.number().nullable(),
+      evseId: text,
+    }),
+  ),
+  Connectors: z.array(
+    z.object({
+      id: z.number(),
+      connectorId: z.number().nullable(),
     }),
   ),
   Locations: z.array(
@@ -296,11 +332,10 @@ export function citrineosAdapter(transport: GraphqlTransport): CitrineosReader {
     },
 
     async read() {
-      const { Transactions, Authorizations, ChargingStations, Locations } = await ask(
-        citrineosQueries.snapshot,
-        snapshotShape,
-      )
+      const { Transactions, Authorizations, ChargingStations, Evses, Connectors, Locations } =
+        await ask(citrineosQueries.snapshot, snapshotShape)
       const stations = new Map(ChargingStations.map((station) => [station.id, station]))
+      const evseOf = evsesOf(Evses, Connectors)
       const locations = new Map(Locations.map((location) => [location.id, location]))
 
       // The token of a Transaction without an Authorization is on none of its records
@@ -358,7 +393,7 @@ export function citrineosAdapter(transport: GraphqlTransport): CitrineosReader {
             totalKwh: row.totalKwh,
             stopReason: row.stoppedReason,
             stationName: station?.ocppConnectionName ?? null,
-            meterSerialNumber: station?.meterSerialNumber ?? null,
+            evse: evseOf(row),
             location: location
               ? {
                   name: location.name,
@@ -381,10 +416,47 @@ export function citrineosAdapter(transport: GraphqlTransport): CitrineosReader {
           citrineosId: row.id,
           name: row.ocppConnectionName,
           protocol: row.protocol,
-          meterSerialNumber: row.meterSerialNumber,
         })),
       }
     },
+  }
+}
+
+/**
+ * A public EVSE ID (eMI3): country, operator, `E` and the rest, with or
+ * without the separators. CitrineOS takes any text for it, and the live
+ * instance was seen to hold a UUID, which says nothing to a Customer.
+ */
+const PUBLIC_EVSE_ID = /^[A-Z]{2}\*?[A-Z0-9]{3}\*?E[A-Z0-9][A-Z0-9*]{0,30}$/i
+
+/**
+ * Finds the EVSE of a Transaction. Its number is that of the connector in
+ * OCPP 1.6, which knows no EVSE: whatever EVSE number CitrineOS holds there
+ * was typed in by hand, and the live instance was seen to hold 0. In OCPP
+ * 2.0.1 it is the number of the EVSE. Which of the two applies follows from
+ * the records of the Transaction, like its readings.
+ */
+function evsesOf(
+  evses: z.infer<typeof snapshotShape>['Evses'],
+  connectors: z.infer<typeof snapshotShape>['Connectors'],
+) {
+  const byId = new Map(evses.map((evse) => [evse.id, evse]))
+  const connectorById = new Map(connectors.map((connector) => [connector.id, connector]))
+  const atStation = Map.groupBy(evses, (evse) => evse.stationId)
+
+  return (row: z.infer<typeof snapshotShape>['Transactions'][number]): CitrineosEvse | null => {
+    const evse = row.evseId === null ? undefined : byId.get(row.evseId)
+    if (!evse) return null
+    const connector = row.connectorId === null ? undefined : connectorById.get(row.connectorId)
+    const publicId = evse.evseId?.trim() ?? ''
+    const oneOfSeveral = (atStation.get(evse.stationId)?.length ?? 0) > 1
+    const number =
+      row.StartTransaction || row.StopTransaction ? connector?.connectorId : evse.evseTypeId
+    return {
+      citrineosId: evse.id,
+      evseId: PUBLIC_EVSE_ID.test(publicId) ? publicId : null,
+      number: oneOfSeveral ? (number ?? null) : null,
+    }
   }
 }
 
