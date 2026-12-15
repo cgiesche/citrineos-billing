@@ -22,6 +22,8 @@ const source = (
   startedAt: new Date(startedAt),
   endedAt: new Date(new Date(startedAt).getTime() + 90 * 60_000),
   stationName: 'SIM-16',
+  evseId: null,
+  evseNumber: null,
   label: 'Testkarte Blau',
   meterStartWh: startWh,
   meterStopWh: stopWh,

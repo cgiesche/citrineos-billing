@@ -17,6 +17,8 @@ const transaction = (day: string, quantityWh: number) => ({
   startedAt: new Date(`${day}T10:00:00Z`),
   endedAt: new Date(`${day}T11:00:00Z`),
   stationName: 'SIM-16',
+  evseId: null,
+  evseNumber: null,
   label: 'Testkarte Blau',
   meterStartWh: 1_000_000,
   meterStopWh: 1_000_000 + quantityWh,

@@ -60,6 +60,7 @@ const german = {
   /** The labels of the sender block; a website needs none. */
   contact: { email: 'E-Mail', phone: 'Telefon' },
   columns: {
+    position: 'Pos.',
     start: 'Beginn',
     end: 'Ende',
     station: 'Ladestation',
@@ -100,11 +101,11 @@ const german = {
     reference: 'Verwendungszweck',
     qrCaption: 'Zahlen per QR-Code',
   },
+  /** One of several EVSEs of a Station, where it has no public EVSE ID. */
+  evse: (number: number) => `Ladepunkt ${number}`,
   /** Each Station of the lines, once, with its Location. */
   stations: {
     title: 'Ladestationen',
-    /** A meter serial number as printed beside the name of its Station. */
-    meterSerialNumber: (number: string) => `Zählernummer ${number}`,
   },
   page: (page: number, pages: number) => `Seite ${page} von ${pages}`,
 }
@@ -126,6 +127,7 @@ const english: InvoiceTexts = {
   supply: 'Supply of charging current. The Billing Period is the period of supply.',
   contact: { email: 'Email', phone: 'Phone' },
   columns: {
+    position: 'No.',
     start: 'Start',
     end: 'End',
     station: 'Station',
@@ -161,15 +163,28 @@ const english: InvoiceTexts = {
     reference: 'Payment reference',
     qrCaption: 'Pay by QR code',
   },
+  evse: (number) => `Charge point ${number}`,
   stations: {
     title: 'Stations',
-    meterSerialNumber: (number) => `meter number ${number}`,
   },
   page: (page, pages) => `Page ${page} of ${pages}`,
 }
 
 /** The texts by the language of the document. A document has one language. */
 export const invoiceTexts: Record<Language, InvoiceTexts> = { de: german, en: english }
+
+/**
+ * Where a Transaction took place, as a line prints it: the Station and below
+ * it the public EVSE ID, or else the number of the EVSE where the Station has
+ * several.
+ */
+export function stationOfLine(
+  line: { stationName: string; evseId: string | null; evseNumber: number | null },
+  texts: InvoiceTexts,
+): string {
+  const evse = line.evseId ?? (line.evseNumber === null ? null : texts.evse(line.evseNumber))
+  return evse === null ? line.stationName : `${line.stationName}\n${evse}`
+}
 
 /**
  * The name of the PDF file of a correction document, after the name the

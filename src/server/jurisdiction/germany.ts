@@ -30,29 +30,20 @@ const ustIdNr = {
 /**
  * The disclosure text of the Metering Statement "not stated", which the
  * others build on. The German texts were decided word for word (spec section
- * 13.4); none claims conformity with calibration law, and without a meter
- * serial number the bracket is left out.
+ * 13.4); none claims conformity with calibration law.
  */
 const readings = {
-  de: (meter: string, name: string, serial: string | null) =>
-    `Die Energiemengen ergeben sich aus der Differenz zwischen End- und Anfangszählerstand ${meter} der Ladestation ${name}${serial ? ` (Zählernummer ${serial})` : ''}. Die Zählerstände wurden von der Ladestation elektronisch übermittelt und ohne manuelle Eingabe übernommen.`,
-  en: (meter: string, name: string, serial: string | null) =>
-    `The energy quantities are the difference between the end and start readings ${meter} of Station ${name}${serial ? ` (meter number ${serial})` : ''}. The readings were transmitted electronically by the Station and taken over without manual entry.`,
+  de: (meter: string, name: string) =>
+    `Die Energiemengen ergeben sich aus der Differenz zwischen End- und Anfangszählerstand ${meter} der Ladestation ${name}. Die Zählerstände wurden von der Ladestation elektronisch übermittelt und ohne manuelle Eingabe übernommen.`,
+  en: (meter: string, name: string) =>
+    `The energy quantities are the difference between the end and start readings ${meter} of Station ${name}. The readings were transmitted electronically by the Station and taken over without manual entry.`,
 }
 
 const disclosureText =
   (language: Language) =>
-  ({
-    name,
-    meterSerialNumber,
-    meteringStatement,
-  }: {
-    name: string
-    meterSerialNumber: string | null
-    meteringStatement: MeteringStatement
-  }) => {
+  ({ name, meteringStatement }: { name: string; meteringStatement: MeteringStatement }) => {
     const german = language === 'de'
-    const text = (meter: string) => readings[language](meter, name, meterSerialNumber)
+    const text = (meter: string) => readings[language](meter, name)
     switch (meteringStatement) {
       case 'conformityAssessedMeter':
         return `${text(german ? 'des konformitätsbewerteten Zählers (MID)' : 'of the conformity-assessed meter (MID)')} ${german ? 'Signierte Messdatensätze liegen nicht vor.' : 'Signed measurement records are not available.'}`

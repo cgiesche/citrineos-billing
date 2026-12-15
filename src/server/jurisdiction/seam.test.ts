@@ -66,7 +66,6 @@ describe.each([
     jurisdiction.chargingReceipt.replacementNote[language]({ number: 'N-1', date: '1.1.2027' }),
     jurisdiction.disclosureText[language]({
       name: 'SIM-16',
-      meterSerialNumber: null,
       meteringStatement: 'notStated',
     }),
     ...referenceValueSeriesOf(jurisdiction).map((series) => series.name[language]),

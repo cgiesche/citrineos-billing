@@ -140,7 +140,7 @@ describe('the sync status', () => {
       withoutField(
         withoutField(recordedIntrospection(version), 'Transactions', 'stoppedReason'),
         'ChargingStations',
-        'meterSerialNumber',
+        'protocol',
       ),
     )
 
@@ -156,7 +156,7 @@ describe('the sync status', () => {
         problem: {
           kind: 'schemaMismatch',
           at: '2027-03-02T09:00:00.001Z',
-          missing: ['Transactions.stoppedReason', 'ChargingStations.meterSerialNumber'],
+          missing: ['Transactions.stoppedReason', 'ChargingStations.protocol'],
         },
       })
     })
@@ -407,8 +407,8 @@ describe('changes CitrineOS makes after the import', () => {
     })
     Object.assign(tables.ChargingStations.find((row) => row.id === 2) ?? {}, {
       ocppConnectionName: 'HOF-1',
-      meterSerialNumber: 'M-2',
     })
+    Object.assign(tables.Evses[0] ?? {}, { evseId: 'DE*821*E4050*1' })
     Object.assign(tables.Locations[0] ?? {}, {
       name: 'Neuer Hof',
       address: 'Neue Straße 2',
@@ -439,7 +439,7 @@ describe('changes CitrineOS makes after the import', () => {
       citrineosTotalKwh: 8,
       stopReason: 'Remote',
       stationName: 'HOF-1',
-      meterSerialNumber: 'M-2',
+      evseId: 'DE*821*E4050*1',
       locationName: 'Neuer Hof',
       locationStreet: 'Neue Straße 2',
       locationPostalCode: '54321',
@@ -489,14 +489,15 @@ describe('changes CitrineOS makes after the import', () => {
     const before = await storedCopy(ocpp201)
     expect(before).toMatchObject({ stationName: 'SIM-201', citrineosStationId: 3 })
     expect(before?.locationName).not.toBeNull()
+    expect(before?.citrineosEvseId).not.toBeNull()
     const row = tables.Transactions.find((each) => each.transactionId === ocpp201) as Row
-    const { stationId, locationId } = row
-    Object.assign(row, { stationId: null, locationId: null })
+    const { stationId, locationId, evseId } = row
+    Object.assign(row, { stationId: null, locationId: null, evseId: null })
 
     await api.mutate('sync.run')
 
     expect(await storedCopy(ocpp201)).toEqual(before)
-    Object.assign(row, { stationId, locationId })
+    Object.assign(row, { stationId, locationId, evseId })
   })
 
   it('let a single part of the Location be cleared', async () => {
@@ -526,7 +527,6 @@ describe('changes CitrineOS makes after the import', () => {
     })
     Object.assign(tables.ChargingStations.find((row) => row.id === 2) ?? {}, {
       ocppConnectionName: 'HOF-2',
-      meterSerialNumber: 'M-3',
     })
     Object.assign(tables.Locations[0] ?? {}, { name: 'Dritter Hof', city: 'Altstadt' })
 

@@ -94,7 +94,6 @@ export const stations = pgTable(
     /** CitrineOS's connection name. */
     name: text('name').notNull(),
     protocol: text('protocol'),
-    meterSerialNumber: text('meter_serial_number'),
     /** One current value; a newly synced Station starts as "not stated". */
     meteringStatement: meteringStatement('metering_statement').notNull().default('notStated'),
     /** The User who last changed the Metering Statement, and when; absent until it is changed. */
@@ -160,7 +159,12 @@ export const transactions = pgTable(
     citrineosTotalKwh: doublePrecision('citrineos_total_kwh'),
     stopReason: text('stop_reason'),
     stationName: text('station_name'),
-    meterSerialNumber: text('meter_serial_number'),
+    /** The EVSE of the Station; its id in CitrineOS, not the public one. */
+    citrineosEvseId: integer('citrineos_evse_id'),
+    /** Its public EVSE ID, where CitrineOS holds one. */
+    evseId: text('evse_id'),
+    /** Its number at the Station, where the Station has several. */
+    evseNumber: integer('evse_number'),
     locationName: text('location_name'),
     locationStreet: text('location_street'),
     locationPostalCode: text('location_postal_code'),
@@ -635,14 +639,13 @@ export type FrozenBuyer = FrozenParty & {
 export type FrozenLocation = FrozenParty
 /**
  * A Station as an Invoice names it, once for all of its lines: its name, its
- * meter serial number where CitrineOS held one, its Metering Statement, which
- * words the disclosure text, and its Location, which is absent where CitrineOS
- * held none. An Invoice issued before the disclosure text was printed holds
- * neither meter serial number nor Metering Statement.
+ * Metering Statement, which words the disclosure text, and its Location, which
+ * is absent where CitrineOS held none. An Invoice issued before the disclosure
+ * text was printed holds no Metering Statement. One issued before ADR 0014 may
+ * also hold a `meterSerialNumber`, which is no longer read.
  */
 export type FrozenStation = {
   name: string
-  meterSerialNumber: string | null
   meteringStatement: MeteringStatement
   location: FrozenLocation | null
 }
@@ -812,6 +815,8 @@ export const invoiceLines = pgTable(
     startedAt: instant('started_at'),
     endedAt: instant('ended_at'),
     stationName: text('station_name'),
+    evseId: text('evse_id'),
+    evseNumber: integer('evse_number'),
     /** The Label of the Authorization at Issue. */
     label: text('label'),
     meterStartWh: integer('meter_start_wh'),
@@ -898,8 +903,8 @@ export type FrozenCustomer = FrozenParty & {
 }
 /**
  * A Station as a Charging Receipt names it, once for all of its lines: its
- * name, its meter serial number where CitrineOS held one, and its Metering
- * Statement, which words the disclosure text. No Location.
+ * name and its Metering Statement, which words the disclosure text. No
+ * Location.
  */
 export type FrozenReceiptStation = Omit<FrozenStation, 'location'>
 /**
@@ -1035,6 +1040,8 @@ export const chargingReceiptLines = pgTable(
     startedAt: instant('started_at'),
     endedAt: instant('ended_at'),
     stationName: text('station_name'),
+    evseId: text('evse_id'),
+    evseNumber: integer('evse_number'),
     /** The Label of the Authorization at Issue. */
     label: text('label'),
     meterStartWh: integer('meter_start_wh'),

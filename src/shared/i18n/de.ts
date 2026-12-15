@@ -192,6 +192,8 @@ export const de = {
   transactions: {
     intro:
       'Beendete Ladevorgänge, wie sie aus CitrineOS übernommen wurden. Laufende Ladevorgänge erscheinen erst nach ihrem Ende.',
+    position: 'Pos.',
+    evse: 'Ladepunkt {{number}}',
     start: 'Beginn',
     end: 'Ende',
     station: 'Ladestation',
@@ -437,10 +439,9 @@ export const de = {
   },
   stations: {
     intro:
-      'Jede Ladestation, die CitrineOS kennt. Name, Protokoll und Zählernummer stammen aus CitrineOS und lassen sich hier nicht ändern. Die Messangabe ist Ihre eigene Erklärung, wie die Ladestation misst. Die Anwendung prüft sie nicht, lässt ihretwegen keinen Ladevorgang aus und ändert keinen Preis. Sie bestimmt, wie ein Dokument die Herkunft der Energiemengen beschreibt. Ein ausgestelltes Dokument behält die Messangabe, die bei der Ausstellung galt.',
+      'Jede Ladestation, die CitrineOS kennt. Name und Protokoll stammen aus CitrineOS und lassen sich hier nicht ändern. Die Messangabe ist Ihre eigene Erklärung, wie die Ladestation misst. Die Anwendung prüft sie nicht, lässt ihretwegen keinen Ladevorgang aus und ändert keinen Preis. Sie bestimmt, wie ein Dokument die Herkunft der Energiemengen beschreibt. Ein ausgestelltes Dokument behält die Messangabe, die bei der Ausstellung galt.',
     name: 'Name',
     protocol: 'Protokoll',
-    meterSerialNumber: 'Zählernummer',
     meteringStatement: 'Messangabe',
     meteringStatementOf: 'Messangabe der Ladestation {{station}}',
     statements: {

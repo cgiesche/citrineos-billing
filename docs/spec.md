@@ -115,7 +115,7 @@ Carried by a receipt-only Assignment. Methods:
 
 ### 2.7 Station
 
-One charging device as CitrineOS records it: name (CitrineOS's connection name), protocol, meter serial number where CitrineOS has one, and one Metering Statement. The statement is the Operator's declaration: signed records, conformity-assessed meter, or not stated. It is a single current value per Station (not per EVSE, not dated); a newly synced Station starts as "not stated"; changing it names the User. Its only effects are a pre-check warning (section 7.1) and the wording of the disclosure text (section 13.4).
+One charging device as CitrineOS records it: name (CitrineOS's connection name), protocol and one Metering Statement. The statement is the Operator's declaration: signed records, conformity-assessed meter, or not stated. It is a single current value per Station (not per EVSE, not dated); a newly synced Station starts as "not stated"; changing it names the User. Its only effects are a pre-check warning (section 7.1) and the wording of the disclosure text (section 13.4).
 
 ### 2.8 Transaction (the copy)
 
@@ -126,7 +126,7 @@ Everything a document needs is copied at import; no screen, Draft or document re
 - Start and end meter reading in Wh, whole numbers as the Station reports them.
 - CitrineOS's `totalKwh`, used only as a cross-check.
 - Stop reason.
-- Station name and meter serial number, Location name and address.
+- Station name, the EVSE with its public EVSE ID or number, Location name and address.
 
 Periodic meter values are not copied.
 
@@ -183,21 +183,21 @@ Tickets: [CitrineOS data access surface](https://github.com/cgiesche/citrineos-b
 - Transactions are imported only once CitrineOS marks them finished (`isActive: false`). A running Transaction is invisible; one stuck as active has to be fixed in CitrineOS.
 - Transactions that started before the retention horizon (section 12.3) are ignored, so purged Transactions are not copied back.
 - The list of Authorizations: token, type, status and the CitrineOS name. CitrineOS has no name column; by convention the name is an entry of type `name` in the `additionalInfo` list. The sync takes the first such entry that is not blank, trimmed; anything else counts as no CitrineOS name.
-- Stations: name, protocol, meter serial number.
+- Stations: name, protocol. Their EVSEs: public EVSE ID and number, for the Transactions (ADR 0014).
 - The raw token of a Transaction without an Authorization: from the Station's `TransactionEvent` messages in CitrineOS's log of OCPP messages, the only place CitrineOS records it (UA-1). The log is not relied on: a token it no longer holds is not copied, and one already copied stays.
-- Station name, meter serial number and Location data on a Transaction follow CitrineOS until Issue freezes them on the document. A later change reaches future documents only and raises nothing on issued ones (ADR 0013). When CitrineOS no longer holds the Station or the Location of a Transaction, the copy keeps what it last knew of it.
+- Station name, EVSE and Location data on a Transaction follow CitrineOS until Issue freezes them on the document. A later change reaches future documents only and raises nothing on issued ones (ADR 0013). When CitrineOS no longer holds the Station, the EVSE or the Location of a Transaction, the copy keeps what it last knew of it.
 - Meter readings by protocol:
   - Which of the two applies follows from the records of the Transaction, not from the protocol its Station speaks now.
   - OCPP 1.6: from the Station's start and stop records. Verified on the live instance.
   - OCPP 2.0.1: the first and last energy register value of the Transaction, from its meter values (UA-2, confirmed with a simulated Station). A Transaction whose readings cannot be determined is a Held Transaction.
-- Facts about the source data the adapter must respect: CitrineOS mixes units (`Transactions.meterStart` in kWh, start and stop records and meter values in Wh); `timeSpentCharging` is the duration, not charging time, and is not used; `Evses.evseId` is not an EVSE ID in the public format and is not printed.
+- Facts about the source data the adapter must respect: CitrineOS mixes units (`Transactions.meterStart` in kWh, start and stop records and meter values in Wh); `timeSpentCharging` is the duration, not charging time, and is not used; `Evses.evseId` is meant for the public EVSE ID but may hold any text, so only a value of the public form is taken.
 
 ### 3.4 Changes after import
 
 Every poll compares each Transaction still present in CitrineOS with its copy, across every copied field.
 
 - Not on an issued document: the copy is updated and any Draft re-prices. A Transaction on a Draft that becomes a Held Transaction stays there as a blocked line; one that drops to zero quantity leaves the Draft (section 5.1).
-- On an issued document: the document stays untouched. The change raises a Discrepancy with old and new values (section 5.9), and the Operator decides whether to cancel and reissue, withdraw and replace, or acknowledge (UA-3). A change to the Station (id, name, meter serial number) or to its Location raises nothing: it counts for future documents only (ADR 0013).
+- On an issued document: the document stays untouched. The change raises a Discrepancy with old and new values (section 5.9), and the Operator decides whether to cancel and reissue, withdraw and replace, or acknowledge (UA-3). A change to the Station (id, name), its EVSE or its Location raises nothing: it counts for future documents only (ADR 0013).
 - Gone from CitrineOS (retention drop, deletion): the copy stays, with no warning.
 
 ### 3.5 Failure and schema drift
@@ -307,8 +307,8 @@ Example, switch on 15 March, run for 1 to 31 March: "1 to 14 March" and "15 to 3
 - Operator and Customer as frozen, with the identifiers and notices the Jurisdiction requires for the Tax Regime (section 13.2).
 - The Customer Number, in the header block beside number and date, frozen at Issue like name and address. A Cancellation Invoice prints it too.
 - The Customer Reference, where the Customer has one, in the header block as "Your reference" / "Ihr Zeichen", frozen at Issue. A Cancellation Invoice prints it too.
-- One line per Transaction: start and end time, Station name, the Authorization's label, start and end meter reading, quantity in kWh to 3 decimals, unit price, flat fee where there is one, amount. A Tariff with only a flat fee prints readings and quantity all the same; there is no quantity-free layout. Transactions with 0 kWh produce no line.
-- Once per Station: the meter serial number next to the name (the name alone when CitrineOS has none), the name and address of its Location, and the disclosure text for its Metering Statement. The Location is never repeated on the lines.
+- One line per Transaction: position, start and end time, Station name with the EVSE below it (ADR 0014), the Authorization's label, start and end meter reading, quantity in kWh to 3 decimals, unit price, flat fee where there is one, amount. A Tariff with only a flat fee prints readings and quantity all the same; there is no quantity-free layout. Transactions with 0 kWh produce no line.
+- Once per Station: its name, the name and address of its Location, and the disclosure text for its Metering Statement. The Location is never repeated on the lines.
 - Under a Tax Regime with VAT, the column headers of unit price, flat fee and amount state the Price Kind ("incl. VAT" or "excl. VAT").
 - Totals: under a Tax Regime with VAT, net, VAT and gross per rate, in the order of derivation so that the lines add up to the first figure: on a gross Invoice the total (gross), then the VAT it includes and the net amount; on a net Invoice the net sum, plus VAT, then the total (gross). Without VAT, one total and the regime's notice, and no rate or tax amount anywhere.
 - The payment block:
@@ -350,9 +350,9 @@ No Charging Receipt is derived from or refers to an Invoice. A Customer who pays
 - Title "Ladebeleg" / "Charging Receipt", number, date, Receipt Period.
 - Operator as issuer with name and address and **no** tax number. Customer name and address. The Customer Number, in the header block beside number and date, frozen at Issue; a replacement after a Withdrawal prints it too. Vehicle reference and employer from the Assignment.
 - The not-an-invoice statement (section 13.4).
-- One line per Transaction: start and end time, Station name, the Authorization's label, start and end meter reading, kWh to 3 decimals, price per kWh, gross amount. No Location address. Transactions with 0 kWh produce no line.
+- One line per Transaction: position, start and end time, Station name with the EVSE below it (ADR 0014), the Authorization's label, start and end meter reading, kWh to 3 decimals, price per kWh, gross amount. No Location address. Transactions with 0 kWh produce no line.
 - A subtotal per calendar month when the period covers several months.
-- Once per Station: meter serial number and disclosure text, as on an Invoice.
+- Once per Station: name and disclosure text, as on an Invoice.
 - The Cost Basis block (section 13.4). With quantity only there is no price column, no amounts and no money total.
 - No VAT rate or amount anywhere.
 - Footer text from Operator master data, as on an Invoice. Logo and contact details of the Operator too, but only where the Operator is the sender. No bank details, no payment block and no Customer Reference.
@@ -643,11 +643,11 @@ These are legal texts of the module. The Operator cannot edit them. The wording 
   - DE: "Dieser Ladebeleg weist nur Energiemengen aus. Die Bewertung bleibt dem Arbeitgeber überlassen."
   - EN: "This Charging Receipt states energy quantities only. Valuation is left to the employer."
 
-**Disclosure text**, printed once per Station on Invoices and Charging Receipts, by Metering Statement. Without a meter serial number the bracket is left out.
+**Disclosure text**, printed once per Station on Invoices and Charging Receipts, by Metering Statement.
 
 - Not stated
-  - DE: "Die Energiemengen ergeben sich aus der Differenz zwischen End- und Anfangszählerstand des Zählers der Ladestation {name} (Zählernummer {no}). Die Zählerstände wurden von der Ladestation elektronisch übermittelt und ohne manuelle Eingabe übernommen."
-  - EN: "The energy quantities are the difference between the end and start readings of the meter of Station {name} (meter number {no}). The readings were transmitted electronically by the Station and taken over without manual entry."
+  - DE: "Die Energiemengen ergeben sich aus der Differenz zwischen End- und Anfangszählerstand des Zählers der Ladestation {name}. Die Zählerstände wurden von der Ladestation elektronisch übermittelt und ohne manuelle Eingabe übernommen."
+  - EN: "The energy quantities are the difference between the end and start readings of the meter of Station {name}. The readings were transmitted electronically by the Station and taken over without manual entry."
 - Conformity-assessed meter: the same with "des konformitätsbewerteten Zählers (MID)" / "of the conformity-assessed meter (MID)" in place of "des Zählers" / "of the meter", plus
   - DE: "Signierte Messdatensätze liegen nicht vor."
   - EN: "Signed measurement records are not available."
@@ -684,7 +684,7 @@ Tickets: [Web UI look and feel](https://github.com/cgiesche/citrineos-billing/is
 They follow the same pattern (sidebar entry, table, detail page). Their placement is an assembly choice (section 21).
 
 - **Authorizations**: every synced Authorization with label, token, status and current Assignment or Exemption; Exemptions are managed here. The Label is edited here; where the Operator's text replaces a CitrineOS name, that name is shown as a hint with a "reset to CitrineOS name" action.
-- **Stations**: read-only list (name, protocol, meter serial number) with the Metering Statement as the only editable field; Stations still "not stated" are marked.
+- **Stations**: read-only list (name, protocol) with the Metering Statement as the only editable field; Stations still "not stated" are marked.
 - **Tariffs**: list, detail with Price Versions, default marker, archive.
 - **Transactions**: the copied Transactions with their condition (section 2.9), with dismiss, restore and release.
 - **Settings**: company master data, Tax Regime, number ranges, Reference Values and Overrides, email settings with "Send test email", the retention horizon, the Purge list, the read-only User list.

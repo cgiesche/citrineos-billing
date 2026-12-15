@@ -35,7 +35,6 @@ export function Stations() {
           columns={[
             { label: t('stations.name') },
             { label: t('stations.protocol') },
-            { label: t('stations.meterSerialNumber') },
             { label: t('stations.meteringStatement') },
           ]}
           rows={(stations.data ?? []).map((station) => ({
@@ -45,7 +44,6 @@ export function Stations() {
                 {station.name}
               </span>,
               station.protocol ?? '–',
-              station.meterSerialNumber ?? '–',
               <div key="statement" className="flex flex-col items-end gap-1 md:items-start">
                 <div className="flex flex-wrap items-center justify-end gap-2 md:justify-start">
                   <Select

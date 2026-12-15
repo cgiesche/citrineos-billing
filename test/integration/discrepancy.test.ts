@@ -212,10 +212,10 @@ describe('a Discrepancy on an issued Invoice', () => {
     for (const station of tables.ChargingStations) {
       Object.assign(station, {
         ocppConnectionName: `NEU-${station.id}`,
-        meterSerialNumber: 'M-NEU',
         protocol: 'ocpp2.0.1',
       })
     }
+    for (const evse of tables.Evses) evse.evseId = 'DE*821*E4050*1'
     for (const location of tables.Locations) {
       Object.assign(location, {
         name: 'Neuer Hof',

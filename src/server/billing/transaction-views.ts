@@ -57,6 +57,8 @@ export type TransactionView = {
   startedAt: Date
   endedAt: Date | null
   stationName: string | null
+  evseId: string | null
+  evseNumber: number | null
   authorization: { id: string; label: string; tokenValue: string } | null
   rawToken: string | null
   meterStartWh: number | null
@@ -224,6 +226,8 @@ export async function transactionViews(
       startedAt: transaction.startedAt,
       endedAt: transaction.endedAt,
       stationName: transaction.stationName,
+      evseId: transaction.evseId,
+      evseNumber: transaction.evseNumber,
       authorization: authorization && {
         id: authorization.id,
         label: labelOf(authorization),

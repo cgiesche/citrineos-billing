@@ -69,8 +69,12 @@ One charging session recorded by CitrineOS, with its energy delivered, time span
 _Avoid_: Session, charge
 
 **Station** (Ladestation):
-One charging device as CitrineOS records it; its name and, where known, its meter serial number are printed on every document that holds its Transactions.
-_Avoid_: Charge point, charger, wallbox, EVSE
+One charging device as CitrineOS records it; its name is printed on every document that holds its Transactions. It has one or more EVSEs.
+_Avoid_: Charge point, charger, wallbox
+
+**EVSE** (Ladepunkt):
+The part of a Station that charges one vehicle at a time. A document names it by its public EVSE ID, or by its number where the Station has several and no such ID is known.
+_Avoid_: Connector, outlet, socket
 
 **Metering Statement** (Messangabe):
 The Operator's own declaration of how a Station measures energy: signed records, conformity-assessed meter, or not stated. The system neither checks it nor stops a document because of it; it only decides which warning the Operator sees and how a document words where its quantities come from.

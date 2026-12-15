@@ -40,12 +40,14 @@ const document: ChargingReceiptDocument = {
   vehicleReference: 'K-EM 1234 E',
   employerName: 'Beispiel AG',
   employerAddress: 'Werkstraße 5\n50667 Köln',
-  stations: [{ name: 'SIM-16', meterSerialNumber: 'MID-4711', meteringStatement: 'notStated' }],
+  stations: [{ name: 'SIM-16', meteringStatement: 'notStated' }],
   lines: [
     {
       startedAt: new Date('2026-12-11T03:13:16Z'),
       endedAt: new Date('2026-12-11T04:43:16Z'),
       stationName: 'SIM-16',
+      evseId: null,
+      evseNumber: null,
       label: 'Testkarte Blau',
       meterStartWh: 1_500_000,
       meterStopWh: 1_507_250,
@@ -57,6 +59,8 @@ const document: ChargingReceiptDocument = {
       startedAt: new Date('2026-12-20T10:00:00Z'),
       endedAt: new Date('2026-12-20T12:00:00Z'),
       stationName: 'SIM-16',
+      evseId: null,
+      evseNumber: null,
       label: 'Testkarte Blau',
       meterStartWh: 1_507_250,
       meterStopWh: 1_527_250,
@@ -262,12 +266,12 @@ describe('the PDF of an issued Charging Receipt', () => {
     expect(text).toContain('Gesamtbetrag 9,27 €')
   })
 
-  it('names each Station once with its meter serial number and disclosure text, and no Location', async () => {
+  it('names each Station once with its disclosure text, and no Location', async () => {
     const text = await textOf(await renderChargingReceiptPdf(document))
 
-    expect(text).toContain('SIM-16, Zählernummer MID-4711')
+    expect(text).toContain('SIM-16')
     expect(text).toContain(
-      'Die Energiemengen ergeben sich aus der Differenz zwischen End- und Anfangszählerstand des Zählers der Ladestation SIM-16 (Zählernummer MID-4711).',
+      'Die Energiemengen ergeben sich aus der Differenz zwischen End- und Anfangszählerstand des Zählers der Ladestation SIM-16.',
     )
     expect(text.split('Die Energiemengen ergeben sich').length - 1).toBe(1)
   })
@@ -276,9 +280,7 @@ describe('the PDF of an issued Charging Receipt', () => {
     const text = await textOf(
       await renderChargingReceiptPdf({
         ...document,
-        stations: [
-          { name: 'SIM-16', meterSerialNumber: null, meteringStatement: 'conformityAssessedMeter' },
-        ],
+        stations: [{ name: 'SIM-16', meteringStatement: 'conformityAssessedMeter' }],
       }),
     )
 
@@ -323,7 +325,7 @@ describe('the Cost Basis block', () => {
     expect(text).toContain(
       'Dieser Ladebeleg weist nur Energiemengen aus. Die Bewertung bleibt dem Arbeitgeber überlassen.',
     )
-    expect(text).toContain('SIM-16 Testkarte Blau 1.500,000 1.507,250 7,250 20.12.2026')
+    expect(text).toContain('SIM-16 Testkarte Blau 1.500,000 1.507,250 7,250 2 20.12.2026')
     expect(text).toContain('Gesamtmenge 27,250 kWh')
     expect(text).not.toContain('Preis je kWh')
     expect(text).not.toContain('Betrag')
@@ -479,7 +481,7 @@ describe('an English Charging Receipt', () => {
       'Cost basis: statutory flat electricity price (Strompreispauschale) 2026, 0.34 EUR per kWh (letter of the German Federal Ministry of Finance of 11 November 2025).',
     )
     expect(text).toContain(
-      'The energy quantities are the difference between the end and start readings of the meter of Station SIM-16 (meter number MID-4711).',
+      'The energy quantities are the difference between the end and start readings of the meter of Station SIM-16.',
     )
   })
 
