@@ -11,4 +11,3 @@ Before, every copied field of a Transaction was compared, so correcting a typo i
 - A Transaction copied before its Station or Location was deleted keeps what the copy last knew of them, so that a later document can still name them. One first copied after the deletion has nothing to keep.
 - Where the readings of a Transaction are read from follows from its own records, not from the protocol its Station speaks now. Otherwise upgrading a Station to OCPP 2.0.1 would lose the readings of its earlier Transactions.
 - A document issued with a wrong address is not pointed out. An Operator who wants it corrected cancels or withdraws it and issues it again, which takes the current data.
-- Discrepancies of this kind raised earlier are ended by a migration.
