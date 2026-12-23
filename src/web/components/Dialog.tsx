@@ -6,14 +6,17 @@ import { useFailureText } from '@/lib/refusal'
 
 /**
  * A modal dialog over the page, shown for as long as it is rendered. Escape
- * closes it like its own buttons do: through `onClose`.
+ * closes it like its own buttons do: through `onClose`. While it is `busy` it
+ * stays open, so that what becomes of the act is seen.
  */
 export function Dialog({
   title,
+  busy = false,
   onClose,
   children,
 }: {
   title: string
+  busy?: boolean
   onClose: () => void
   children: React.ReactNode
 }) {
@@ -31,10 +34,18 @@ export function Dialog({
       if (openedFrom.current instanceof HTMLElement) openedFrom.current.focus()
     }
   }, [])
+  useEffect(() => {
+    if (!busy) return
+    // The focus is on nothing once the buttons are disabled, so the key is caught anywhere.
+    const keepOpen = (event: KeyboardEvent) => event.key === 'Escape' && event.preventDefault()
+    window.addEventListener('keydown', keepOpen)
+    return () => window.removeEventListener('keydown', keepOpen)
+  }, [busy])
   return (
     <dialog
       ref={ref}
       aria-labelledby={titleId}
+      onCancel={(event) => busy && event.preventDefault()}
       // React also reports the closing of a dialog within this one.
       onClose={(event) => event.target === event.currentTarget && onClose()}
       className="m-auto w-[calc(100%-2rem)] max-w-xl rounded-lg border border-input bg-background text-foreground shadow-2xl backdrop:bg-black/50"
@@ -81,7 +92,7 @@ export function FormDialog({
   const { t } = useTranslation()
   const failureText = useFailureText()
   return (
-    <Dialog title={title} onClose={onClose}>
+    <Dialog title={title} busy={pending && !closeLabel} onClose={onClose}>
       <form
         className="grid gap-4 sm:grid-cols-2"
         onSubmit={(event) => {
@@ -122,7 +133,7 @@ export function DialogText({ children }: { children: React.ReactNode }) {
   return <p className="text-sm text-muted-foreground sm:col-span-2">{children}</p>
 }
 
-/** Asks once more before an act. The focus starts on Cancel. */
+/** Asks once more before an act. The focus starts on Cancel, or on a field it holds. */
 export function ConfirmDialog({
   onConfirm,
   children,

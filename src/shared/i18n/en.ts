@@ -355,10 +355,11 @@ export const en: Messages = {
     bothPriceKinds:
       'The current Assignments of this Customer resolve to Tariffs with gross and with net prices. The Customer gets two Invoices per Billing Period: one with gross prices and one with net prices.',
     changeTariff: 'Change Tariff',
+    saveTariff: 'Save Tariff',
     tariffTitle: 'Tariff of the Assignment of {{label}}',
     delete: 'Delete Assignment',
     deleteConfirm:
-      'Delete the Assignment of {{label}} ({{period}})? Its Transactions are then unassigned again.',
+      'Delete the Assignment of {{label}} ({{period}})? Its Transactions are then unassigned again and leave every Invoice Draft. The Charging Receipt Drafts, the Cost Basis and the electricity prices of the Assignment are deleted with it.',
   },
   costBasis: {
     title: 'Cost Basis',
@@ -407,7 +408,7 @@ export const en: Messages = {
       'Delete the Cost Basis “{{name}}” from {{day}}? From that day the Cost Basis before it applies again.',
     deletePrice: 'Delete electricity price',
     deletePriceConfirm:
-      'Delete the electricity price {{price}} from {{day}}? From that day the price before it applies again. Without one, the Transactions cannot be priced.',
+      'Delete the electricity price {{price}} from {{day}}? Where the household price is the Cost Basis, the price before it applies again from that day. Without one, these Transactions cannot be priced.',
   },
   periodConflict: {
     assignment:
@@ -455,6 +456,7 @@ export const en: Messages = {
     changed: 'changed by {{user}}, {{time}}',
     empty: 'No Stations yet. Run a sync under “Transactions” first.',
     change: 'Change Metering Statement',
+    save: 'Save Metering Statement',
     changeHint:
       'The Metering Statement is your own declaration. Issued documents keep the Metering Statement in force when they were issued.',
   },
@@ -510,7 +512,7 @@ export const en: Messages = {
       remove: 'Remove',
       removeTitle: 'Remove change of Tax Regime',
       removeConfirm:
-        'Remove “{{name}}” from {{day}}? From that day the Tax Regime before it applies again.',
+        'Remove “{{name}}” from {{day}}? From that day the Tax Regime before it applies again. Invoice Drafts are adjusted.',
       priceWarning:
         'Entered prices stay unchanged: a change of the Tax Regime or of the VAT rate recalculates no price. Add a new price in the Tariffs from the day of the change if the price is to change.',
       tariffs: 'Go to Tariffs',
@@ -546,7 +548,7 @@ export const en: Messages = {
       remove: 'Remove',
       removeTitle: 'Remove Override',
       removeConfirm:
-        'Remove the Override {{value}} of “{{name}}”? It then no longer applies, and stays in the list as removed.',
+        'Remove the Override {{value}} of “{{name}}”? An earlier Override or the shipped value then applies again; without either, the value is missing. The Override stays in the list as removed.',
       years_one: '{{count}} year',
       years_other: '{{count}} years',
     },
@@ -562,7 +564,7 @@ export const en: Messages = {
     logoFile: 'File for the logo',
     logoRemove: 'Remove logo',
     logoRemoveConfirm:
-      'Remove the logo? New documents then appear without a logo. Issued documents stay unchanged.',
+      'Remove the logo? New Invoices and Charging Receipts then appear without a logo. Issued documents stay unchanged.',
     bank: 'Bank details',
     bankIntro:
       'Optional: an Invoice can be issued without bank details, for example when it is paid in cash. Bank details are printed on Invoices only.',
@@ -641,7 +643,7 @@ export const en: Messages = {
         'You are about to delete for good: {{documents}} documents with their PDFs, Deliveries and Transactions, {{transactions}} Transactions on no document, {{assignments}} Assignments and {{exemptions}} Exemptions. Of every document only number, kind, date of Issue, Customer Number and this Purge with your name stay. This cannot be undone.',
       confirmButton: 'Purge now',
       typeWord: 'Type “{{word}}” to confirm',
-      word: 'delete',
+      word: 'purge',
       done: 'Purged: {{documents}} documents, {{transactions}} Transactions, {{assignments}} Assignments, {{exemptions}} Exemptions, {{customers}} Archived Customers.',
     },
     users: {

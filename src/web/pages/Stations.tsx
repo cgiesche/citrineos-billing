@@ -85,7 +85,7 @@ function MeteringStatementDialog({ station, onClose }: { station: Station; onClo
   return (
     <FormDialog
       title={t('stations.meteringStatementOf', { station: station.name })}
-      submitLabel={t('common.save')}
+      submitLabel={t('stations.save')}
       pending={save.isPending}
       error={save.error}
       onClose={onClose}

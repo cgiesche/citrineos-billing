@@ -141,7 +141,7 @@ function Entries({ authorizationId, entries }: { authorizationId: string; entrie
   const update = useMutation(api.exemptions.update.mutationOptions({ onSuccess: reset }))
   const remove = useMutation(api.exemptions.delete.mutationOptions({ onSuccess: reset }))
   const deletion = useDeletion()
-  const pending = create.isPending || update.isPending || remove.isPending
+  const pending = create.isPending || update.isPending
   const failure = editing ? update.error : create.error
 
   const edit = (entry: Entry) => {

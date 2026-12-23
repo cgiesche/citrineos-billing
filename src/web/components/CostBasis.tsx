@@ -306,6 +306,7 @@ export function CostBasisDialog({
                             name: nameOf(entry.method),
                             day: format.day(entry.validFrom),
                           }),
+                          warning: entry.begun ? t('costBasis.changeWithinYear') : undefined,
                           act: () =>
                             removeChange.mutateAsync({
                               id: assignment.id,

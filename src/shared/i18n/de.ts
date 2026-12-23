@@ -369,10 +369,11 @@ export const de = {
     noAuthorizations:
       'Es sind noch keine Autorisierungen bekannt. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
     changeTariff: 'Tarif ändern',
+    saveTariff: 'Tarif speichern',
     tariffTitle: 'Tarif der Zuordnung von {{label}}',
     delete: 'Zuordnung löschen',
     deleteConfirm:
-      'Soll die Zuordnung von {{label}} ({{period}}) gelöscht werden? Ihre Ladevorgänge sind danach wieder nicht zugeordnet.',
+      'Soll die Zuordnung von {{label}} ({{period}}) gelöscht werden? Ihre Ladevorgänge sind danach wieder nicht zugeordnet und stehen auf keinem Rechnungsentwurf mehr. Ladebeleg-Entwürfe, Kostenbasis und Strompreise der Zuordnung werden mit ihr gelöscht.',
   },
   costBasis: {
     title: 'Kostenbasis',
@@ -421,7 +422,7 @@ export const de = {
       'Soll die Kostenbasis „{{name}}“ ab {{day}} gelöscht werden? Ab diesem Tag gilt dann wieder die Kostenbasis davor.',
     deletePrice: 'Strompreis löschen',
     deletePriceConfirm:
-      'Soll der Strompreis {{price}} ab {{day}} gelöscht werden? Ab diesem Tag gilt dann wieder der Preis davor. Gibt es keinen, sind die Ladevorgänge nicht bepreisbar.',
+      'Soll der Strompreis {{price}} ab {{day}} gelöscht werden? Wo der Strompreis des Haushalts die Kostenbasis ist, gilt ab diesem Tag dann wieder der Preis davor. Gibt es keinen, sind diese Ladevorgänge nicht bepreisbar.',
   },
   periodConflict: {
     assignment:
@@ -470,6 +471,7 @@ export const de = {
     changed: 'geändert von {{user}}, {{time}}',
     empty: 'Noch keine Ladestationen. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
     change: 'Messangabe ändern',
+    save: 'Messangabe speichern',
     changeHint:
       'Die Messangabe ist Ihre eigene Erklärung. Ausgestellte Dokumente behalten die Messangabe, die bei der Ausstellung galt.',
   },
@@ -645,7 +647,7 @@ export const de = {
       remove: 'Entfernen',
       removeTitle: 'Wechsel der Besteuerungsart entfernen',
       removeConfirm:
-        'Soll „{{name}}“ ab {{day}} entfernt werden? Ab diesem Tag gilt dann wieder die Besteuerungsart davor.',
+        'Soll „{{name}}“ ab {{day}} entfernt werden? Ab diesem Tag gilt dann wieder die Besteuerungsart davor. Rechnungsentwürfe werden angepasst.',
       priceWarning:
         'Eingegebene Preise bleiben unverändert: Ein Wechsel der Besteuerungsart oder des Umsatzsteuersatzes rechnet keinen Preis um. Legen Sie in den Tarifen einen neuen Preis ab dem Tag des Wechsels an, wenn sich der Preis ändern soll.',
       tariffs: 'Zu den Tarifen',
@@ -681,7 +683,7 @@ export const de = {
       remove: 'Entfernen',
       removeTitle: 'Überschreibung entfernen',
       removeConfirm:
-        'Soll die Überschreibung {{value}} von „{{name}}“ entfernt werden? Sie gilt danach nicht mehr und bleibt als entfernt in der Liste.',
+        'Soll die Überschreibung {{value}} von „{{name}}“ entfernt werden? Danach gilt wieder eine frühere Überschreibung oder der ausgelieferte Wert; gibt es beides nicht, fehlt der Wert. Die Überschreibung bleibt als entfernt in der Liste.',
       years_one: '{{count}} Jahr',
       years_other: '{{count}} Jahre',
     },
@@ -697,7 +699,7 @@ export const de = {
     logoFile: 'Datei für das Logo',
     logoRemove: 'Logo entfernen',
     logoRemoveConfirm:
-      'Soll das Logo entfernt werden? Neue Dokumente erscheinen dann ohne Logo. Ausgestellte Dokumente bleiben unverändert.',
+      'Soll das Logo entfernt werden? Neue Rechnungen und Ladebelege erscheinen dann ohne Logo. Ausgestellte Dokumente bleiben unverändert.',
     bank: 'Bankverbindung',
     bankIntro:
       'Optional: Eine Rechnung lässt sich auch ohne Bankverbindung ausstellen, etwa bei Barzahlung. Die Bankverbindung steht nur auf Rechnungen.',

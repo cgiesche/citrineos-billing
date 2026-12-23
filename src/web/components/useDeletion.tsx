@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Notice } from '@/components/Card'
 import { ConfirmDialog, DialogText } from '@/components/Dialog'
 
 type Deletion = {
@@ -6,6 +7,7 @@ type Deletion = {
   label: string
   /** What goes, and what that means. */
   text: string
+  warning?: string
   act: () => Promise<unknown>
 }
 
@@ -47,6 +49,11 @@ export function useDeletion(): { ask: (deletion: Deletion) => void; dialog: Reac
         onConfirm={() => confirm(asked)}
       >
         <DialogText>{asked.text}</DialogText>
+        {asked.warning && (
+          <div className="sm:col-span-2">
+            <Notice tone="warning">{asked.warning}</Notice>
+          </div>
+        )}
       </ConfirmDialog>
     ),
   }

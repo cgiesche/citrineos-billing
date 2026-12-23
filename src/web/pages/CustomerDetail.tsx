@@ -474,7 +474,7 @@ function TariffDialog({
   return (
     <FormDialog
       title={t('assignments.tariffTitle', { label: assignment.authorization.label })}
-      submitLabel={t('common.save')}
+      submitLabel={t('assignments.saveTariff')}
       pending={save.isPending}
       // Without the list of Tariffs the field could show another one than it saves.
       disabled={tariffs.length === 0}

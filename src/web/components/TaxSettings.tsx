@@ -149,7 +149,7 @@ export function TaxRegimeCard() {
           <Notice tone="error">{failureText(set.error)}</Notice>
         </div>
       )}
-      {deletion.dialog}{' '}
+      {deletion.dialog}
     </Card>
   )
 }
@@ -432,7 +432,7 @@ function ReferenceValueSeries({ series }: { series: Series }) {
           <Notice tone="error">{failureText(create.error)}</Notice>
         </div>
       )}
-      {deletion.dialog}{' '}
+      {deletion.dialog}
     </section>
   )
 }
