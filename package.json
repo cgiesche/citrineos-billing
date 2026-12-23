@@ -10,6 +10,7 @@
   "scripts": {
     "dev:server": "node --watch --env-file-if-exists=.env src/server/main.ts",
     "dev:web": "vite",
+    "prototype": "vite --port 5199 --open /prototype.html",
     "dev:stack": "node test/support/dev-stack.ts",
     "capture:fixtures": "node test/citrineos/capture.ts",
     "build": "vite build",

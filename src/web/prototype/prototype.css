@@ -1,0 +1,71 @@
+@import "../index.css";
+
+/* PROTOTYPE palettes. Text >= 7:1, control borders >= 3:1 against white. */
+:root {
+  --background: #ffffff;
+  --card: #ffffff;
+  --popover: #ffffff;
+  --foreground: #14202b;
+  --popover-foreground: #14202b;
+  --muted: #eef2f6;
+  --muted-foreground: #394653;
+  --accent: #e8edf3;
+  --accent-foreground: #14202b;
+  --secondary: #e8edf3;
+  --secondary-foreground: #14202b;
+  --border: #c5ced8;
+  --input: #76838f;
+  --destructive: #b01722;
+  --page: #edf1f5;
+  --head: #e3e9ef;
+}
+:root[data-palette="petrol"] {
+  --primary: #09535c;
+  --ring: #09535c;
+  --soft: #dbeef0;
+  --soft-foreground: #08464d;
+  --dark: #0c2c32;
+  --dark-active: #17505a;
+}
+:root[data-palette="blue"] {
+  --primary: #1a479a;
+  --ring: #1a479a;
+  --soft: #e0e9fa;
+  --soft-foreground: #163d85;
+  --dark: #13213b;
+  --dark-active: #294a86;
+}
+:root[data-palette="graphite"] {
+  --primary: #1f2937;
+  --ring: #1f2937;
+  --soft: #dfe4ea;
+  --soft-foreground: #111827;
+  --dark: #1a2028;
+  --dark-active: #3b4654;
+}
+@theme inline {
+  --color-page: var(--page);
+  --color-head: var(--head);
+  --color-soft: var(--soft);
+  --color-soft-foreground: var(--soft-foreground);
+  --color-dark: var(--dark);
+  --color-dark-active: var(--dark-active);
+}
+@layer base {
+  body {
+    background: var(--page);
+  }
+  input,
+  select,
+  textarea {
+    border-color: var(--input) !important;
+  }
+  ::placeholder {
+    color: var(--muted-foreground);
+    opacity: 1;
+  }
+  button:not(:disabled),
+  select {
+    cursor: pointer;
+  }
+}
