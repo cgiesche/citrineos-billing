@@ -14,6 +14,7 @@ export type PickedAuthorization = {
   label: string
   tokenValue: string
   firstTransactionDay: string | null
+  current: { kind: 'assignment' | 'exemption'; customerName: string | null } | null
 }
 
 /**
@@ -41,7 +42,10 @@ export function AuthorizationPicker({
         text.toLowerCase().includes(wanted),
       ),
   )
-  const shown = found.slice(0, shownAtOnce)
+  // What is picked stays in view, whatever is searched for next.
+  const others = found.filter(({ id }) => id !== value?.id).slice(0, shownAtOnce)
+  const shown = value ? [value, ...others] : others
+  const hidden = found.filter(({ id }) => !shown.some((each) => each.id === id)).length
   return (
     <fieldset className="space-y-2 sm:col-span-2">
       <legend className="mb-1.5 text-sm font-medium">{t('assignments.authorization')}</legend>
@@ -103,10 +107,7 @@ export function AuthorizationPicker({
         )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        <span role="status">
-          {found.length > shown.length &&
-            t('authorizations.moreFound', { shown: shown.length, count: found.length })}
-        </span>
+        <span role="status">{hidden > 0 && t('authorizations.moreFound', { count: hidden })}</span>
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={all} onChange={(event) => setAll(event.target.checked)} />
           {t('assignments.alsoTaken')}

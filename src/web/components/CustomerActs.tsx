@@ -26,6 +26,8 @@ type Removal =
 
 type Customer = { id: string; name: string; archivedAt: string | null; removal: Removal }
 
+type Offered = 'delete' | 'archive' | 'restore'
+
 /** Says that the Customer is an Archived Customer. */
 export function ArchivedCustomerNotice({ archivedAt }: { archivedAt: string | null }) {
   const { t } = useTranslation()
@@ -50,38 +52,46 @@ export function useCustomerActs(customer: Customer): {
 } {
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const [asking, setAsking] = useState(false)
-  const close = () => setAsking(false)
+  const [asking, setAsking] = useState<Offered>()
+  const close = () => setAsking(undefined)
   const remove = useMutation(
     api.customers.delete.mutationOptions({ onSuccess: () => navigate('/customers') }),
   )
   const archive = useMutation(api.customers.archive.mutationOptions({ onSuccess: close }))
   const restore = useMutation(api.customers.restore.mutationOptions({ onSuccess: close }))
   const { removal, name } = customer
-  const blocked =
-    removal.kind === 'archive' &&
-    removal.blockedBy.drafts.length + removal.blockedBy.transactions.length > 0
-  const offered = customer.archivedAt
-    ? {
-        act: restore,
-        label: t('removal.restore'),
-        text: t('removal.restoreConfirm', { name }),
-        intro: t('removal.restoreHint'),
-      }
+  /** What it is now; the dialog keeps to what it was opened for while the act changes this. */
+  const offered: Offered = customer.archivedAt
+    ? 'restore'
     : removal.kind === 'delete'
-      ? {
-          act: remove,
-          label: t('removal.delete'),
-          text: t('removal.deleteConfirm', { name }),
-          intro: t('removal.deleteIntro'),
-          destructive: true,
-        }
-      : {
-          act: archive,
-          label: t('removal.archive'),
-          text: t('removal.archiveConfirm', { name }),
-          intro: t('removal.archiveIntro'),
-        }
+      ? 'delete'
+      : 'archive'
+  const acts = {
+    restore: {
+      act: restore,
+      label: t('removal.restore'),
+      text: t('removal.restoreConfirm', { name }),
+      intro: t('removal.restoreHint'),
+    },
+    delete: {
+      act: remove,
+      label: t('removal.delete'),
+      text: t('removal.deleteConfirm', { name }),
+      intro: t('removal.deleteIntro'),
+    },
+    archive: {
+      act: archive,
+      label: t('removal.archive'),
+      text: t('removal.archiveConfirm', { name }),
+      intro: t('removal.archiveIntro'),
+    },
+  }
+  const asked = asking && acts[asking]
+  const blockedBy =
+    asking === 'archive' &&
+    removal.kind === 'archive' &&
+    removal.blockedBy.drafts.length + removal.blockedBy.transactions.length > 0 &&
+    removal.blockedBy
   return {
     items: [
       {
@@ -90,20 +100,20 @@ export function useCustomerActs(customer: Customer): {
         download: `/files/customers/${customer.id}/customer-data.zip`,
       },
       {
-        label: offered.label,
-        destructive: offered.destructive,
+        label: acts[offered].label,
+        destructive: offered === 'delete',
         onSelect: () => {
-          offered.act.reset()
-          setAsking(true)
+          acts[offered].act.reset()
+          setAsking(offered)
         },
       },
     ],
-    dialog: !asking ? null : removal.kind === 'archive' && !customer.archivedAt && blocked ? (
-      <Dialog title={offered.label} onClose={close}>
+    dialog: !asked ? null : blockedBy ? (
+      <Dialog title={asked.label} onClose={close}>
         <div className="space-y-4">
           <Notice tone="warning">
             <p>{t('removal.blocked')}</p>
-            <Blockers {...removal.blockedBy} />
+            <Blockers {...blockedBy} />
           </Notice>
           <Button type="button" variant="outline" onClick={close}>
             {t('common.close')}
@@ -112,16 +122,16 @@ export function useCustomerActs(customer: Customer): {
       </Dialog>
     ) : (
       <ConfirmDialog
-        title={offered.label}
-        submitLabel={offered.label}
-        destructive={offered.destructive}
-        pending={offered.act.isPending}
-        error={offered.act.error}
+        title={asked.label}
+        submitLabel={asked.label}
+        destructive={asking === 'delete'}
+        pending={asked.act.isPending}
+        error={asked.act.error}
         onClose={close}
-        onConfirm={() => offered.act.mutate({ id: customer.id })}
+        onConfirm={() => asked.act.mutate({ id: customer.id })}
       >
-        <DialogText>{offered.text}</DialogText>
-        <DialogText>{offered.intro}</DialogText>
+        <DialogText>{asked.text}</DialogText>
+        <DialogText>{asked.intro}</DialogText>
       </ConfirmDialog>
     ),
   }

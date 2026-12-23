@@ -214,6 +214,7 @@ export function PeriodDialog({
         from={period.from}
         to={period.to}
         openEnded
+        earliestEnd={assignment.lastIssuedDay}
         onChange={setPeriod}
       />
     </FormDialog>

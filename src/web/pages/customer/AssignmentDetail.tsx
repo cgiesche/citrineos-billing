@@ -13,18 +13,20 @@ import {
 import { Badge } from '@/components/Badge'
 import { Card } from '@/components/Card'
 import { ChargingReceiptList } from '@/components/ChargingReceiptList'
-import { CostBasisTables, ReceiptDetails } from '@/components/CostBasis'
+import { CostBasisTables } from '@/components/CostBasis'
 import { CreateChargingReceipt } from '@/components/CreateChargingReceipt'
 import { ArchivedCustomerNotice } from '@/components/CustomerActs'
 import { EditButton } from '@/components/EditForm'
 import { Facts } from '@/components/Facts'
 import { PageHeader } from '@/components/PageHeader'
+import { PriceKindNotices } from '@/components/PriceKindNotices'
 import { RowMenu } from '@/components/RowMenu'
 import { Button } from '@/components/ui/button'
+import { VehicleAndEmployer } from '@/components/VehicleAndEmployer'
 import { api } from '@/lib/api'
 import { useFormat, useToday } from '@/lib/format'
 import { NotFound } from '../NotFound.tsx'
-import { PriceKindNotices } from './Assignments.tsx'
+import { isGone, PageNotLoaded } from '../PageNotLoaded.tsx'
 
 type WithCustomer = Assignment & {
   customer: { id: string; name: string; archivedAt: string | null; bothPriceKinds: boolean }
@@ -39,10 +41,8 @@ export function AssignmentDetail() {
   const page = `/customers/${customerId}`
   const acts = useAssignmentActs({ onDeleted: () => navigate(page, { replace: true }) })
   const today = useToday()
-  if (!assignment.data && !assignment.isError)
-    return <p className="text-sm text-muted-foreground">{t('app.loading')}</p>
-  // An Assignment that is deleted is gone before the browser has left this page.
-  if (assignment.isError || assignment.data?.customer.id !== customerId) return <NotFound />
+  if (!assignment.data || isGone(assignment)) return <PageNotLoaded query={assignment} />
+  if (assignment.data.customer.id !== customerId) return <NotFound />
   const { data } = assignment
   const locked = data.customer.archivedAt !== null
   const state = data.ended ? 'past' : data.validFrom > today ? 'future' : 'current'
@@ -62,7 +62,13 @@ export function AssignmentDetail() {
       </PageHeader>
       <ArchivedCustomerNotice archivedAt={data.customer.archivedAt} />
       <div className="mb-6 space-y-3 empty:hidden">
-        <PriceKindNotices bothPriceKinds={data.customer.bothPriceKinds} assignments={[data]} />
+        <PriceKindNotices
+          // Only an invoiced Assignment that goes on is one of those that lead to it.
+          bothPriceKinds={
+            data.customer.bothPriceKinds && data.billingMode === 'invoiced' && !data.ended
+          }
+          assignments={[data]}
+        />
       </div>
       <div className="gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
         <div className="min-w-0">
@@ -72,7 +78,7 @@ export function AssignmentDetail() {
                 assignment={{ ...data, costBasis: data.costBasis }}
                 locked={locked}
               />
-              <Receipts assignment={data} locked={locked} />
+              <ChargingReceipts assignment={data} locked={locked} />
             </>
           ) : (
             <Tariff assignment={data} locked={locked} />
@@ -80,9 +86,7 @@ export function AssignmentDetail() {
         </div>
         <div>
           <Period assignment={data} locked={locked} />
-          {data.costBasis && (
-            <ReceiptDetails assignment={{ ...data, costBasis: data.costBasis }} locked={locked} />
-          )}
+          {data.costBasis && <VehicleAndEmployer assignment={data} locked={locked} />}
         </div>
       </div>
       {acts.dialog}
@@ -156,7 +160,7 @@ function Tariff({ assignment, locked }: { assignment: WithCustomer; locked: bool
   )
 }
 
-function Receipts({ assignment, locked }: { assignment: WithCustomer; locked: boolean }) {
+function ChargingReceipts({ assignment, locked }: { assignment: WithCustomer; locked: boolean }) {
   const { t } = useTranslation()
   const receipts = useQuery(api.chargingReceipts.list.queryOptions({ assignmentId: assignment.id }))
   const [creating, setCreating] = useState(false)

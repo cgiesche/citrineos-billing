@@ -360,7 +360,7 @@ export const en: Messages = {
     end: 'End Assignment',
     endTitle: 'End the Assignment of {{label}}',
     endIntro:
-      'Transactions after the last day no longer belong to this Customer; the Authorization is free again afterwards. What was charged until then can still be billed.',
+      'Transactions after the last day no longer belong to this Customer; the Authorization is free again afterwards. Transactions until then still go on documents of this Customer.',
     hasEnded: 'It ended on {{day}}.',
     tariffOfAssignment: 'Applies to this Assignment',
     noFreeAuthorization: 'No free Authorization found.',
@@ -426,13 +426,14 @@ export const en: Messages = {
     employer: 'Employer',
     employerAddressOf: 'Address of the employer',
     vehicleReferenceMissing: 'Without a vehicle no Charging Receipt can be issued.',
-    saveDetails: 'Save details',
+    saveDetails: 'Save vehicle and employer',
     addMethod: 'Set a Cost Basis from a day on',
     firstMethodStays: 'The Assignment starts with it. It can only be changed.',
     addPrice: 'Add electricity price',
     changePrice: 'Change electricity price',
-    noValueToday:
-      'There is no value for today. Transactions without a value are not priceable and reach no Charging Receipt.',
+    replacesEntry: 'There is an entry from that day already. It is replaced.',
+    valueMissing:
+      'The Cost Basis has no value. Transactions without a value are not priceable and reach no Charging Receipt.',
     employerNameHint:
       'With an employer the Charging Receipt is addressed from the Customer to the employer. Without one it is addressed from you to the Customer.',
     employerAddress: 'Address of the employer (optional)',
@@ -470,7 +471,7 @@ export const en: Messages = {
     empty: 'No Authorizations yet. Run a sync under “Transactions” first.',
     search: 'Search by Label or token value',
     noMatch: 'No Authorization matches this search.',
-    moreFound: '{{shown}} of {{count}} shown. Search to narrow them down.',
+    moreFound: '{{count}} more. Search to narrow them down.',
     labelIntro:
       'The Label is shown in lists and printed on documents. Without a text of your own it is the name from CitrineOS, otherwise the token value. An issued document keeps the Label it had at Issue.',
     ownLabel: 'Own text (optional)',
@@ -521,7 +522,7 @@ export const en: Messages = {
   },
   customerDataExport: {
     download: 'Export Customer data',
-    note: 'ZIP with master data, Assignments, Transactions, Deliveries and all PDFs, to answer the Customer’s request for their data',
+    note: 'ZIP with master data, Assignments, Transactions, Deliveries and all PDFs, to answer the Customer’s request for their data. The export is not stored.',
   },
   exemptions: {
     add: 'Add Exemption',

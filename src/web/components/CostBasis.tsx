@@ -3,20 +3,19 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/Badge'
-import { Card, Notice } from '@/components/Card'
+import { Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
-import { FormDialog } from '@/components/Dialog'
-import { EditButton } from '@/components/EditForm'
-import { Facts } from '@/components/Facts'
+import { DialogText, FormDialog } from '@/components/Dialog'
 import { Field } from '@/components/Field'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { useDeletion } from '@/components/useDeletion'
+import {
+  type VehicleAndEmployerData,
+  VehicleAndEmployerFields,
+} from '@/components/VehicleAndEmployer'
 import { api } from '@/lib/api'
 import { useFormat, useToday } from '@/lib/format'
-
-const control =
-  'w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
 
 /**
  * The Cost Basis methods the instance offers, each with its name in the
@@ -36,12 +35,9 @@ export function useCostBasisMethods() {
 }
 
 /** What a receipt-only Assignment is created with, as the form holds it. */
-export type ReceiptOnlyInput = {
+export type ReceiptOnlyInput = VehicleAndEmployerData & {
   method: string
   householdPrice: string
-  vehicleReference: string
-  employerName: string
-  employerAddress: string
 }
 
 export const blankReceiptOnly: ReceiptOnlyInput = {
@@ -68,55 +64,6 @@ export function receiptOnlyPayload(input: ReceiptOnlyInput) {
     },
     ...details,
   }
-}
-
-function ReceiptDetailFields({
-  value,
-  onChange,
-}: {
-  value: Pick<ReceiptOnlyInput, 'vehicleReference' | 'employerName' | 'employerAddress'>
-  onChange: (
-    next: Pick<ReceiptOnlyInput, 'vehicleReference' | 'employerName' | 'employerAddress'>,
-  ) => void
-}) {
-  const { t } = useTranslation()
-  return (
-    <>
-      <Field label={t('costBasis.vehicleReference')} hint={t('costBasis.vehicleReferenceHint')}>
-        {(id) => (
-          <Input
-            id={id}
-            maxLength={200}
-            value={value.vehicleReference}
-            onChange={(event) => onChange({ ...value, vehicleReference: event.target.value })}
-          />
-        )}
-      </Field>
-      <Field label={t('costBasis.employerName')} hint={t('costBasis.employerNameHint')}>
-        {(id) => (
-          <Input
-            id={id}
-            maxLength={200}
-            required={value.employerAddress.trim() !== ''}
-            value={value.employerName}
-            onChange={(event) => onChange({ ...value, employerName: event.target.value })}
-          />
-        )}
-      </Field>
-      <Field label={t('costBasis.employerAddress')} className="sm:col-span-2">
-        {(id) => (
-          <textarea
-            id={id}
-            rows={3}
-            maxLength={500}
-            className={control}
-            value={value.employerAddress}
-            onChange={(event) => onChange({ ...value, employerAddress: event.target.value })}
-          />
-        )}
-      </Field>
-    </>
-  )
 }
 
 /**
@@ -169,7 +116,7 @@ export function ReceiptOnlyFields({
       ) : (
         <div />
       )}
-      <ReceiptDetailFields
+      <VehicleAndEmployerFields
         value={value}
         onChange={(details) => onChange({ ...value, ...details })}
       />
@@ -201,14 +148,13 @@ export function CostBasisSummary({ costBasis }: { costBasis: CostBasisView }) {
 type ReceiptOnlyAssignment = {
   id: string
   validFrom: string
-  vehicleReference: string
-  employerName: string
-  employerAddress: string
+  ended: boolean
   costBasis: CostBasisView
 }
 
-/** Where a day stands among those from which a value holds, each until the next. */
-function stateOf(validFrom: string, days: string[], today: string) {
+/** Where a day stands among those from which a value holds, each until the next, and none once the Assignment has ended. */
+function stateOf(validFrom: string, days: string[], today: string, ended: boolean) {
+  if (ended) return 'past'
   if (validFrom > today) return 'future'
   return days.some((day) => day > validFrom && day <= today) ? 'past' : 'current'
 }
@@ -278,6 +224,7 @@ export function CostBasisTables({
                 entry.validFrom,
                 methods.map((each) => each.validFrom),
                 today,
+                assignment.ended,
               )}
             />,
           ],
@@ -313,7 +260,9 @@ export function CostBasisTables({
               },
         }))}
       >
-        {!current.valued && <Notice tone="warning">{t('costBasis.noValueToday')}</Notice>}
+        {!current.valued && !assignment.ended && (
+          <Notice tone="warning">{t('costBasis.valueMissing')}</Notice>
+        )}
       </DataTable>
       {usesHouseholdPrice && (
         <DataTable
@@ -346,6 +295,7 @@ export function CostBasisTables({
                   entry.validFrom,
                   householdPrices.map((each) => each.validFrom),
                   today,
+                  assignment.ended,
                 )}
               />,
               format.price(entry.price),
@@ -394,11 +344,7 @@ export function CostBasisTables({
         />
       )}
       {price && (
-        <PriceDialog
-          assignmentId={assignment.id}
-          initial={price}
-          onClose={() => setPrice(undefined)}
-        />
+        <PriceDialog assignment={assignment} initial={price} onClose={() => setPrice(undefined)} />
       )}
       {deletion.dialog}
     </>
@@ -479,6 +425,7 @@ function MethodDialog({
           </Select>
         )}
       </Field>
+      {!editing && exact && <DialogText>{t('costBasis.replacesEntry')}</DialogText>}
       {withinYear && (
         <div className="sm:col-span-2">
           <Notice tone="warning">{t('costBasis.changeWithinYear')}</Notice>
@@ -490,11 +437,11 @@ function MethodDialog({
 
 /** Enters the household supplier's price from a day on, or changes one that is there. */
 function PriceDialog({
-  assignmentId,
+  assignment,
   initial,
   onClose,
 }: {
-  assignmentId: string
+  assignment: ReceiptOnlyAssignment
   initial: PriceInput
   onClose: () => void
 }) {
@@ -510,7 +457,7 @@ function PriceDialog({
       pending={save.isPending}
       error={save.error}
       onClose={onClose}
-      onSubmit={() => save.mutate({ id: assignmentId, validFrom, price: asPrice(price) })}
+      onSubmit={() => save.mutate({ id: assignment.id, validFrom, price: asPrice(price) })}
     >
       <Field label={t('costBasis.validFrom')}>
         {(id) => (
@@ -535,73 +482,10 @@ function PriceDialog({
           />
         )}
       </Field>
-    </FormDialog>
-  )
-}
-
-/** The vehicle and the employer of a receipt-only Assignment, edited in a dialog. */
-export function ReceiptDetails({
-  assignment,
-  locked,
-}: {
-  assignment: ReceiptOnlyAssignment
-  locked: boolean
-}) {
-  const { t } = useTranslation()
-  const [editing, setEditing] = useState(false)
-  return (
-    <Card
-      title={t('costBasis.detailsTitle')}
-      action={!locked && <EditButton onClick={() => setEditing(true)} />}
-    >
-      <Facts
-        facts={[
-          { label: t('costBasis.vehicleReference'), value: assignment.vehicleReference || '–' },
-          { label: t('costBasis.employer'), value: assignment.employerName || '–' },
-          {
-            label: t('costBasis.employerAddressOf'),
-            value: <span className="whitespace-pre-line">{assignment.employerAddress || '–'}</span>,
-          },
-        ]}
-      />
-      {!assignment.vehicleReference && (
-        <div className="mt-4">
-          <Notice tone="warning">{t('costBasis.vehicleReferenceMissing')}</Notice>
-        </div>
-      )}
-      {editing && (
-        <ReceiptDetailsDialog assignment={assignment} onClose={() => setEditing(false)} />
-      )}
-    </Card>
-  )
-}
-
-function ReceiptDetailsDialog({
-  assignment,
-  onClose,
-}: {
-  assignment: ReceiptOnlyAssignment
-  onClose: () => void
-}) {
-  const { t } = useTranslation()
-  const [details, setDetails] = useState({
-    vehicleReference: assignment.vehicleReference,
-    employerName: assignment.employerName,
-    employerAddress: assignment.employerAddress,
-  })
-  const save = useMutation(
-    api.assignments.setReceiptDetails.mutationOptions({ onSuccess: onClose }),
-  )
-  return (
-    <FormDialog
-      title={t('costBasis.detailsTitle')}
-      submitLabel={t('costBasis.saveDetails')}
-      pending={save.isPending}
-      error={save.error}
-      onClose={onClose}
-      onSubmit={() => save.mutate({ id: assignment.id, ...details })}
-    >
-      <ReceiptDetailFields value={details} onChange={setDetails} />
+      {!initial.editing &&
+        assignment.costBasis.householdPrices.some((each) => each.validFrom === validFrom) && (
+          <DialogText>{t('costBasis.replacesEntry')}</DialogText>
+        )}
     </FormDialog>
   )
 }

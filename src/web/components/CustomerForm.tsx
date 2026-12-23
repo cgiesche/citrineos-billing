@@ -37,6 +37,22 @@ const blank: Omit<CustomerData, 'country'> = {
   documentLanguage: 'de',
 }
 
+/** The master data alone, of a Customer that comes with more. */
+const masterDataOf = (customer: CustomerData): CustomerData => ({
+  kind: customer.kind,
+  name: customer.name,
+  contactPerson: customer.contactPerson,
+  street: customer.street,
+  postalCode: customer.postalCode,
+  city: customer.city,
+  country: customer.country,
+  email: customer.email,
+  defaultBillingMode: customer.defaultBillingMode,
+  taxIdentifiers: customer.taxIdentifiers,
+  customerReference: customer.customerReference,
+  documentLanguage: customer.documentLanguage,
+})
+
 /** The tax identifiers the Jurisdiction declares for a Customer of the kind, in the language of the User. */
 export function useCustomerTaxIdentifiers(kind: CustomerKind) {
   const language = useLanguage()
@@ -74,7 +90,10 @@ export function CustomerForm({
   // The shell has loaded the session before any page shows.
   const session = useQuery(api.session.me.queryOptions())
   const [before] = useState<CustomerData>(
-    initial ?? { ...blank, country: session.data?.jurisdiction.country ?? '' },
+    (initial && masterDataOf(initial)) ?? {
+      ...blank,
+      country: session.data?.jurisdiction.country ?? '',
+    },
   )
   const [data, setData] = useState(before)
   const business = data.kind === 'business'

@@ -394,7 +394,7 @@ export const de = {
     end: 'Zuordnung beenden',
     endTitle: 'Zuordnung von {{label}} beenden',
     endIntro:
-      'Ladevorgänge nach dem letzten Tag gehören nicht mehr zu diesem Kunden; die Autorisierung ist danach wieder frei. Was bis dahin geladen wurde, können Sie weiter abrechnen.',
+      'Ladevorgänge nach dem letzten Tag gehören nicht mehr zu diesem Kunden; die Autorisierung ist danach wieder frei. Ladevorgänge bis dahin kommen weiter auf Dokumente dieses Kunden.',
     hasEnded: 'Ist am {{day}} beendet worden.',
     tariffOfAssignment: 'Gilt für diese Zuordnung',
     noFreeAuthorization: 'Keine freie Autorisierung gefunden.',
@@ -440,13 +440,14 @@ export const de = {
     employer: 'Arbeitgeber',
     employerAddressOf: 'Anschrift des Arbeitgebers',
     vehicleReferenceMissing: 'Ohne Fahrzeug lässt sich kein Ladebeleg ausstellen.',
-    saveDetails: 'Angaben speichern',
+    saveDetails: 'Fahrzeug und Arbeitgeber speichern',
     addMethod: 'Kostenbasis ab einem Tag festlegen',
     firstMethodStays: 'Mit ihr beginnt die Zuordnung. Sie lässt sich nur ändern.',
     addPrice: 'Strompreis hinzufügen',
     changePrice: 'Strompreis ändern',
-    noValueToday:
-      'Für heute fehlt ein Wert. Ladevorgänge ohne Wert sind nicht bepreisbar und kommen auf keinen Ladebeleg.',
+    replacesEntry: 'Ab diesem Tag gibt es schon einen Eintrag. Er wird ersetzt.',
+    valueMissing:
+      'Für die Kostenbasis fehlt ein Wert. Ladevorgänge ohne Wert sind nicht bepreisbar und kommen auf keinen Ladebeleg.',
     employerNameHint:
       'Mit Arbeitgeber geht der Ladebeleg vom Kunden an den Arbeitgeber, ohne von Ihnen an den Kunden.',
     employerAddress: 'Anschrift des Arbeitgebers (optional)',
@@ -485,7 +486,7 @@ export const de = {
     empty: 'Noch keine Autorisierungen. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
     search: 'Nach Bezeichnung oder Kennung suchen',
     noMatch: 'Keine Autorisierung passt zu dieser Suche.',
-    moreFound: '{{shown}} von {{count}} sichtbar. Grenzen Sie mit der Suche ein.',
+    moreFound: '{{count}} weitere. Grenzen Sie mit der Suche ein.',
     labelIntro:
       'Die Bezeichnung steht in Listen und auf Dokumenten. Ohne eigenen Text gilt der Name aus CitrineOS, sonst die Kennung. Ein ausgestelltes Dokument behält die Bezeichnung, die bei der Ausstellung galt.',
     ownLabel: 'Eigener Text (optional)',
@@ -536,7 +537,7 @@ export const de = {
   },
   customerDataExport: {
     download: 'Kundendaten exportieren',
-    note: 'ZIP mit Stammdaten, Zuordnungen, Ladevorgängen, Zustellungen und allen PDFs, für die Auskunft an den Kunden',
+    note: 'ZIP mit Stammdaten, Zuordnungen, Ladevorgängen, Zustellungen und allen PDFs, für die Auskunft an den Kunden. Der Export wird nicht gespeichert.',
   },
   exemptions: {
     add: 'Befreiung hinzufügen',

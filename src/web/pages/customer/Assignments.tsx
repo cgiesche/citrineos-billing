@@ -11,7 +11,6 @@ import {
 } from '@/components/AssignmentActs'
 import { AuthorizationPicker, type PickedAuthorization } from '@/components/AuthorizationPicker'
 import { type BillingMode, BillingModeField } from '@/components/BillingModeField'
-import { Notice } from '@/components/Card'
 import {
   blankReceiptOnly,
   CostBasisSummary,
@@ -22,35 +21,11 @@ import { CreateChargingReceipt } from '@/components/CreateChargingReceipt'
 import { DataTable } from '@/components/DataTable'
 import { FormDialog } from '@/components/Dialog'
 import { Field } from '@/components/Field'
+import { PriceKindNotices } from '@/components/PriceKindNotices'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { usePeriodText } from '@/lib/format'
-
-/** Says what the Price Kinds of the current Assignments of a Customer mean for its Invoices. */
-export function PriceKindNotices({
-  bothPriceKinds,
-  assignments,
-}: {
-  bothPriceKinds: boolean
-  assignments: Assignment[]
-}) {
-  const { t } = useTranslation()
-  /** The Assignments in force or to come that a net Tariff prices for a private Customer. */
-  const netForPrivate = assignments
-    .filter((assignment) => assignment.netTariffForPrivateCustomer && !assignment.ended)
-    .map((assignment) => assignment.authorization.label)
-  return (
-    <>
-      {netForPrivate.length > 0 && (
-        <Notice tone="warning">
-          {t('assignments.netTariffForPrivateCustomer', { labels: netForPrivate.join(', ') })}
-        </Notice>
-      )}
-      {bothPriceKinds && <Notice tone="warning">{t('assignments.bothPriceKinds')}</Notice>}
-    </>
-  )
-}
 
 /**
  * The Assignments of a Customer as a table, the ended ones greyed at its end.
@@ -74,7 +49,7 @@ export function Assignments({
   const { itemsOf, dialog } = useAssignmentActs()
   const [adding, setAdding] = useState(false)
   /** The receipt-only Assignment a Charging Receipt Draft is being created for. */
-  const [receiptOf, setReceiptOf] = useState<Assignment>()
+  const [chargingReceiptOf, setChargingReceiptOf] = useState<Assignment>()
   const archived = customer.archivedAt !== null
   return (
     <>
@@ -127,7 +102,7 @@ export function Assignments({
                       ? [
                           {
                             label: t('chargingReceipts.create'),
-                            onSelect: () => setReceiptOf(assignment),
+                            onSelect: () => setChargingReceiptOf(assignment),
                           },
                         ]
                       : []),
@@ -142,8 +117,11 @@ export function Assignments({
         />
       </DataTable>
       {adding && <AssignDialog customer={customer} onClose={() => setAdding(false)} />}
-      {receiptOf && (
-        <CreateChargingReceipt assignment={receiptOf} onClose={() => setReceiptOf(undefined)} />
+      {chargingReceiptOf && (
+        <CreateChargingReceipt
+          assignment={chargingReceiptOf}
+          onClose={() => setChargingReceiptOf(undefined)}
+        />
       )}
       {dialog}
     </>
@@ -174,6 +152,7 @@ function AssignDialog({
       title={t('assignments.add')}
       submitLabel={t('assignments.add')}
       pending={create.isPending}
+      disabled={!authorization}
       error={create.error}
       onClose={onClose}
       onSubmit={() =>

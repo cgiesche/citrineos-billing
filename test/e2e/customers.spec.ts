@@ -50,6 +50,9 @@ test('a User enters a Customer on a page of its own, and assigns to it', async (
   await dialog.getByLabel(m.authorizations.search).fill('BLAU')
   await dialog.getByLabel(m.authorizations.search).press('Enter')
   await dialog.getByRole('radio', { name: card }).check()
+  // What is chosen stays in view, whatever is searched for next.
+  await dialog.getByLabel(m.authorizations.search).fill('gibt es nicht')
+  await expect(dialog.getByRole('radio', { name: card })).toBeChecked()
   expect(await contrastProblems(page)).toEqual([])
   await dialog.getByRole('button', { name: m.assignments.add }).click()
   await expect(dialog).toHaveCount(0)
@@ -135,7 +138,7 @@ test('a User changes Cost Basis, household price and vehicle on the page of an A
   expect(await contrastProblems(page)).toEqual([])
   await dialog.getByRole('button', { name: m.costBasis.setMethod }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(methods.getByRole('alert')).toContainText(m.costBasis.noValueToday)
+  await expect(methods.getByRole('alert')).toContainText(m.costBasis.valueMissing)
 
   // The first entry cannot be deleted, and the menu says why.
   await methods.getByRole('button', { name: m.table.actions }).click()
@@ -152,6 +155,11 @@ test('a User changes Cost Basis, household price and vehicle on the page of an A
   await dialog.getByLabel(m.costBasis.householdPrice).fill('0,3289')
   await dialog.getByRole('button', { name: m.costBasis.setPrice }).click()
   await expect(prices.getByRole('row').last()).toContainText('0,3289')
+  // Another price for the same day would replace it.
+  await prices.getByRole('button', { name: m.costBasis.addPrice }).click()
+  await dialog.getByLabel(m.costBasis.validFrom).fill('2020-01-01')
+  await expect(dialog.getByText(m.costBasis.replacesEntry)).toBeVisible()
+  await dialog.getByRole('button', { name: m.common.cancel }).click()
   await expect(methods.getByRole('alert')).toHaveCount(0)
   await chooseInMenu(page, prices.getByRole('row').last(), m.common.edit)
   await expect(dialog.getByLabel(m.costBasis.validFrom)).toBeDisabled()
@@ -200,6 +208,14 @@ test('a User ends an Assignment; one on an issued document says why it cannot be
     'true',
   )
   await page.keyboard.press('Escape')
+
+  // A failure to load is not a page that does not exist, and the way out of it.
+  const get = /\/trpc\/[^?]*assignments\.get/
+  await page.route(get, (route) => route.fulfill({ status: 500, body: 'broken' }))
+  await page.reload()
+  await expect(page.getByRole('alert')).toContainText(m.table.failed)
+  await page.unroute(get)
+  await page.getByRole('button', { name: m.table.retry }).click()
 
   // The page of the Customer says how it stands.
   await page.getByRole('main').getByRole('link', { name: customerName }).click()

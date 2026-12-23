@@ -9,6 +9,7 @@ export function PeriodFields({
   from,
   to,
   openEnded = false,
+  earliestEnd,
   onChange,
 }: {
   fromLabel: string
@@ -18,6 +19,8 @@ export function PeriodFields({
   to: string
   /** The period may go without a last day. */
   openEnded?: boolean
+  /** The day it cannot end before, where that is later than its first. */
+  earliestEnd?: string | null
   onChange: (period: { from: string; to: string }) => void
 }) {
   return (
@@ -40,7 +43,7 @@ export function PeriodFields({
             type="date"
             required={!openEnded}
             value={to}
-            min={from || undefined}
+            min={earliestEnd || from || undefined}
             onChange={(event) => onChange({ from, to: event.target.value })}
           />
         )}

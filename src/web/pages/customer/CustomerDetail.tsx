@@ -11,7 +11,7 @@ import { RowMenu } from '@/components/RowMenu'
 import { Tabs } from '@/components/Tabs'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
-import { NotFound } from '../NotFound.tsx'
+import { isGone, PageNotLoaded } from '../PageNotLoaded.tsx'
 import { Assignments } from './Assignments.tsx'
 import { MasterData } from './MasterData.tsx'
 
@@ -27,10 +27,8 @@ export const customerTabs: Record<Tab, string> = {
 /** A Customer: how it stands, and one tab each for its Assignments, documents and master data. */
 export function CustomerDetail({ tab }: { tab: Tab }) {
   const { id = '' } = useParams()
-  const { t } = useTranslation()
   const customer = useQuery(api.customers.get.queryOptions({ id }, { retry: false }))
-  if (customer.isError) return <NotFound />
-  if (!customer.data) return <p className="text-sm text-muted-foreground">{t('app.loading')}</p>
+  if (!customer.data || isGone(customer)) return <PageNotLoaded query={customer} />
   // Another tab or another Customer starts over: nothing is being edited there.
   return <Loaded key={`${id}${tab}`} tab={tab} customer={customer.data} />
 }
