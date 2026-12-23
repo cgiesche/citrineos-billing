@@ -89,38 +89,34 @@ export const invoicingRunRouter = router({
    * type in (spec section 7.2).
    */
   drafts: service.query(async ({ ctx }) => {
-    const invoices = (await ctx.invoicing.list())
-      .filter((invoice) => invoice.state === 'draft')
-      .map((draft) => ({
-        kind: 'invoice' as const,
-        id: draft.id,
-        customerId: draft.customerId,
-        customerName: draft.customerName,
-        customerNumber: draft.customerNumber,
-        period: draft.period,
-        /** Gross on an Invoice Draft; absent on a Charging Receipt Draft with quantity only. */
-        totalCents: draft.totalGrossCents as number | null,
-        priceKind: draft.priceKind,
-        /** Of a Charging Receipt Draft: the vehicle of its Assignment. */
-        vehicleReference: null as string | null,
-        issueBlocked: draft.issueBlocked,
-        blockedLine: draft.blockedLine,
-      }))
-    const receipts = (await ctx.chargingReceipts.list())
-      .filter((receipt) => receipt.state === 'draft')
-      .map((draft) => ({
-        kind: 'chargingReceipt' as const,
-        id: draft.id,
-        customerId: draft.customerId,
-        customerName: draft.customerName,
-        customerNumber: draft.customerNumber,
-        period: draft.period,
-        totalCents: draft.totalCents,
-        priceKind: null,
-        vehicleReference: draft.vehicleReference as string | null,
-        issueBlocked: draft.issueBlocked,
-        blockedLine: draft.blockedLine,
-      }))
+    const invoices = (await ctx.invoicing.list({ drafts: true })).map((draft) => ({
+      kind: 'invoice' as const,
+      id: draft.id,
+      customerId: draft.customerId,
+      customerName: draft.customerName,
+      customerNumber: draft.customerNumber,
+      period: draft.period,
+      /** Gross on an Invoice Draft; absent on a Charging Receipt Draft with quantity only. */
+      totalCents: draft.totalGrossCents as number | null,
+      priceKind: draft.priceKind,
+      /** Of a Charging Receipt Draft: the vehicle of its Assignment. */
+      vehicleReference: null as string | null,
+      issueBlocked: draft.issueBlocked,
+      blockedLine: draft.blockedLine,
+    }))
+    const receipts = (await ctx.chargingReceipts.list({ drafts: true })).map((draft) => ({
+      kind: 'chargingReceipt' as const,
+      id: draft.id,
+      customerId: draft.customerId,
+      customerName: draft.customerName,
+      customerNumber: draft.customerNumber,
+      period: draft.period,
+      totalCents: draft.totalCents,
+      priceKind: null,
+      vehicleReference: draft.vehicleReference as string | null,
+      issueBlocked: draft.issueBlocked,
+      blockedLine: draft.blockedLine,
+    }))
     return [...invoices, ...receipts].sort(
       (a, b) =>
         a.customerNumber - b.customerNumber ||

@@ -163,7 +163,7 @@ describe('the per-Customer data export', () => {
       ).id
     anna = await customer('Anna Beispiel', 'anna@example.test', { customerReference: 'KST 12' })
     otto = await customer('Otto Anders', 'otto@example.test', { street: 'Anderswo 3' })
-    const cards = await api.query<{ id: string; label: string }[]>('authorizations.list')
+    const cards = await api.all<{ id: string; label: string }>('authorizations.list')
     const blue = cards.find((card) => card.label === 'Testkarte Blau')?.id
     await api.mutate('assignments.create', {
       customerId: anna,

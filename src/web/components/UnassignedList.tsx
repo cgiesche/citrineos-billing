@@ -4,13 +4,14 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { type BillingMode, BillingModeField } from '@/components/BillingModeField'
 import { blankReceiptOnly, ReceiptOnlyFields, receiptOnlyPayload } from '@/components/CostBasis'
+import { CustomerPicker, type PickedCustomer } from '@/components/CustomerPicker'
 import { DataTable } from '@/components/DataTable'
-import { Dialog, DialogText, FormDialog } from '@/components/Dialog'
+import { DialogText, FormDialog } from '@/components/Dialog'
 import { ExemptionDialog } from '@/components/ExemptionDialog'
 import { Field } from '@/components/Field'
 import { PeriodFields } from '@/components/PeriodFields'
 import { Button } from '@/components/ui/button'
-import { Input, Select } from '@/components/ui/input'
+import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
 
@@ -189,8 +190,7 @@ function AssignDialog({
   onClose: () => void
 }) {
   const { t } = useTranslation()
-  const customers = useQuery(api.customers.list.queryOptions())
-  const [customerId, setCustomerId] = useState('')
+  const [customer, setCustomer] = useState<PickedCustomer>()
   const [billingMode, setBillingMode] = useState<BillingMode>('invoiced')
   const [receiptOnly, setReceiptOnly] = useState(blankReceiptOnly)
   const [label, setLabel] = useState(authorization.label)
@@ -199,35 +199,18 @@ function AssignDialog({
     validTo: '',
   })
   const assign = useMutation(api.assignments.create.mutationOptions({ onSuccess: onClose }))
-
-  /** A Customer brings the Billing Mode its new Assignments start with. */
-  const choose = (next: string) => {
-    setCustomerId(next)
-    const chosen = customers.data?.find((customer) => customer.id === next)
-    if (chosen) setBillingMode(chosen.defaultBillingMode)
-  }
-
-  const title = t('unassigned.assignTitle', { label: authorization.label })
-  if (customers.data?.length === 0) {
-    return (
-      <Dialog title={title} onClose={onClose}>
-        <p className="mb-4 text-sm text-muted-foreground">{t('unassigned.noCustomers')}</p>
-        <Button variant="outline" onClick={onClose}>
-          {t('common.cancel')}
-        </Button>
-      </Dialog>
-    )
-  }
   return (
     <FormDialog
-      title={title}
+      title={t('unassigned.assignTitle', { label: authorization.label })}
       submitLabel={t('unassigned.assign')}
       pending={assign.isPending}
+      disabled={!customer}
       error={assign.error}
       onClose={onClose}
       onSubmit={() =>
+        customer &&
         assign.mutate({
-          customerId,
+          customerId: customer.id,
           authorizationId: authorization.id,
           validFrom: period.validFrom,
           validTo: period.validTo || null,
@@ -238,23 +221,15 @@ function AssignDialog({
         })
       }
     >
-      <Field label={t('assignments.customer')}>
-        {(id) => (
-          <Select
-            id={id}
-            required
-            value={customerId}
-            onChange={(event) => choose(event.target.value)}
-          >
-            <option value="">{t('assignments.chooseCustomer')}</option>
-            {customers.data?.map((customer) => (
-              <option key={customer.id} value={customer.id}>
-                {customer.name} ({customer.customerNumber})
-              </option>
-            ))}
-          </Select>
-        )}
-      </Field>
+      <CustomerPicker
+        className="sm:col-span-2"
+        value={customer}
+        onChange={(next) => {
+          setCustomer(next)
+          // A Customer brings the Billing Mode its new Assignments start with.
+          setBillingMode(next.defaultBillingMode)
+        }}
+      />
       <BillingModeField value={billingMode} onChange={setBillingMode} fixedAfterwards />
       {billingMode === 'receiptOnly' && (
         <ReceiptOnlyFields value={receiptOnly} onChange={setReceiptOnly} />

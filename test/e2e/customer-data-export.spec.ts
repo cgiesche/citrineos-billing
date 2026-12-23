@@ -31,9 +31,9 @@ test('a User exports the data of a Customer from the Customer detail page, archi
   await post('sync.run')
   await post('operator.save', operatorMasterData())
   const authorizations = (await (await page.request.get('/trpc/authorizations.list')).json()) as {
-    result: { data: { id: string; label: string; firstTransactionDay: string }[] }
+    result: { data: { rows: { id: string; label: string; firstTransactionDay: string }[] } }
   }
-  const card = authorizations.result.data.find((each) => each.label === 'Testkarte Blau')
+  const card = authorizations.result.data.rows.find((each) => each.label === 'Testkarte Blau')
   if (!card) throw new Error('the fixtures have no Authorization named Testkarte Blau')
   await post('priceVersions.create', { validFrom: card.firstTransactionDay, energyPrice: '0.45' })
   const customer = await post<{ id: string }>('customers.create', {

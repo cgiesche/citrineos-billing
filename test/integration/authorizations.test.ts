@@ -94,7 +94,7 @@ describe('Authorizations: Label, Exemptions and the overlap rule', () => {
   let spare: Authorization
 
   const authorization = async (id: string) =>
-    (await api.query<Authorization[]>('authorizations.list')).find(
+    (await api.all<Authorization>('authorizations.list')).find(
       (entry) => entry.id === id,
     ) as Authorization
   const entriesOf = async (id: string) =>
@@ -108,7 +108,7 @@ describe('Authorizations: Label, Exemptions and the overlap rule', () => {
     api = apiOf(t.app, browser)
 
     await api.mutate('sync.run')
-    const all = await api.query<Authorization[]>('authorizations.list')
+    const all = await api.all<Authorization>('authorizations.list')
     card = all.find((entry) => entry.tokenValue === '04A1B2C3D4E5F6') as Authorization
     spare = all.find((entry) => entry.tokenValue === '04F6E5D4C3B2A1') as Authorization
     customerId = (

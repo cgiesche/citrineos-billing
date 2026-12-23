@@ -63,6 +63,7 @@ export const en: Messages = {
     action: 'Log in again',
   },
   common: {
+    moreFound: '{{count}} more. Search to narrow them down.',
     cancel: 'Cancel',
     delete: 'Delete',
     edit: 'Edit',
@@ -87,6 +88,11 @@ export const en: Messages = {
     },
   },
   table: {
+    size: 'Rows per page',
+    shown: '{{from}}–{{to}} of {{total}}',
+    previous: 'Previous page',
+    next: 'Next page',
+    pagesOf: 'Pages: {{title}}',
     failed: 'The data could not be loaded.',
     retry: 'Try again',
     reset: 'Reset search and filters',
@@ -309,7 +315,8 @@ export const en: Messages = {
     defaultBillingMode: 'Billing Mode of new Assignments',
     taxIdentifier: '{{label}} (optional)',
     search: 'Name or Customer Number',
-    showArchived: 'Show Archived Customers',
+    filterLabel: 'Filter Customers',
+    filters: { active: 'Active', archived: 'Archived' },
     emptyArchived: 'There are no Archived Customers.',
     noMatch: 'No Customer matches this search.',
     customerReference: 'Customer Reference',
@@ -371,7 +378,6 @@ export const en: Messages = {
     tariff: 'Tariff',
     tariffOrCostBasis: 'Tariff or Cost Basis',
     customer: 'Customer',
-    chooseCustomer: 'Choose a Customer …',
     label: 'Label of the Authorization',
     edit: 'Change the period of the Assignment of {{label}}',
     editIntro:
@@ -456,6 +462,8 @@ export const en: Messages = {
     exemption: 'The period overlaps an Exemption of this Authorization ({{period}}).',
   },
   authorizations: {
+    filterLabel: 'Filter Authorizations',
+    filters: { all: 'All', assigned: 'Assigned', exempt: 'Exempt', neither: 'Neither' },
     intro:
       'Every Authorization a sync has seen in CitrineOS. It stays here even when it is changed or deleted in CitrineOS.',
     label: 'Label',
@@ -468,7 +476,6 @@ export const en: Messages = {
     empty: 'No Authorizations yet. Run a sync under “Transactions” first.',
     search: 'Search by Label or token value',
     noMatch: 'No Authorization matches this search.',
-    moreFound: '{{count}} more. Search to narrow them down.',
     labelIntro:
       'The Label is shown in lists and printed on documents. Without a text of your own it is the name from CitrineOS, otherwise the token value. An issued document keeps the Label it had at Issue.',
     ownLabel: 'Own text',
@@ -873,6 +880,12 @@ export const en: Messages = {
     previewOf: 'Preview of the Draft for {{name}}',
   },
   documents: {
+    search: 'Number or Customer',
+    searchNumber: 'Number',
+    ofCustomer: 'Documents',
+    noneOfCustomer: 'No documents and no Drafts yet.',
+    issuedFrom: 'Issued from',
+    issuedTo: 'Issued to',
     filterLabel: 'Filter documents',
     filters: {
       all: 'All',
@@ -946,7 +959,6 @@ export const en: Messages = {
   },
   chargingReceipts: {
     chargingReceipt: 'Charging Receipt',
-    ofCustomer: 'Charging Receipts of this Customer',
     ofAssignment: 'Charging Receipts of this Assignment',
     intro:
       'A Charging Receipt is not an invoice: it shows no VAT, creates no payment claim and has no payment status. It covers one receipt-only Assignment and one Receipt Period.',
@@ -1014,14 +1026,11 @@ export const en: Messages = {
     },
   },
   invoices: {
-    createDraft: 'Create Draft',
     customer: 'Customer',
-    chooseCustomer: 'Choose a Customer …',
     billingPeriod: 'Billing Period',
     noDrafts: 'No Drafts.',
     draft: 'Draft',
     draftOf: 'Draft for {{name}}',
-    number: 'Invoice number',
     invoiceDate: 'Invoice date',
     total: 'Total (gross)',
     includedVat: 'VAT included ({{rate}})',
@@ -1045,7 +1054,6 @@ export const en: Messages = {
     deleteDraftWithLastLine:
       'This is the only Transaction of the Draft for {{name}}. Removing it deletes the Draft. The Transaction stays and can come onto a Draft again.',
     openPdf: 'Open PDF',
-    ofCustomer: 'Invoices of this Customer',
     blockers: {
       operatorName: 'The company name of the Operator is missing.',
       operatorAddress: 'The address of the Operator is incomplete.',

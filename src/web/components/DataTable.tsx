@@ -1,5 +1,7 @@
+import { useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type ListQuery, NotLoaded } from '@/components/NotLoaded'
+import { Pages, type PagesProps } from '@/components/Pages'
 import { RowMenu, type RowMenuItem } from '@/components/RowMenu'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
@@ -32,6 +34,8 @@ export type DataTableProps = {
   narrowed?: { empty: string; onReset: () => void } | false
   /** Where the rows come from, so that loading and failed do not look like empty. */
   query?: ListQuery
+  /** Of a long list, of which `rows` is one page. */
+  pages?: PagesProps
   /** Totals and notes below the rows. */
   footer?: React.ReactNode
 }
@@ -54,21 +58,35 @@ export function DataTable({
   empty,
   narrowed,
   query,
+  pages,
   footer,
 }: DataTableProps) {
   const { i18n } = useTranslation()
   const Heading = level === 2 ? 'h2' : 'h3'
   const known = !query || query.data !== undefined
   const withMenu = rows.some((row) => row.menu)
+  const frame = useRef<HTMLElement>(null)
+  const page = pages?.page
+  const shownPage = useRef(page)
+  useEffect(() => {
+    // The next page is read from its first row on, not from where the buttons are.
+    if (page !== shownPage.current && (frame.current?.getBoundingClientRect().top ?? 0) < 0) {
+      frame.current?.scrollIntoView()
+    }
+    shownPage.current = page
+  }, [page])
   return (
-    <section className="mb-6 overflow-hidden rounded-lg border border-input/70 bg-background shadow-xs">
+    <section
+      ref={frame}
+      className="mb-6 overflow-hidden rounded-lg border border-input/70 bg-background shadow-xs"
+    >
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 px-4 py-3">
         <div className="min-w-0 flex-1 basis-72">
           <div className="flex items-baseline gap-2">
             <Heading className="text-base font-semibold tracking-tight">{title}</Heading>
             {known && (
               <span className="text-sm tabular-nums text-muted-foreground">
-                {rows.length.toLocaleString(i18n.resolvedLanguage)}
+                {(pages?.total ?? rows.length).toLocaleString(i18n.resolvedLanguage)}
               </span>
             )}
           </div>
@@ -118,6 +136,7 @@ export function DataTable({
           </div>
         )}
       </div>
+      {pages && known && <Pages of={title} {...pages} />}
       {footer && <div className="space-y-2 border-t px-4 py-3 empty:hidden">{footer}</div>}
     </section>
   )

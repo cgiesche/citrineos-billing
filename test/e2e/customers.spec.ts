@@ -89,7 +89,7 @@ test('the tabs of a Customer have addresses; its master data are read first and 
   await tabs.getByRole('link', { name: m.customers.tabs.documents }).click()
   await expect(page).toHaveURL(/\/documents$/)
   await page.reload()
-  await expect(page.getByRole('heading', { name: m.invoices.ofCustomer })).toBeVisible()
+  await expect(page.getByRole('heading', { name: m.documents.ofCustomer })).toBeVisible()
   await tabs.getByRole('link', { name: m.customers.tabs.masterData }).click()
   await expect(page).toHaveURL(/\/master-data$/)
 

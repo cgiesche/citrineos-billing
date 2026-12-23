@@ -151,7 +151,7 @@ describe('Delivery', () => {
           ...data,
         })
       ).id
-    const authorizations = await api.query<{ id: string; label: string }[]>('authorizations.list')
+    const authorizations = await api.all<{ id: string; label: string }>('authorizations.list')
     const authorizationId = authorizations.find((each) => each.label === 'Testkarte Blau')?.id
     const assign = async (customerId: string, period: Record<string, unknown>) =>
       (

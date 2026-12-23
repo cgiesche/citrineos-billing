@@ -48,6 +48,7 @@ export const de = {
     action: 'Erneut anmelden',
   },
   common: {
+    moreFound: '{{count}} weitere. Grenzen Sie mit der Suche ein.',
     cancel: 'Abbrechen',
     delete: 'Löschen',
     edit: 'Bearbeiten',
@@ -72,6 +73,11 @@ export const de = {
     },
   },
   table: {
+    size: 'Zeilen je Seite',
+    shown: '{{from}}–{{to}} von {{total}}',
+    previous: 'Vorherige Seite',
+    next: 'Nächste Seite',
+    pagesOf: 'Seiten: {{title}}',
     failed: 'Die Daten konnten nicht geladen werden.',
     retry: 'Erneut versuchen',
     reset: 'Suche und Filter zurücksetzen',
@@ -319,7 +325,8 @@ export const de = {
     defaultBillingMode: 'Abrechnungsart für neue Zuordnungen',
     taxIdentifier: '{{label}} (optional)',
     search: 'Name oder Kundennummer',
-    showArchived: 'Archivierte Kunden anzeigen',
+    filterLabel: 'Kunden filtern',
+    filters: { active: 'Aktive', archived: 'Archivierte' },
     emptyArchived: 'Es gibt keine archivierten Kunden.',
     noMatch: 'Kein Kunde passt zu dieser Suche.',
     addressHint: 'Die Anschrift ist nötig, um eine Rechnung auszustellen.',
@@ -368,7 +375,6 @@ export const de = {
     tariff: 'Tarif',
     tariffOrCostBasis: 'Tarif oder Kostenbasis',
     customer: 'Kunde',
-    chooseCustomer: 'Kunde wählen …',
     label: 'Bezeichnung der Autorisierung',
     edit: 'Zeitraum der Zuordnung von {{label}} ändern',
     editIntro:
@@ -471,6 +477,13 @@ export const de = {
       'Der Zeitraum überschneidet sich mit einer Befreiung dieser Autorisierung ({{period}}).',
   },
   authorizations: {
+    filterLabel: 'Autorisierungen filtern',
+    filters: {
+      all: 'Alle',
+      assigned: 'Zugeordnet',
+      exempt: 'Befreit',
+      neither: 'Weder noch',
+    },
     intro:
       'Jede Autorisierung, die eine Synchronisierung in CitrineOS gesehen hat. Sie bleibt hier bestehen, auch wenn sie in CitrineOS geändert oder gelöscht wird.',
     label: 'Bezeichnung',
@@ -483,7 +496,6 @@ export const de = {
     empty: 'Noch keine Autorisierungen. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
     search: 'Nach Bezeichnung oder Kennung suchen',
     noMatch: 'Keine Autorisierung passt zu dieser Suche.',
-    moreFound: '{{count}} weitere. Grenzen Sie mit der Suche ein.',
     labelIntro:
       'Die Bezeichnung steht in Listen und auf Dokumenten. Ohne eigenen Text gilt der Name aus CitrineOS, sonst die Kennung. Ein ausgestelltes Dokument behält die Bezeichnung, die bei der Ausstellung galt.',
     ownLabel: 'Eigener Text',
@@ -894,6 +906,12 @@ export const de = {
     previewOf: 'Vorschau des Entwurfs für {{name}}',
   },
   documents: {
+    search: 'Nummer oder Kunde',
+    searchNumber: 'Nummer',
+    ofCustomer: 'Dokumente',
+    noneOfCustomer: 'Noch keine Dokumente und keine Entwürfe.',
+    issuedFrom: 'Ausgestellt von',
+    issuedTo: 'Ausgestellt bis',
     filterLabel: 'Dokumente filtern',
     filters: {
       all: 'Alle',
@@ -967,7 +985,6 @@ export const de = {
   },
   chargingReceipts: {
     chargingReceipt: 'Ladebeleg',
-    ofCustomer: 'Ladebelege dieses Kunden',
     ofAssignment: 'Ladebelege dieser Zuordnung',
     intro:
       'Ein Ladebeleg ist keine Rechnung: Er weist keine Umsatzsteuer aus, begründet keine Forderung und hat keinen Zahlungsstatus. Er gilt für eine Zuordnung mit der Abrechnungsart „Nur Ladebeleg“ und einen Belegzeitraum.',
@@ -1035,14 +1052,11 @@ export const de = {
     },
   },
   invoices: {
-    createDraft: 'Entwurf erstellen',
     customer: 'Kunde',
-    chooseCustomer: 'Kunde wählen …',
     billingPeriod: 'Abrechnungszeitraum',
     noDrafts: 'Keine Entwürfe.',
     draft: 'Entwurf',
     draftOf: 'Entwurf für {{name}}',
-    number: 'Rechnungsnummer',
     invoiceDate: 'Rechnungsdatum',
     total: 'Gesamtbetrag (brutto)',
     totalWithoutVat: 'Gesamtbetrag',
@@ -1107,7 +1121,6 @@ export const de = {
     deleteDraftWithLastLine:
       'Dies ist der einzige Ladevorgang des Entwurfs für {{name}}. Wird er entfernt, wird der Entwurf gelöscht. Der Ladevorgang bleibt erhalten und kann wieder auf einen Entwurf kommen.',
     openPdf: 'PDF öffnen',
-    ofCustomer: 'Rechnungen dieses Kunden',
     invoice: 'Rechnung',
     issuedByUser: 'Ausgestellt von',
     cancelledByUser: 'Storniert von',

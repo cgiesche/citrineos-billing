@@ -18,8 +18,17 @@ export function apiOf(page: Page) {
     if (!answer.result) throw new Error(`${response.url()}: ${answer.error?.message}`)
     return answer.result.data
   }
+  const query = async <T>(procedure: string, input?: unknown) =>
+    unwrap<T>(
+      await page.request.get(`/trpc/${procedure}`, {
+        params: input === undefined ? {} : { input: JSON.stringify(input) },
+      }),
+    )
   return {
-    query: async <T>(procedure: string) => unwrap<T>(await page.request.get(`/trpc/${procedure}`)),
+    query,
+    /** The rows of a paged list; no fixture has more than one page of them. */
+    all: async <T>(procedure: string) =>
+      (await query<{ rows: T[] }>(procedure, { size: 100 })).rows,
     mutate: async <T>(procedure: string, input?: unknown) =>
       unwrap<T>(
         await page.request.post(`/trpc/${procedure}`, {
@@ -41,10 +50,9 @@ export async function logIn(page: Page, stack: Stack) {
 export async function assignedCustomer(api: ReturnType<typeof apiOf>, assignment: object = {}) {
   await api.mutate('sync.run')
   await api.mutate('operator.save', operatorMasterData())
-  const authorizations =
-    await api.query<{ id: string; label: string; firstTransactionDay: string }[]>(
-      'authorizations.list',
-    )
+  const authorizations = await api.all<{ id: string; label: string; firstTransactionDay: string }>(
+    'authorizations.list',
+  )
   const authorization = authorizations.find((candidate) => candidate.label === card)
   if (!authorization) throw new Error(`the fixtures have no Authorization named ${card}`)
   const day = authorization.firstTransactionDay

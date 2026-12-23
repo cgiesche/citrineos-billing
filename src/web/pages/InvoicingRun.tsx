@@ -5,14 +5,13 @@ import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Badge } from '@/components/Badge'
 import { Card, Notice } from '@/components/Card'
+import { CustomerPicker, type PickedCustomer } from '@/components/CustomerPicker'
 import { DraftPane } from '@/components/DraftPane'
-import { Field } from '@/components/Field'
 import { NotLoaded } from '@/components/NotLoaded'
 import { PageHeader } from '@/components/PageHeader'
 import { PeriodFields } from '@/components/PeriodFields'
 import { SendAll } from '@/components/SendAll'
 import { Button } from '@/components/ui/button'
-import { Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useFormat, usePreviousMonth } from '@/lib/format'
 import { rememberIssued } from '@/lib/just-issued'
@@ -252,8 +251,7 @@ function CreateCustomerDrafts() {
   const navigate = useNavigate()
   const { search } = useLocation()
   const failureText = useFailureText()
-  const customers = useQuery(api.customers.list.queryOptions())
-  const [customerId, setCustomerId] = useState('')
+  const [customer, setCustomer] = useState<PickedCustomer>()
   const [period, setPeriod] = useState(usePreviousMonth())
   const create = useMutation(
     api.invoicingRun.createDraftsForCustomer.mutationOptions({
@@ -266,47 +264,31 @@ function CreateCustomerDrafts() {
   return (
     <Card title={t('run.singleTitle')} intro={t('run.singleIntro')}>
       <form
-        className="grid gap-4 sm:grid-cols-3"
+        className="grid gap-4 sm:grid-cols-2"
         onSubmit={(event) => {
           event.preventDefault()
-          create.mutate({ customerId, period })
+          if (customer) create.mutate({ customerId: customer.id, period })
         }}
       >
-        <Field label={t('invoices.customer')}>
-          {(id) => (
-            <Select
-              id={id}
-              required
-              value={customerId}
-              onChange={(event) => setCustomerId(event.target.value)}
-            >
-              <option value="">{t('invoices.chooseCustomer')}</option>
-              {customers.data?.map((customer) => (
-                <option key={customer.id} value={customer.id}>
-                  {customer.name} ({customer.customerNumber})
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
+        <CustomerPicker className="sm:col-span-2" value={customer} onChange={setCustomer} />
         <PeriodFields
           fromLabel={`${t('run.period')}: ${t('common.periodFrom')}`}
           toLabel={`${t('run.period')}: ${t('common.periodTo')}`}
           {...period}
           onChange={setPeriod}
         />
-        <div className="sm:col-span-3">
-          <Button type="submit" variant="outline" disabled={create.isPending}>
+        <div className="sm:col-span-2">
+          <Button type="submit" variant="outline" disabled={create.isPending || !customer}>
             {t('run.createCustomerDrafts')}
           </Button>
         </div>
         {create.isError && (
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-2">
             <Notice tone="error">{failureText(create.error)}</Notice>
           </div>
         )}
         {create.data && create.data.drafts.length > 1 && (
-          <div className="sm:col-span-3">
+          <div className="sm:col-span-2">
             <Notice tone="warning">
               {t('invoices.severalDraftsCreated', { count: create.data.drafts.length })}
             </Notice>

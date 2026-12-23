@@ -42,17 +42,16 @@ import { reviewDiscrepancies } from '../discrepancies/discrepancies.ts'
 import { customerKeyFigures } from '../documents/documents.ts'
 import type { Instance } from '../instance.ts'
 import { settleDrafts } from '../invoicing/drafts.ts'
-import { invoicing } from '../invoicing/invoices.ts'
 import { customersWithBothPriceKinds } from '../invoicing/price-kind-warnings.ts'
 import { tariffResolution } from '../invoicing/tariffs.ts'
 import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
-import { chargingReceiptsOf } from '../receipts/charging-receipts.ts'
 import {
   customerRemovalProcedures,
   refuseArchivedCustomer,
   removalView,
 } from './customer-removal.ts'
 import { address, day, id, line, name } from './inputs.ts'
+import { containing, pageOf, paging, searchText } from './paging.ts'
 import { procedure, refuse, router } from './trpc.ts'
 
 const billingMode = z.enum(billingModes)
@@ -290,41 +289,39 @@ async function hasIssuedChargingReceipt(db: Db, assignmentId: string): Promise<b
   return issued.length > 0
 }
 
-/** A search text as a pattern that matches it anywhere, taken literally. */
-const containing = (text: string) => `%${text.replace(/[\\%_]/g, (special) => `\\${special}`)}%`
-
 export const customersRouter = router({
   /**
-   * The Customers by Customer Number; with a search text, those whose name
-   * or Customer Number contains it. An Archived Customer is hidden from it:
-   * asked for the archived ones, it holds those and no others.
+   * One page of the Customers by Customer Number; with a search text, of those
+   * whose name or Customer Number contains it. An Archived Customer is hidden
+   * from it: asked for the archived ones, it holds those and no others.
    */
   list: procedure
     .input(
-      z
-        .object({
-          search: z.string().trim().max(200).optional(),
-          archived: z.boolean().optional(),
-        })
-        .optional(),
+      z.object({ ...paging, search: searchText, archived: z.boolean().optional() }).default({
+        page: 1,
+        size: 25,
+      }),
     )
-    .query(({ ctx, input }) => {
-      const pattern = input?.search ? containing(input.search) : undefined
-      return ctx.db
-        .select()
-        .from(customers)
-        .where(
-          and(
-            input?.archived ? isNotNull(customers.archivedAt) : isNull(customers.archivedAt),
-            pattern
-              ? or(
-                  ilike(customers.name, pattern),
-                  ilike(sql`${customers.customerNumber}::text`, pattern),
-                )
-              : undefined,
-          ),
-        )
-        .orderBy(asc(customers.customerNumber))
+    .query(async ({ ctx, input }) => {
+      const pattern = input.search ? containing(input.search) : undefined
+      const wanted = and(
+        input.archived ? isNotNull(customers.archivedAt) : isNull(customers.archivedAt),
+        pattern
+          ? or(
+              ilike(customers.name, pattern),
+              ilike(sql`${customers.customerNumber}::text`, pattern),
+            )
+          : undefined,
+      )
+      return pageOf(input, await ctx.db.$count(customers, wanted), ({ limit, offset }) =>
+        ctx.db
+          .select()
+          .from(customers)
+          .where(wanted)
+          .orderBy(asc(customers.customerNumber))
+          .limit(limit)
+          .offset(offset),
+      )
     }),
 
   /** A Customer with its Assignments, from the earliest on. */
@@ -337,10 +334,7 @@ export const customersRouter = router({
       ...customer,
       keyFigures: {
         currentAssignments: assigned.filter((assignment) => covers(assignment, today)).length,
-        ...(await customerKeyFigures(
-          { invoicing: invoicing(ctx.db, ctx), chargingReceipts: chargingReceiptsOf(ctx.db, ctx) },
-          customer.id,
-        )),
+        ...(await customerKeyFigures(ctx.db, ctx, customer.id)),
       },
       /** Whether it is deleted or archived, and what an archiving waits for (spec section 12.1). */
       removal: await removalView(ctx.db, ctx, customer.id),

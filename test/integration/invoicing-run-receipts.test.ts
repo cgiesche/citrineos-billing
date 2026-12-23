@@ -111,7 +111,7 @@ describe('the Invoicing run over Customers of both Billing Modes', () => {
     // Anna is invoiced; Emil's card is valued by his household supplier price.
     anna = (await customer('Anna Beispiel')).id
     emil = (await customer('Emil Beispiel', { defaultBillingMode: 'receiptOnly' })).id
-    const cards = await api.query<{ id: string; label: string }[]>('authorizations.list')
+    const cards = await api.all<{ id: string; label: string }>('authorizations.list')
     const emilsCard = cards.find((card) => card.label === 'Testkarte Blau')
     const annasCard = cards.find((card) => card.label !== 'Testkarte Blau')
     await api.mutate('assignments.create', {
@@ -335,7 +335,7 @@ describe('Drafts for a single Customer and a free period', () => {
     await api.mutate('priceVersions.create', { validFrom: '2026-11-01', energyPrice: '0.45' })
     emil = (await customer('Emil Beispiel', { defaultBillingMode: 'receiptOnly' })).id
     both = (await customer('Berta Beispiel')).id
-    const cards = await api.query<{ id: string; label: string }[]>('authorizations.list')
+    const cards = await api.all<{ id: string; label: string }>('authorizations.list')
     const blue = cards.find((card) => card.label === 'Testkarte Blau')
     const other = cards.find((card) => card.label !== 'Testkarte Blau')
     // Berta has both cards in November, one invoiced and one receipt-only; the invoiced one she keeps.

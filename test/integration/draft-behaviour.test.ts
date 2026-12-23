@@ -152,7 +152,7 @@ describe('a Draft before Issue', () => {
       country: 'DE',
     })
     customerId = customer.id
-    const authorizations = await api.query<{ id: string; label: string }[]>('authorizations.list')
+    const authorizations = await api.all<{ id: string; label: string }>('authorizations.list')
     cardId = (authorizations.find((a) => a.label === 'Testkarte Blau') as { id: string }).id
     const assignment = await api.mutate<{ id: string }>('assignments.create', {
       customerId,

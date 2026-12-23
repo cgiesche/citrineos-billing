@@ -114,7 +114,7 @@ describe('receipt-only Assignments and their Cost Basis', () => {
       country: 'DE',
       defaultBillingMode: 'receiptOnly',
     }))
-    const authorizations = await api.query<{ id: string; label: string }[]>('authorizations.list')
+    const authorizations = await api.all<{ id: string; label: string }>('authorizations.list')
     cardId = authorizations.find((each) => each.label === 'Testkarte Blau')?.id as string
     const tariffs = await api.query<{ id: string; isDefault: boolean }[]>('tariffs.list')
     defaultTariffId = tariffs.find((tariff) => tariff.isDefault)?.id as string

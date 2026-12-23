@@ -174,7 +174,7 @@ describe('Retention Periods, the retention horizon, the Purge and the User list'
     await api.mutate('sync.run')
     await api.mutate('operator.save', operatorMasterData())
     await api.mutate('priceVersions.create', { validFrom: '2026-01-01', energyPrice: '0.5' })
-    const authorizations = await api.query<{ id: string; label: string }[]>('authorizations.list')
+    const authorizations = await api.all<{ id: string; label: string }>('authorizations.list')
     const cardId = authorizations.find((each) => each.label === 'Testkarte Blau')?.id as string
     const address = { street: 'Heidestraße 17', postalCode: '51147', city: 'Köln', country: 'DE' }
     const create = async (input: Record<string, unknown>) =>

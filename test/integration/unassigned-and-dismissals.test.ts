@@ -256,13 +256,13 @@ describe('Unassigned list, Assignments, dismissals and the Transactions screen',
 
     it('is found by its Customer Number and by its name', async () => {
       const found = async (search: string) =>
-        (await api.query<Customer[]>('customers.list', { search })).map(({ name }) => name)
+        (await api.all<Customer>('customers.list', { search })).map(({ name }) => name)
 
       expect(await found('10002')).toEqual(['Erika Mustermann'])
       expect(await found('1000')).toEqual(['Beispiel GmbH', 'Erika Mustermann'])
       expect(await found('beispiel')).toEqual(['Beispiel GmbH'])
       expect(await found('nobody')).toEqual([])
-      expect(await api.query<Customer[]>('customers.list')).toMatchObject([
+      expect(await api.all<Customer>('customers.list')).toMatchObject([
         { customerNumber: 10001 },
         { customerNumber: 10002 },
       ])

@@ -163,7 +163,7 @@ describe('the sync status', () => {
 
     it('keeps the rest of the application working on the copy', async () => {
       expect(await api.query<Row[]>('transactions.list')).toHaveLength(3)
-      expect(await api.query<Row[]>('authorizations.list')).toHaveLength(2)
+      expect(await api.all<Row>('authorizations.list')).toHaveLength(2)
       const customer = await api.mutate<{ customerNumber: number }>('customers.create', {
         kind: 'private',
         name: 'Erika Mustermann',
@@ -350,7 +350,7 @@ describe('a sync that fails halfway', () => {
     await expect(api.mutate('sync.run')).rejects.toThrow('syncFailed')
 
     expect(await stationNames()).toEqual(['SIM-16', 'SIM-201'])
-    expect(await api.query<Row[]>('authorizations.list')).toHaveLength(2)
+    expect(await api.all<Row>('authorizations.list')).toHaveLength(2)
     expect(await api.query('transactions.list')).toEqual(before)
     expect(await api.query<Status>('sync.status')).toMatchObject({
       lastSuccessAt: '2027-03-01T08:00:00.000Z',
@@ -462,7 +462,7 @@ describe('changes CitrineOS makes after the import', () => {
       country: 'DE',
     })
     const authorization = (
-      await api.query<{ id: string; tokenValue: string }[]>('authorizations.list')
+      await api.all<{ id: string; tokenValue: string }>('authorizations.list')
     ).find((a) => a.tokenValue === '04F6E5D4C3B2A1')
     await api.mutate('assignments.create', {
       customerId: customer.id,
