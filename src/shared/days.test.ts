@@ -14,6 +14,7 @@ describe('a calendar day', () => {
     expect(isDay('2028-02-29')).toBe(true)
     expect(isDay('2026-02-30')).toBe(false)
     expect(isDay('31.12.2026')).toBe(false)
+    expect(isDay('0000-01-01')).toBe(false)
   })
 
   it('has a day before it, across months, years and leap days', () => {
@@ -29,7 +30,7 @@ describe('a calendar day', () => {
   it('ends twelve months that begin the day after the same day of the year before', () => {
     expect(lastTwelveMonths('2026-12-23')).toEqual({ from: '2025-12-24', to: '2026-12-23' })
     expect(lastTwelveMonths('2026-12-31')).toEqual({ from: '2026-01-01', to: '2026-12-31' })
-    expect(lastTwelveMonths('2028-02-29')).toEqual({ from: '2027-03-02', to: '2028-02-29' })
+    expect(lastTwelveMonths('2028-02-29')).toEqual({ from: '2027-03-01', to: '2028-02-29' })
     expect(lastTwelveMonths('2029-02-28')).toEqual({ from: '2028-02-29', to: '2029-02-28' })
   })
 })

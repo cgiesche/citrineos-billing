@@ -9,7 +9,8 @@ export type Day = string
 
 /** Whether a text is a calendar day that exists, written `YYYY-MM-DD`. */
 export function isDay(text: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false
+  // There is no year 0, and Postgres takes none.
+  if (!/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(text)) return false
   const date = new Date(`${text}T00:00:00Z`)
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === text
 }
@@ -47,10 +48,11 @@ export function dayBefore(day: Day): Day {
 /** The calendar year a day lies in. */
 export const yearOf = (day: Day): number => Number(day.slice(0, 4))
 
-/** The twelve months up to a day: from the day after the same day of the year before. */
+/** The twelve months up to a day, which is the last of them. */
 export function lastTwelveMonths(today: Day): { from: Day; to: Day } {
   const [year, month, day] = today.split('-').map(Number) as [number, number, number]
-  // The year before has no 29 February: its 1 March then stands for it.
-  const from = new Date(Date.UTC(year - 1, month - 1, day + 1))
+  // The year before a 29 February has none: its twelve months begin on 1 March.
+  const sameDay = month === 2 && day === 29 ? 28 : day
+  const from = new Date(Date.UTC(year - 1, month - 1, sameDay + 1))
   return { from: from.toISOString().slice(0, 10), to: today }
 }

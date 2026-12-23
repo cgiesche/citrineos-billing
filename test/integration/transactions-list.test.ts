@@ -20,7 +20,8 @@ type Answer = {
 /**
  * Written straight into the database, in the time zone Europe/Berlin. The
  * first Authorization went from the first Customer to the second on 15 July
- * 2026; the second is exempt, the third neither. Of the third there are 60
+ * 2026; the second is exempt, the third neither, the fourth receipt-only, and the
+ * fifth that of an Archived Customer. Of the third there are 60
  * Transactions of 2020.
  */
 describe('the Transactions list', () => {
@@ -46,14 +47,23 @@ describe('the Transactions list', () => {
     await t.database.pool.query(`BEGIN;
       SET LOCAL session_replication_role = replica;
       INSERT INTO customers (kind, name, created_at)
-      VALUES ('private', 'Erste', now()), ('private', 'Zweite', now());
-      INSERT INTO authorizations (citrineos_id, token_value) VALUES (1, 'EINS'), (2, 'ZWEI'), (3, 'DREI');
+      VALUES ('private', 'Erste', now()), ('private', 'Zweite', now()), ('private', 'Dritte', now());
+      INSERT INTO customers (kind, name, created_at, archived_at) VALUES ('private', 'Vierte', now(), now());
+      INSERT INTO authorizations (citrineos_id, token_value) VALUES (1, 'EINS'), (2, 'ZWEI'), (3, 'DREI'), (4, 'VIER'), (5, 'FUENF');
+      INSERT INTO price_versions (tariff_id, valid_from, energy_price)
+      SELECT id, '2026-09-01', 0.45 FROM tariffs WHERE is_default;
       INSERT INTO stations (citrineos_id, name) VALUES (1, 'Hof'), (2, 'Tor');
       INSERT INTO assignments (authorization_id, customer_id, billing_mode, valid_from, valid_to)
       SELECT a.id, c.id, 'invoiced'::billing_mode, date '2026-01-01', date '2026-07-14'
       FROM authorizations a, customers c WHERE a.citrineos_id = 1 AND c.name = 'Erste'
       UNION ALL SELECT a.id, c.id, 'invoiced'::billing_mode, date '2026-07-15', NULL
       FROM authorizations a, customers c WHERE a.citrineos_id = 1 AND c.name = 'Zweite';
+      INSERT INTO assignments (authorization_id, customer_id, billing_mode, valid_from)
+      SELECT a.id, c.id, 'invoiced', '2026-01-01'
+      FROM authorizations a, customers c WHERE a.citrineos_id = 5 AND c.name = 'Vierte';
+      INSERT INTO assignments (authorization_id, customer_id, billing_mode, cost_basis_method, valid_from)
+      SELECT a.id, c.id, 'receiptOnly', 'quantityOnly', '2026-01-01'
+      FROM authorizations a, customers c WHERE a.citrineos_id = 4 AND c.name = 'Dritte';
       INSERT INTO exemptions (authorization_id, valid_from)
       SELECT id, '2020-01-01' FROM authorizations WHERE citrineos_id = 2;
       INSERT INTO transactions (citrineos_id, citrineos_transaction_id, citrineos_station_id,
@@ -70,7 +80,11 @@ describe('the Transactions list', () => {
         (8, 'Neujahr', 1, 1, timestamptz '2026-12-31T23:00:00Z', 0),
         (9, 'Auf Rechnung', 1, 1, timestamptz '2026-08-10T10:00:00Z', 5000),
         (10, 'Auf Entwurf', 1, 1, timestamptz '2026-08-11T10:00:00Z', 5000),
-        (11, 'Verworfen', 1, 3, timestamptz '2026-08-12T10:00:00Z', 5000)
+        (11, 'Verworfen', 1, 3, timestamptz '2026-08-12T10:00:00Z', 5000),
+        (12, 'Bepreist', 1, 1, timestamptz '2026-09-10T10:00:00Z', 5000),
+        (13, 'Firmenwagen', 1, 4, timestamptz '2026-09-11T10:00:00Z', 5000),
+        (14, 'Auf Ladebeleg-Entwurf', 1, 4, timestamptz '2026-09-12T10:00:00Z', 5000),
+        (15, 'Archiviert', 1, 5, timestamptz '2026-09-13T10:00:00Z', 5000)
       ) v (n, name, station, authorization_no, at, stop)
       JOIN authorizations a ON a.citrineos_id = v.authorization_no;
       INSERT INTO transactions (citrineos_id, citrineos_transaction_id, authorization_id,
@@ -94,6 +108,10 @@ describe('the Transactions list', () => {
       INSERT INTO invoice_lines (invoice_id, transaction_id)
       SELECT i.id, x.id FROM invoices i JOIN transactions x
         ON x.citrineos_id = CASE i.state WHEN 'issued' THEN 9 ELSE 10 END;
+      INSERT INTO charging_receipts (assignment_id, period_from, period_to, created_at)
+      SELECT id, '2026-09-01', '2026-09-30', now() FROM assignments WHERE billing_mode = 'receiptOnly';
+      INSERT INTO charging_receipt_lines (charging_receipt_id, transaction_id)
+      SELECT r.id, x.id FROM charging_receipts r, transactions x WHERE x.citrineos_id = 14;
       COMMIT`)
     all = await api.all<Row>('transactions.list')
     for (const table of ['customers', 'authorizations', 'stations']) {
@@ -114,7 +132,7 @@ describe('the Transactions list', () => {
     ])
     expect(names((await list({ from: '2027-01-01' })).rows)).toEqual(['Neujahr'])
     expect((await list({ to: '2020-12-31' })).total).toBe(60)
-    expect((await list()).total).toBe(71)
+    expect((await list()).total).toBe(75)
   })
 
   it('narrows to a Customer as the list attributes them: by document, else by the day', async () => {
@@ -126,10 +144,10 @@ describe('the Transactions list', () => {
       'Ende Juni',
     ])
     expect(first.customer).toEqual({ id: ids.Erste, name: 'Erste' })
-    for (const customerId of [ids.Erste, ids.Zweite]) {
-      expect((await list({ customerId })).rows).toEqual(
-        all.filter(({ customer }) => customer?.id === customerId),
-      )
+    for (const customerId of [ids.Erste, ids.Zweite, ids.Dritte, ids.Vierte]) {
+      const own = all.filter(({ customer }) => customer?.id === customerId)
+      expect(own.length).toBeGreaterThan(0)
+      expect((await list({ customerId })).rows).toEqual(own)
     }
   })
 
@@ -144,17 +162,8 @@ describe('the Transactions list', () => {
   })
 
   it('finds by condition exactly those the list shows in it', async () => {
-    const met = new Set(all.map(({ condition }) => condition))
-    expect([...met].sort()).toEqual([
-      'dismissed',
-      'exempt',
-      'held',
-      'notPriceable',
-      'onDraft',
-      'onIssuedDocument',
-      'unassigned',
-      'zeroQuantity',
-    ])
+    // The fixture has every one.
+    expect(new Set(all.map(({ condition }) => condition))).toEqual(new Set(transactionConditions))
     for (const condition of transactionConditions) {
       expect(await api.all('transactions.list', { condition })).toEqual(
         all.filter((transaction) => transaction.condition === condition),
@@ -186,6 +195,12 @@ describe('the Transactions list', () => {
       unassigned: 0,
       held: 0,
     })
+    expect(await outside({ from: '2026-07-01', to: '2026-07-31', customerId: ids.Zweite })).toEqual(
+      {
+        unassigned: 0,
+        held: 1,
+      },
+    )
     // Without a period nothing lies outside it.
     expect(await outside({})).toEqual({ unassigned: 0, held: 0 })
   })

@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { FormDialog } from '@/components/Dialog'
 import { Button } from '@/components/ui/button'
@@ -25,6 +25,7 @@ export function PickedFilter<T extends { id: string }>({
   picker: (value: T | undefined, onChange: (next: T) => void) => React.ReactNode
 }) {
   const { t } = useTranslation()
+  const opener = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [picked, setPicked] = useState<T>()
   const close = () => {
@@ -36,6 +37,7 @@ export function PickedFilter<T extends { id: string }>({
       <span className="block text-sm font-medium">{label}</span>
       <div className="flex gap-1">
         <Button
+          ref={opener}
           type="button"
           variant="outline"
           className="max-w-64 font-normal"
@@ -50,7 +52,11 @@ export function PickedFilter<T extends { id: string }>({
             variant="ghost"
             size="icon"
             aria-label={`${label}: ${all}`}
-            onClick={() => onChange('')}
+            onClick={() => {
+              // This button goes: the focus stays with the filter.
+              opener.current?.focus()
+              onChange('')
+            }}
           >
             <X />
           </Button>

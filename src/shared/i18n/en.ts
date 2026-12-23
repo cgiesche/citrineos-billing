@@ -214,6 +214,8 @@ export const en: Messages = {
     startedTo: 'Started to',
     outside: {
       intro: 'Outside this period:',
+      failed:
+        'Whether there are Unassigned or Held Transactions outside this period could not be determined.',
       unassigned_one: '{{count}} Unassigned Transaction',
       unassigned_other: '{{count}} Unassigned Transactions',
       held_one: '{{count}} Held Transaction',

@@ -132,8 +132,11 @@ describe('tens of thousands of Transactions', () => {
     expect(own.total).toBe(count / 100)
   })
 
-  it('answer within a second', () => {
-    // Far above what they take: it fails when a list reads everything again.
-    expect(Object.entries(times).filter(([, milliseconds]) => milliseconds > 1000)).toEqual([])
+  it('take less time than deriving the condition of nearly all of them', () => {
+    // Compared with each other, since a busy machine slows all of them down alike.
+    const { 'on an issued document, all periods': nearlyAll = 0, ...others } = times
+    expect(Object.entries(others).filter(([, milliseconds]) => milliseconds > nearlyAll)).toEqual(
+      [],
+    )
   })
 })

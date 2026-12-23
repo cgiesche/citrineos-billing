@@ -225,6 +225,8 @@ export const de = {
     startedTo: 'Begonnen bis',
     outside: {
       intro: 'Außerhalb dieses Zeitraums:',
+      failed:
+        'Ob es außerhalb dieses Zeitraums nicht zugeordnete oder zurückgehaltene Ladevorgänge gibt, ließ sich nicht ermitteln.',
       unassigned_one: '{{count}} nicht zugeordneter Ladevorgang',
       unassigned_other: '{{count}} nicht zugeordnete Ladevorgänge',
       held_one: '{{count}} zurückgehaltener Ladevorgang',

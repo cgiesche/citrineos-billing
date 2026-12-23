@@ -3,6 +3,7 @@ import {
   desc,
   eq,
   exists,
+  gt,
   gte,
   inArray,
   isNull,
@@ -14,7 +15,7 @@ import {
   type SQL,
   sql,
 } from 'drizzle-orm'
-import { alias } from 'drizzle-orm/pg-core'
+import { alias, type PgColumn } from 'drizzle-orm/pg-core'
 import type { HoldReason, TransactionCondition } from '../../shared/conditions.ts'
 import type { Page } from '../../shared/paging.ts'
 import { type Paging, pageOf } from '../api/paging.ts'
@@ -116,14 +117,6 @@ export type TransactionSelection = {
   conditions?: readonly TransactionCondition[]
 }
 
-/** The instant a day begins in a time zone. */
-const beginning = (day: Day, timeZone: string) =>
-  sql`(${day}::date::timestamp AT TIME ZONE ${timeZone})`
-
-/** The instant the day after it begins. */
-const end = (day: Day, timeZone: string) =>
-  sql`((${day}::date + 1)::timestamp AT TIME ZONE ${timeZone})`
-
 /**
  * What a selection says in SQL. A condition is derived, not stored: here it
  * only leaves out what cannot be in it, since a document or a dismissal
@@ -185,12 +178,24 @@ function selected(
     ? and(onNoDocument(), notExists(dismissal))
     : undefined
   return and(
-    from ? gte(transactions.startedAt, beginning(from, timeZone)) : undefined,
-    to ? lt(transactions.startedAt, end(to, timeZone)) : undefined,
+    // A day of any time zone lies within a day either side of the same day in UTC: that much
+    // the index can tell, the day itself only the time zone.
+    from
+      ? and(
+          gte(transactions.startedAt, sql`(${from}::date - 1)::timestamp AT TIME ZONE 'UTC'`),
+          gte(startDay, sql`${from}::date`),
+        )
+      : undefined,
+    to
+      ? and(
+          lt(transactions.startedAt, sql`(${to}::date + 2)::timestamp AT TIME ZONE 'UTC'`),
+          lte(startDay, sql`${to}::date`),
+        )
+      : undefined,
     outside
       ? (or(
-          outside.from ? lt(transactions.startedAt, beginning(outside.from, timeZone)) : undefined,
-          outside.to ? gte(transactions.startedAt, end(outside.to, timeZone)) : undefined,
+          outside.from ? lt(startDay, sql`${outside.from}::date`) : undefined,
+          outside.to ? gt(startDay, sql`${outside.to}::date`) : undefined,
         ) ?? sql`false`)
       : undefined,
     authorizationId ? eq(transactions.authorizationId, authorizationId) : undefined,
@@ -276,14 +281,9 @@ async function viewsOf(
     .$dynamic()
   const rows = await (span ? asked.limit(span.limit).offset(span.offset) : asked)
   if (rows.length === 0) return []
-  /** Keeps what is read about Transactions to a page of them. */
-  const ofThese = (column: Parameters<typeof inArray>[0]) =>
-    span
-      ? inArray(
-          column,
-          rows.map(({ transaction }) => transaction.id),
-        )
-      : undefined
+  /** Keeps what is read about Transactions to these. One parameter, however many they are. */
+  const ids = rows.map(({ transaction }) => transaction.id)
+  const ofThese = (column: PgColumn) => sql`${column} = ANY(${sql.param(ids)}::uuid[])`
   const assigned = await db
     .select({
       id: assignments.id,

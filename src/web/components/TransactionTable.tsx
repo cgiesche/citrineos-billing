@@ -44,7 +44,9 @@ type Listed = inferOutput<typeof api.transactions.list>['rows'][number]
 
 /** An id in the address; what is none, in an address typed by hand, counts as not given. */
 const idOf = (text: string) =>
-  /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(text) ? text : ''
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(text)
+    ? text
+    : ''
 
 /**
  * The period the address names: the last twelve months unless it says all
@@ -174,6 +176,10 @@ export function TransactionTable({ title, customerId }: { title: string; custome
     return items.length > 0 ? { of: format.time(transaction.startedAt), items } : undefined
   }
 
+  /** What a filter is set to; its name comes with the rows, unless it has been deleted. */
+  const nameOf = (name: string | undefined) =>
+    name ?? (transactions.data && !transactions.isPlaceholderData ? '–' : '…')
+
   const failed = restore.error ?? restoreCustomer.error
   const missed = period.name === 'all' ? undefined : outside.data
   const narrowed = Boolean(
@@ -241,7 +247,7 @@ export function TransactionTable({ title, customerId }: { title: string; custome
               <PickedFilter<PickedCustomer>
                 label={t('transactions.customer')}
                 all={t('transactions.allCustomers')}
-                chosen={wanted.customer && (transactions.data?.customer?.name ?? '…')}
+                chosen={wanted.customer && nameOf(transactions.data?.customer?.name)}
                 onChange={(id) => list.set({ customer: id })}
                 picker={(value, onChange) => (
                   <CustomerPicker className="sm:col-span-2" value={value} onChange={onChange} />
@@ -251,7 +257,7 @@ export function TransactionTable({ title, customerId }: { title: string; custome
             <PickedFilter<PickedAuthorization>
               label={t('transactions.authorization')}
               all={t('transactions.allAuthorizations')}
-              chosen={wanted.authorization && (transactions.data?.authorization?.label ?? '…')}
+              chosen={wanted.authorization && nameOf(transactions.data?.authorization?.label)}
               onChange={(id) => list.set({ authorization: id })}
               picker={(value, onChange) => (
                 <AuthorizationPicker ofAny value={value} onChange={onChange} />
@@ -339,6 +345,9 @@ export function TransactionTable({ title, customerId }: { title: string; custome
           </p>
         ))}
       >
+        {period.name !== 'all' && outside.isError && (
+          <Notice tone="warning">{t('transactions.outside.failed')}</Notice>
+        )}
         {missed && missed.unassigned + missed.held > 0 && (
           <Notice tone="warning">
             {t('transactions.outside.intro')}{' '}
