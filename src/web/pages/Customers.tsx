@@ -14,7 +14,7 @@ import { useListAddress } from '@/lib/list-address'
 export function Customers() {
   const { t } = useTranslation()
   const list = useListAddress()
-  const search = list.get('search')
+  const search = list.search
   const archived = list.get('filter') === 'archived'
   const customers = useQuery(
     api.customers.list.queryOptions(

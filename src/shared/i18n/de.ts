@@ -400,7 +400,8 @@ export const de = {
       'Ladevorgänge nach dem letzten Tag gehören nicht mehr zu diesem Kunden; die Autorisierung ist danach wieder frei. Ladevorgänge bis dahin kommen weiter auf Dokumente dieses Kunden.',
     hasEnded: 'Ist am {{day}} beendet worden.',
     tariffOfAssignment: 'Gilt für diese Zuordnung',
-    noFreeAuthorization: 'Keine freie Autorisierung gefunden.',
+    noFreeAuthorization:
+      'Keine freie Autorisierung gefunden. Neue kommen mit der nächsten Synchronisierung.',
     alsoTaken: 'Auch heute zugeordnete und befreite anzeigen',
     firstTransactionHint: 'Vorbelegt mit dem Tag des ersten Ladevorgangs dieser Autorisierung.',
     empty: 'Diesem Kunden ist noch keine Autorisierung zugeordnet.',

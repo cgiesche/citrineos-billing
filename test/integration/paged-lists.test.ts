@@ -147,6 +147,9 @@ describe('the long lists', () => {
     expect(await total({ customerId: first, filter: 'open' })).toBe(60)
     expect(await total({ search: 're-2027-012' })).toBe(10)
     expect(await total({ search: '10001' })).toBe(70)
+    // On the page of a Customer only the number tells its documents apart.
+    expect(await total({ customerId: first, search: '10001' })).toBe(0)
+    expect(await total({ customerId: first, search: '0001' })).toBe(1)
     // By the name on the document, not the one the Customer has now.
     expect(await total({ search: 'früherer name' })).toBe(70)
     expect(await total({ search: 'kunde 001' })).toBe(0)
@@ -174,6 +177,38 @@ describe('the long lists', () => {
       'RE-2027-0128',
       'RE-2027-0127',
       'RE-2027-0126',
+    ])
+  })
+
+  it('page Invoices, Charging Receipts and Drafts of a Customer as one list', async () => {
+    // A receipt-only Assignment with 40 receipts issued in the same moment as the Invoices, and 5 Drafts.
+    await t.database.pool.query(`BEGIN;
+      SET LOCAL session_replication_role = replica;
+      INSERT INTO assignments (authorization_id, customer_id, billing_mode, cost_basis_method, vehicle_reference, valid_from)
+      SELECT id, '${first}', 'receiptOnly', 'quantityOnly', 'K-XX 1', '2026-01-01'
+      FROM authorizations WHERE citrineos_id = 17;
+      INSERT INTO charging_receipts (assignment_id, state, period_from, period_to, created_at,
+        number, issued_on, issued_at, issued_by, jurisdiction, time_zone, currency, language,
+        issuer, customer, vehicle_reference, employer_name, employer_address, cost_basis, stations,
+        overrides_used, pdf, pdf_sha256)
+      SELECT (SELECT id FROM assignments WHERE billing_mode = 'receiptOnly'), 'issued', '2027-01-01', '2027-01-31', '2027-02-01T08:00:00Z',
+        'LB-2027-' || lpad(n::text, 4, '0'), '2027-02-01', '2027-02-01T08:00:00Z',
+        (SELECT id FROM users LIMIT 1), 'DE', 'Europe/Berlin', 'EUR', 'de', '{}',
+        jsonb_build_object('name', 'Früherer Name'), 'K-XX 1', '', '', '{}', '[]', '[]', '', ''
+      FROM generate_series(1, 40) n;
+      INSERT INTO charging_receipts (assignment_id, period_from, period_to, created_at)
+      SELECT (SELECT id FROM assignments WHERE billing_mode = 'receiptOnly'), '2027-02-01', '2027-02-28', '2027-03-01T08:00:00Z'
+      FROM generate_series(1, 5);
+      COMMIT`)
+    const all = await pages('documents.list')
+    expect(all.total).toBe(170)
+    expect(new Set(all.read.map(({ id }) => id)).size).toBe(170)
+    const ofCustomer = await pages('documents.list', { customerId: first, withDrafts: true })
+    expect(ofCustomer.total).toBe(115)
+    expect(new Set(ofCustomer.read.map(({ id }) => id)).size).toBe(115)
+    expect(ofCustomer.read.slice(0, 6).map(({ number }) => number === null)).toEqual([
+      ...Array(5).fill(true),
+      false,
     ])
   })
 })

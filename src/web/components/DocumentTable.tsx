@@ -23,8 +23,8 @@ export function DocumentTable({
   const { t } = useTranslation()
   const list = useListAddress()
   const filter = documentFilters.find((each) => each === list.get('filter')) ?? 'all'
-  const search = list.get('search')
-  const [from, to] = [list.get('from'), list.get('to')]
+  const search = list.search
+  const [from, to] = [list.day('from'), list.day('to')]
   const documents = useQuery(
     api.documents.list.queryOptions(
       {
@@ -35,7 +35,7 @@ export function DocumentTable({
         issuedFrom: from || undefined,
         issuedTo: to || undefined,
         customerId,
-        drafts: customerId !== undefined,
+        withDrafts: customerId !== undefined,
       },
       { placeholderData: keepPreviousData },
     ),

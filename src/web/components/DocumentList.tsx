@@ -24,6 +24,8 @@ export type DocumentSummary = {
   /** Absent on a Charging Receipt with quantity only. */
   totalCents: number | null
   priceKind: PriceKind | null
+  /** Of a Charging Receipt: the vehicle it names. */
+  vehicleReference: string | null
   /** A Draft with a blocked line. */
   blockedLine: boolean
   openDiscrepancies: number
@@ -107,9 +109,17 @@ export function DocumentList({
                 <DiscrepancyBadge count={document.openDiscrepancies} />
               </span>
             ),
-            document.type === 'cancellationInvoice'
-              ? cancellationInvoice
-              : t(`documents.types.${document.type}`),
+            <span key="type">
+              {document.type === 'cancellationInvoice'
+                ? cancellationInvoice
+                : t(`documents.types.${document.type}`)}
+              {/* What tells the Charging Receipts of one Customer and period apart. */}
+              {ofCustomer && document.vehicleReference && (
+                <span className="block text-xs text-muted-foreground">
+                  {document.vehicleReference}
+                </span>
+              )}
+            </span>,
             document.issuedOn ? format.day(document.issuedOn) : '–',
             ...(ofCustomer
               ? []

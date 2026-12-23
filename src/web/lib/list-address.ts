@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
+import { isDay } from '../../shared/days.ts'
 import { type Page, pageSizes } from '../../shared/paging.ts'
 
 /** Where each list was left, by its path, for the way back from what it leads to. */
@@ -40,6 +41,13 @@ export function useListAddress() {
     page,
     size,
     get: (name: string) => params.get(name) ?? '',
+    /** The search text, no longer than the server takes it. */
+    search: (params.get('search') ?? '').slice(0, 200),
+    /** A parameter that is a day; what is none, in an address typed by hand, counts as not given. */
+    day: (name: string) => {
+      const day = params.get(name) ?? ''
+      return isDay(day) ? day : ''
+    },
     set,
     /** Drops search and filters. */
     reset: () => setParams(size === pageSizes[0] ? {} : { size: String(size) }),

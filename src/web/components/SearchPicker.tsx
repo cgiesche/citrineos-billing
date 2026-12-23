@@ -63,29 +63,28 @@ export function SearchPicker<T extends { id: string }>({
         onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
       />
       <div className="max-h-52 divide-y overflow-y-auto rounded-md border border-input">
+        {shown.map((each) => (
+          <label
+            key={each.id}
+            className={cn(
+              'flex cursor-pointer flex-wrap items-center gap-x-3 px-3 py-2 text-sm hover:bg-accent',
+              value?.id === each.id && 'bg-accent',
+            )}
+          >
+            <input
+              type="radio"
+              name={name}
+              required
+              checked={value?.id === each.id}
+              onChange={() => onChange(each)}
+            />
+            {entry(each)}
+          </label>
+        ))}
         {!query.data ? (
           <NotLoaded query={query} />
-        ) : shown.length === 0 ? (
-          <p className="px-3 py-4 text-sm text-muted-foreground">{empty}</p>
         ) : (
-          shown.map((each) => (
-            <label
-              key={each.id}
-              className={cn(
-                'flex cursor-pointer flex-wrap items-center gap-x-3 px-3 py-2 text-sm hover:bg-accent',
-                value?.id === each.id && 'bg-accent',
-              )}
-            >
-              <input
-                type="radio"
-                name={name}
-                required
-                checked={value?.id === each.id}
-                onChange={() => onChange(each)}
-              />
-              {entry(each)}
-            </label>
-          ))
+          shown.length === 0 && <p className="px-3 py-4 text-sm text-muted-foreground">{empty}</p>
         )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted-foreground">

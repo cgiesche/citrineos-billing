@@ -246,7 +246,7 @@ describe('the Documents list and the Overview', () => {
 
     it('lists the Drafts of a Customer first where they are asked for', async () => {
       const of = async (customerId: string, filter?: string) =>
-        (await api.all<Listed>('documents.list', { customerId, drafts: true, filter })).map(
+        (await api.all<Listed>('documents.list', { customerId, withDrafts: true, filter })).map(
           ({ number, type, status }) => [number, type, status],
         )
       expect((await of(anna)).slice(0, 2)).toEqual([

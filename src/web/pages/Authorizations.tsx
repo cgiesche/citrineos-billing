@@ -13,7 +13,7 @@ import { authorizationFilters } from '../../shared/authorizations.ts'
 export function Authorizations() {
   const { t } = useTranslation()
   const list = useListAddress()
-  const search = list.get('search')
+  const search = list.search
   const filter = authorizationFilters.find((each) => each === list.get('filter'))
   const authorizations = useQuery(
     api.authorizations.list.queryOptions(

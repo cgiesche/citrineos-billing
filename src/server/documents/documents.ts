@@ -73,7 +73,7 @@ export type DocumentSelection = {
   filter?: DocumentFilter
   customerId?: string
   /** With its Drafts, which are no documents yet. */
-  drafts?: boolean
+  withDrafts?: boolean
   /** Part of the number, of the name of the Customer or of the Customer Number. */
   search?: string
   /** The days of Issue, both included; a Draft has none. */
@@ -94,23 +94,34 @@ const isOpen = and(
 /** The documents of a selection, both types as one: what they are ordered by, and no content. */
 function documentKeys(
   db: Database,
-  { filter = 'all', customerId, drafts = false, search, issuedFrom, issuedTo }: DocumentSelection,
+  {
+    filter = 'all',
+    customerId,
+    withDrafts = false,
+    search,
+    issuedFrom,
+    issuedTo,
+  }: DocumentSelection,
 ) {
   const pattern = search ? containing(search) : undefined
   const within = (table: typeof invoices | typeof chargingReceipts, frozenName: SQL): SQL[] =>
     [
-      drafts ? undefined : eq(table.state, 'issued'),
+      withDrafts ? undefined : eq(table.state, 'issued'),
       customerId ? eq(customers.id, customerId) : undefined,
-      issuedFrom && gte(table.issuedOn, issuedFrom),
-      issuedTo && lte(table.issuedOn, issuedTo),
-      pattern &&
-        or(
-          ilike(table.number, pattern),
-          // As the list names the Customer: an issued document as it was at Issue.
-          ilike(sql`coalesce(${frozenName}, ${customers.name})`, pattern),
-          ilike(sql`${customers.customerNumber}::text`, pattern),
-        ),
-    ].filter((each) => each !== undefined && each !== '') as SQL[]
+      issuedFrom ? gte(table.issuedOn, issuedFrom) : undefined,
+      issuedTo ? lte(table.issuedOn, issuedTo) : undefined,
+      !pattern
+        ? undefined
+        : customerId
+          ? // Name and Customer Number are those of every document of the Customer.
+            ilike(table.number, pattern)
+          : or(
+              ilike(table.number, pattern),
+              // As the list names the Customer: an issued document as it was at Issue.
+              ilike(sql`coalesce(${frozenName}, ${customers.name})`, pattern),
+              ilike(sql`${customers.customerNumber}::text`, pattern),
+            ),
+    ].filter((each) => each !== undefined)
   const notAcknowledged = and(isNull(discrepancies.endedAt), isNull(discrepancies.acknowledgedAt))
   const ofInvoices = db
     .select({

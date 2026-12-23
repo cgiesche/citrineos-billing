@@ -367,7 +367,7 @@ export const en: Messages = {
       'Transactions after the last day no longer belong to this Customer; the Authorization is free again afterwards. Transactions until then still go on documents of this Customer.',
     hasEnded: 'It ended on {{day}}.',
     tariffOfAssignment: 'Applies to this Assignment',
-    noFreeAuthorization: 'No free Authorization found.',
+    noFreeAuthorization: 'No free Authorization found. New ones come with the next sync.',
     alsoTaken: 'Also show those assigned or exempt today',
     firstTransactionHint: 'Prefilled with the day of the first Transaction of this Authorization.',
     empty: 'No Authorization is assigned to this Customer yet.',

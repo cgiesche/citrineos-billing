@@ -19,7 +19,7 @@ export const documentsRouter = router({
           ...paging,
           filter: z.enum(documentFilters).optional(),
           customerId: z.uuid().optional(),
-          drafts: z.boolean().optional(),
+          withDrafts: z.boolean().optional(),
           search: searchText,
           issuedFrom: day.optional(),
           issuedTo: day.optional(),
