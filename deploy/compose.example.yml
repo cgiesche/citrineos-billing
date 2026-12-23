@@ -14,9 +14,10 @@ name: citrineos-billing
 
 services:
   billing:
-    # Replace: the image and version to run. Pin a version; do not follow a
-    # moving tag (see "Upgrading" in the guide).
-    image: ${BILLING_IMAGE:-ghcr.io/cgiesche/citrineos-billing:1}
+    # The version to run. The compose.yml attached to a release names that
+    # release here. In a copy from the repository, replace "latest" by a
+    # version: do not follow a moving tag (see "Upgrading" in the guide).
+    image: ${BILLING_IMAGE:-ghcr.io/cgiesche/citrineos-billing:latest}
     restart: unless-stopped
     depends_on:
       billing-db:

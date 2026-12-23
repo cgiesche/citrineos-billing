@@ -57,9 +57,8 @@ All names and data in the pictures are fictional.
 
 ## Status
 
-All features planned for the first version are built. There is no release yet. Still open:
+All features planned for the first version are built. What is available is listed under [Releases](https://github.com/cgiesche/citrineos-billing/releases). Still open:
 
-- The image is not published; you build it yourself ([#65](https://github.com/cgiesche/citrineos-billing/issues/65)).
 - The manual check against a live CitrineOS is not done ([#66](https://github.com/cgiesche/citrineos-billing/issues/66)).
 - The wording of the legal texts on the documents is not confirmed ([#67](https://github.com/cgiesche/citrineos-billing/issues/67)).
 
@@ -90,20 +89,19 @@ You need:
 
 These are the steps for a CitrineOS on the same Docker host. The [Operator guide](docs/operator-guide.md#installation-next-to-citrineos) explains each, and also covers a CitrineOS on [another host](docs/operator-guide.md#installation-on-another-host).
 
-1. Build the image and copy the example Compose file:
+1. Download the Compose file of the [latest release](https://github.com/cgiesche/citrineos-billing/releases/latest):
 
    ```sh
-   git clone https://github.com/cgiesche/citrineos-billing.git
-   cd citrineos-billing
-   docker build --tag citrineos-billing:local .
-   mkdir ../billing
-   cp deploy/compose.example.yml ../billing/compose.yml
-   cd ../billing
+   mkdir billing
+   cd billing
+   curl -fLO https://github.com/cgiesche/citrineos-billing/releases/latest/download/compose.yml
    ```
+
+   It names the image of that release, `ghcr.io/cgiesche/citrineos-billing`, for amd64 and arm64.
 
 2. Create two clients at your OpenID Connect provider: [one for the login](docs/operator-guide.md#the-login-client) of your users, and [one for reading CitrineOS](docs/operator-guide.md#the-service-client-for-citrineos).
 
-3. Edit `compose.yml`. Set the image to `citrineos-billing:local`, and replace every placeholder:
+3. Edit `compose.yml` and replace every placeholder:
 
    | Setting | What to enter |
    | --- | --- |

@@ -25,6 +25,23 @@ To run against a real provider and database, copy [`.env.example`](../.env.examp
 
 `pnpm test:compose` builds the image, starts the example Compose file next to stand-ins for CitrineOS and waits for the healthcheck; CI runs it on every pull request.
 
+## Releasing
+
+Publish a GitHub release on `main` with a new tag `vMAJOR.MINOR.PATCH`, on the website (Releases → Draft a new release) or with:
+
+```sh
+gh release create v1.2.3 --target main --generate-notes
+```
+
+[`release.yml`](../.github/workflows/release.yml) then runs all CI checks on the tag, publishes the image for amd64 and arm64 to `ghcr.io/cgiesche/citrineos-billing`, and attaches `compose.yml` with that version set to the release. The release is visible before the image is there; wait for the workflow. If it fails for a passing reason, re-run its failed jobs.
+
+- `v1.2.3` publishes the image tags `1.2.3`, `1.2`, `1` and `latest`; a `v0.x` gets no tag `0`.
+- For a pre-release, use a suffix such as `v1.2.3-rc.1` and mark it as a pre-release (`--prerelease`). It gets only its own image tag.
+- Say in the release notes what an Operator must do or know when upgrading. Migrations cannot be undone.
+- No version is kept in the repository; the tag is the only place.
+
+Once, after the first release: open the package's settings on GitHub and check that its visibility is public. Otherwise nobody can pull the image without logging in.
+
 ## Layout
 
 - `src/server`: the one Node.js process (Fastify, tRPC, Drizzle). Node runs the TypeScript sources directly.
