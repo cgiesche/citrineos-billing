@@ -272,8 +272,10 @@ test('a User sees a Discrepancy on an issued Charging Receipt, reads the old and
   await expect(discrepancy).toContainText('0,35')
 
   // Acknowledge it with a note: it stays, with the User, and the badge is gone.
-  await discrepancy.getByLabel(m.discrepancies.note).fill('Mit dem Kunden geklärt')
   await discrepancy.getByRole('button', { name: m.discrepancies.acknowledge }).click()
+  const asking = page.getByRole('dialog')
+  await asking.getByLabel(m.discrepancies.note).fill('Mit dem Kunden geklärt')
+  await asking.getByRole('button', { name: m.discrepancies.acknowledge }).click()
   await expect(discrepancy).toContainText(`Bestätigt von ${erika.name}`)
   await expect(discrepancy).toContainText('Mit dem Kunden geklärt')
   await navigate(page, m.nav.documents)

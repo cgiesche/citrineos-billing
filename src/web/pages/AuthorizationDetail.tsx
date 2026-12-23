@@ -202,7 +202,7 @@ function Entries({
               ? {
                   of: periodText(entry),
                   items: [
-                    { label: t('exemptions.change'), onSelect: () => setChanging(entry) },
+                    { label: t('exemptions.changePeriod'), onSelect: () => setChanging(entry) },
                     {
                       label: t('common.delete'),
                       destructive: true,

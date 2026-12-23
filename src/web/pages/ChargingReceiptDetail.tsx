@@ -6,6 +6,7 @@ import { Card, Notice } from '@/components/Card'
 import { useCostBasisMethods } from '@/components/CostBasis'
 import { DataTable } from '@/components/DataTable'
 import { Deliveries } from '@/components/Deliveries'
+import { FormDialog } from '@/components/Dialog'
 import { Discrepancies } from '@/components/Discrepancies'
 import { Facts } from '@/components/Facts'
 import { Field } from '@/components/Field'
@@ -472,25 +473,33 @@ export function ChargingReceiptDetail({
 /** Withdrawing: a mandatory reason and a warning. No document comes of it. */
 function Withdraw({ id }: { id: string }) {
   const { t } = useTranslation()
-  const failureText = useFailureText()
-  const [confirming, setConfirming] = useState(false)
+  const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState('')
   const withdraw = useMutation(api.chargingReceipts.withdraw.mutationOptions())
 
   return (
     <Card title={t('chargingReceipts.withdraw.title')} intro={t('chargingReceipts.withdraw.intro')}>
-      {confirming ? (
-        <form
-          className="space-y-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            withdraw.mutate({ id, reason })
-          }}
+      <Button variant="outline" onClick={() => setAsking(true)}>
+        {t('chargingReceipts.withdraw.action')}
+      </Button>
+      {asking && (
+        <FormDialog
+          title={t('chargingReceipts.withdraw.title')}
+          submitLabel={t('chargingReceipts.withdraw.now')}
+          destructive
+          pending={withdraw.isPending}
+          disabled={reason.trim() === ''}
+          error={withdraw.error}
+          onClose={() => setAsking(false)}
+          onSubmit={() => withdraw.mutate({ id, reason })}
         >
-          <Notice tone="warning">{t('chargingReceipts.withdraw.confirm')}</Notice>
+          <div className="space-y-3 sm:col-span-2">
+            <Notice tone="warning">{t('chargingReceipts.withdraw.confirm')}</Notice>
+          </div>
           <Field
             label={t('chargingReceipts.withdrawalReason')}
             hint={t('chargingReceipts.withdraw.reasonHint')}
+            className="sm:col-span-2"
           >
             {(fieldId) => (
               <Input
@@ -502,28 +511,7 @@ function Withdraw({ id }: { id: string }) {
               />
             )}
           </Field>
-          <div className="flex flex-wrap gap-3">
-            <Button
-              type="submit"
-              variant="destructive"
-              disabled={withdraw.isPending || reason.trim() === ''}
-            >
-              {t('chargingReceipts.withdraw.now')}
-            </Button>
-            <Button type="button" variant="outline" onClick={() => setConfirming(false)}>
-              {t('common.cancel')}
-            </Button>
-          </div>
-        </form>
-      ) : (
-        <Button variant="outline" onClick={() => setConfirming(true)}>
-          {t('chargingReceipts.withdraw.action')}
-        </Button>
-      )}
-      {withdraw.isError && (
-        <div className="mt-3">
-          <Notice tone="error">{failureText(withdraw.error)}</Notice>
-        </div>
+        </FormDialog>
       )}
     </Card>
   )

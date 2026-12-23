@@ -9,6 +9,7 @@ import { ConfirmDialog, DialogText, FormDialog } from '@/components/Dialog'
 import { Field } from '@/components/Field'
 import { PageHeader } from '@/components/PageHeader'
 import { RowMenu } from '@/components/RowMenu'
+import { TariffNameField } from '@/components/TariffNameField'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useDeletion } from '@/components/useDeletion'
@@ -18,7 +19,6 @@ import { centsAsInput, parseCents, useFormat } from '@/lib/format'
 import { useCurrency } from '@/lib/jurisdiction'
 import type { PriceKind } from '../../shared/price-kind.ts'
 import { isGone, PageNotLoaded } from './PageNotLoaded.tsx'
-import { TariffNameField } from './Tariffs.tsx'
 
 type PriceVersion = {
   id: string
@@ -34,7 +34,7 @@ export function TariffDetail() {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const tariff = useQuery(api.tariffs.get.queryOptions({ id }, { retry: false }))
-  const [open, setOpen] = useState<'rename' | 'makeDefault' | 'archive'>()
+  const [open, setOpen] = useState<'rename' | 'makeDefault' | 'archive' | 'restore'>()
   const close = () => setOpen(undefined)
   const setDefault = useMutation(api.tariffs.setDefault.mutationOptions({ onSuccess: close }))
   const setArchived = useMutation(api.tariffs.setArchived.mutationOptions({ onSuccess: close }))
@@ -47,7 +47,7 @@ export function TariffDetail() {
   if (remove.isSuccess) return null
   if (!tariff.data || isGone(tariff)) return <PageNotLoaded query={tariff} />
   const { data } = tariff
-  const archiving = data.archived ? t('tariffs.restore') : t('tariffs.archive')
+  const archiving = data.archived ? 'restore' : 'archive'
   const twoInvoices = setDefault.data?.customersWithBothPriceKinds ?? []
 
   return (
@@ -79,11 +79,11 @@ export function TariffDetail() {
               },
             },
             {
-              label: archiving,
+              label: t(`tariffs.${archiving}`),
               refused: data.isDefault && t('refusals.tariffIsDefault'),
               onSelect: () => {
                 setArchived.reset()
-                setOpen('archive')
+                setOpen(archiving)
               },
             },
             {
@@ -130,18 +130,17 @@ export function TariffDetail() {
           <DialogText>{t('tariffs.makeDefaultHint')}</DialogText>
         </ConfirmDialog>
       )}
-      {open === 'archive' && (
+      {/* It keeps to what it was opened for while the act changes the Tariff. */}
+      {(open === 'archive' || open === 'restore') && (
         <ConfirmDialog
-          title={archiving}
-          submitLabel={archiving}
+          title={t(`tariffs.${open}`)}
+          submitLabel={t(`tariffs.${open}`)}
           pending={setArchived.isPending}
           error={setArchived.error}
           onClose={close}
-          onConfirm={() => setArchived.mutate({ id, archived: !data.archived })}
+          onConfirm={() => setArchived.mutate({ id, archived: open === 'archive' })}
         >
-          <DialogText>
-            {data.archived ? t('tariffs.restoreHint') : t('tariffs.archiveHint')}
-          </DialogText>
+          <DialogText>{t(`tariffs.${open}Hint`)}</DialogText>
         </ConfirmDialog>
       )}
       {deletion.dialog}

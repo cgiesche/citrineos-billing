@@ -49,7 +49,8 @@ export function Stations() {
         }
         empty={t('stations.empty')}
         narrowed={
-          filter !== 'all' && {
+          filter !== 'all' &&
+          stations.data?.length !== 0 && {
             empty: t('stations.emptyFilter'),
             onReset: () => setSearchParams({}),
           }

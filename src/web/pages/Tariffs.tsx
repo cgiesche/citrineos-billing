@@ -7,8 +7,9 @@ import { DataTable } from '@/components/DataTable'
 import { FormDialog } from '@/components/Dialog'
 import { Field } from '@/components/Field'
 import { PageHeader } from '@/components/PageHeader'
+import { TariffNameField } from '@/components/TariffNameField'
 import { Button } from '@/components/ui/button'
-import { Input, Select } from '@/components/ui/input'
+import { Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
 import type { PriceKind } from '../../shared/price-kind.ts'
@@ -94,29 +95,5 @@ function NewTariffDialog({ onClose }: { onClose: () => void }) {
         )}
       </Field>
     </FormDialog>
-  )
-}
-
-/** The name of a Tariff, which is printed nowhere. */
-export function TariffNameField({
-  value,
-  onChange,
-}: {
-  value: string
-  onChange: (name: string) => void
-}) {
-  const { t } = useTranslation()
-  return (
-    <Field label={t('tariffs.name')} hint={t('tariffs.nameHint')}>
-      {(id) => (
-        <Input
-          id={id}
-          required
-          maxLength={200}
-          value={value}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      )}
-    </Field>
   )
 }

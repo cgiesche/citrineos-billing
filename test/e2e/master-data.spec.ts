@@ -70,7 +70,7 @@ test('a User adds an Exemption beside the Assignment of an Authorization, and ch
 
   const exemption = page.getByRole('row').filter({ hasText: m.authorizations.kinds.exemption })
   await expect(exemption).toContainText('31.01.2020')
-  await chooseInMenu(page, exemption, m.exemptions.change)
+  await chooseInMenu(page, exemption, m.exemptions.changePeriod)
   await dialog.getByLabel(m.exemptions.validTo).fill('2020-02-29')
   await dialog.getByRole('button', { name: m.exemptions.save }).click()
   await expect(exemption).toContainText('29.02.2020')
@@ -85,16 +85,7 @@ test('a User creates a Tariff with its first price, changes the price and makes 
   page,
   stack,
 }) => {
-  const api = await logIn(page, stack)
-  const { customer } = await assignedCustomer(api)
-  // A second Assignment that names the gross Tariff itself: the Customer gets two Invoices then.
-  const [gross] = await api.query<{ id: string }[]>('tariffs.list')
-  const others = await api.query<{ id: string; label: string }[]>('authorizations.list')
-  await api.mutate('assignments.create', {
-    customerId: customer.id,
-    authorizationId: others.find(({ label }) => label !== card)?.id,
-    tariffId: gross?.id,
-  })
+  await logIn(page, stack)
   await page.goto('/tariffs')
   const dialog = page.getByRole('dialog')
   await page.getByRole('button', { name: m.tariffs.new }).click()
@@ -129,9 +120,7 @@ test('a User creates a Tariff with its first price, changes the price and makes 
   await chooseInHeader(page, 'Tarif Gewerbe', m.tariffs.makeDefault)
   await dialog.getByRole('button', { name: m.tariffs.makeDefault }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(page.getByRole('banner').or(page.getByRole('main')).last()).toContainText(
-    m.tariffs.default,
-  )
+  await expect(page.getByRole('main')).toContainText(`· ${m.tariffs.default}`)
   // The default can neither be archived nor deleted, and the menu says why.
   await page.getByRole('button', { name: `${m.table.actions}: Tarif Gewerbe` }).click()
   await expect(page.getByRole('menuitem', { name: m.tariffs.archive })).toContainText(
@@ -189,6 +178,7 @@ test('the Stations are filtered by those without a Metering Statement', async ({
   await page.goto('/stations')
   const row = page.getByRole('row').filter({ hasText: stated?.name ?? '' })
   await expect(row).toContainText('Erika Mustermann')
+  await expect(row).toContainText(/\d{2}\.\d{2}\.\d{4}, \d{2}:\d{2}/)
   await page
     .getByRole('group', { name: m.stations.filterLabel })
     .getByRole('button', { name: m.stations.filters.notStated })

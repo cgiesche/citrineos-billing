@@ -2,13 +2,13 @@ import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/Badge'
-import { Card, Notice } from '@/components/Card'
+import { Card } from '@/components/Card'
+import { DialogText, FormDialog } from '@/components/Dialog'
 import { Field } from '@/components/Field'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
-import { useFailureText } from '@/lib/refusal'
 import type { BillingMode } from '../../shared/billing-mode.ts'
 
 /** The old or the new value of a Discrepancy, as the API hands it out. */
@@ -143,35 +143,36 @@ export function Discrepancies({ discrepancies }: { discrepancies: Discrepancy[] 
 /** "Checked, the document stands": an optional note, and the User and the time are recorded. */
 function Acknowledge({ id }: { id: string }) {
   const { t } = useTranslation()
-  const failureText = useFailureText()
+  const [asking, setAsking] = useState(false)
   const [note, setNote] = useState('')
   const acknowledge = useMutation(api.discrepancies.acknowledge.mutationOptions())
   return (
-    <form
-      className="mt-3 flex flex-wrap items-end gap-3"
-      onSubmit={(event) => {
-        event.preventDefault()
-        acknowledge.mutate({ id, note })
-      }}
-    >
-      <Field label={t('discrepancies.note')} className="min-w-56 flex-1">
-        {(fieldId) => (
-          <Input
-            id={fieldId}
-            maxLength={1000}
-            value={note}
-            onChange={(event) => setNote(event.target.value)}
-          />
-        )}
-      </Field>
-      <Button type="submit" variant="outline" disabled={acknowledge.isPending}>
+    <>
+      <Button variant="outline" size="sm" className="mt-3" onClick={() => setAsking(true)}>
         {t('discrepancies.acknowledge')}
       </Button>
-      {acknowledge.isError && (
-        <div className="w-full">
-          <Notice tone="error">{failureText(acknowledge.error)}</Notice>
-        </div>
+      {asking && (
+        <FormDialog
+          title={t('discrepancies.acknowledge')}
+          submitLabel={t('discrepancies.acknowledge')}
+          pending={acknowledge.isPending}
+          error={acknowledge.error}
+          onClose={() => setAsking(false)}
+          onSubmit={() => acknowledge.mutate({ id, note })}
+        >
+          <DialogText>{t('discrepancies.acknowledgeHint')}</DialogText>
+          <Field label={t('discrepancies.note')} optional className="sm:col-span-2">
+            {(fieldId) => (
+              <Input
+                id={fieldId}
+                maxLength={1000}
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            )}
+          </Field>
+        </FormDialog>
       )}
-    </form>
+    </>
   )
 }

@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
 import { Deliveries } from '@/components/Deliveries'
+import { FormDialog } from '@/components/Dialog'
 import { Discrepancies } from '@/components/Discrepancies'
 import { Facts } from '@/components/Facts'
 import { Field } from '@/components/Field'
@@ -211,10 +212,7 @@ function Payment({
   const { t } = useTranslation()
   const format = useFormat()
   const failureText = useFailureText()
-  const today = useToday()
-  const [paidOn, setPaidOn] = useState(today)
-  const [note, setNote] = useState('')
-  const markPaid = useMutation(api.invoices.markPaid.mutationOptions())
+  const [paying, setPaying] = useState(false)
   const markOpen = useMutation(api.invoices.markOpen.mutationOptions())
 
   return (
@@ -236,50 +234,58 @@ function Payment({
           </Button>
         </div>
       ) : (
-        <form
-          className="grid gap-4 sm:grid-cols-[auto_1fr_auto] sm:items-end"
-          onSubmit={(event) => {
-            event.preventDefault()
-            markPaid.mutate({ id, paidOn, note })
-          }}
-        >
-          {payment.overdue && (
-            <div className="sm:col-span-3">
-              <Notice tone="warning">{t('invoices.payment.overdueHint')}</Notice>
-            </div>
-          )}
-          <Field label={t('invoices.payment.paidDate')}>
-            {(fieldId) => (
-              <Input
-                id={fieldId}
-                type="date"
-                required
-                value={paidOn}
-                onChange={(event) => setPaidOn(event.target.value)}
-              />
-            )}
-          </Field>
-          <Field label={t('invoices.payment.noteOptional')}>
-            {(fieldId) => (
-              <Input
-                id={fieldId}
-                maxLength={200}
-                value={note}
-                onChange={(event) => setNote(event.target.value)}
-              />
-            )}
-          </Field>
-          <Button type="submit" disabled={markPaid.isPending}>
-            {t('invoices.payment.markPaid')}
-          </Button>
-        </form>
-      )}
-      {(markPaid.isError || markOpen.isError) && (
-        <div className="mt-3">
-          <Notice tone="error">{failureText(markPaid.error ?? markOpen.error)}</Notice>
+        <div className="space-y-3">
+          {payment.overdue && <Notice tone="warning">{t('invoices.payment.overdueHint')}</Notice>}
+          <Button onClick={() => setPaying(true)}>{t('invoices.payment.markPaid')}</Button>
         </div>
       )}
+      {markOpen.isError && (
+        <div className="mt-3">
+          <Notice tone="error">{failureText(markOpen.error)}</Notice>
+        </div>
+      )}
+      {paying && <PaidDialog id={id} onClose={() => setPaying(false)} />}
     </Card>
+  )
+}
+
+/** The User declares an Invoice paid, on a day and with an optional note. */
+function PaidDialog({ id, onClose }: { id: string; onClose: () => void }) {
+  const { t } = useTranslation()
+  const [paidOn, setPaidOn] = useState(useToday())
+  const [note, setNote] = useState('')
+  const markPaid = useMutation(api.invoices.markPaid.mutationOptions({ onSuccess: onClose }))
+  return (
+    <FormDialog
+      title={t('invoices.payment.markPaid')}
+      submitLabel={t('invoices.payment.markPaid')}
+      pending={markPaid.isPending}
+      error={markPaid.error}
+      onClose={onClose}
+      onSubmit={() => markPaid.mutate({ id, paidOn, note })}
+    >
+      <Field label={t('invoices.payment.paidDate')}>
+        {(fieldId) => (
+          <Input
+            id={fieldId}
+            type="date"
+            required
+            value={paidOn}
+            onChange={(event) => setPaidOn(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field label={t('invoices.payment.note')} optional>
+        {(fieldId) => (
+          <Input
+            id={fieldId}
+            maxLength={200}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+          />
+        )}
+      </Field>
+    </FormDialog>
   )
 }
 
@@ -288,8 +294,7 @@ function Cancel({ id, paid }: { id: string; paid: boolean }) {
   const { t } = useTranslation()
   const cancellationInvoice = useCancellationInvoiceName()
   const navigate = useNavigate()
-  const failureText = useFailureText()
-  const [confirming, setConfirming] = useState(false)
+  const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState('')
   const cancel = useMutation(
     api.invoices.cancel.mutationOptions({
@@ -299,17 +304,29 @@ function Cancel({ id, paid }: { id: string; paid: boolean }) {
 
   return (
     <Card title={t('invoices.cancel.title')} intro={t('invoices.cancel.intro')}>
-      {confirming ? (
-        <form
-          className="space-y-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            cancel.mutate({ id, reason })
-          }}
+      <Button variant="outline" onClick={() => setAsking(true)}>
+        {t('invoices.cancel.action')}
+      </Button>
+      {asking && (
+        <FormDialog
+          title={t('invoices.cancel.title')}
+          submitLabel={t('invoices.cancel.now')}
+          destructive
+          pending={cancel.isPending}
+          disabled={reason.trim() === ''}
+          error={cancel.error}
+          onClose={() => setAsking(false)}
+          onSubmit={() => cancel.mutate({ id, reason })}
         >
-          {paid && <Notice tone="warning">{t('invoices.cancel.paidWarning')}</Notice>}
-          <Notice tone="warning">{t('invoices.cancel.confirm', { cancellationInvoice })}</Notice>
-          <Field label={t('invoices.cancellationReason')} hint={t('invoices.cancel.reasonHint')}>
+          <div className="space-y-3 sm:col-span-2">
+            {paid && <Notice tone="warning">{t('invoices.cancel.paidWarning')}</Notice>}
+            <Notice tone="warning">{t('invoices.cancel.confirm', { cancellationInvoice })}</Notice>
+          </div>
+          <Field
+            label={t('invoices.cancellationReason')}
+            hint={t('invoices.cancel.reasonHint')}
+            className="sm:col-span-2"
+          >
             {(fieldId) => (
               <Input
                 id={fieldId}
@@ -320,28 +337,7 @@ function Cancel({ id, paid }: { id: string; paid: boolean }) {
               />
             )}
           </Field>
-          <div className="flex flex-wrap gap-3">
-            <Button
-              type="submit"
-              variant="destructive"
-              disabled={cancel.isPending || reason.trim() === ''}
-            >
-              {t('invoices.cancel.now')}
-            </Button>
-            <Button type="button" variant="outline" onClick={() => setConfirming(false)}>
-              {t('common.cancel')}
-            </Button>
-          </div>
-        </form>
-      ) : (
-        <Button variant="outline" onClick={() => setConfirming(true)}>
-          {t('invoices.cancel.action')}
-        </Button>
-      )}
-      {cancel.isError && (
-        <div className="mt-3">
-          <Notice tone="error">{failureText(cancel.error)}</Notice>
-        </div>
+        </FormDialog>
       )}
     </Card>
   )
