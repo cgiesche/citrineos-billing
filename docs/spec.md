@@ -13,7 +13,7 @@ This document writes every closed decision of the wayfinding map [Map: CitrineOS
 
 A single-Operator, self-hosted service next to one CitrineOS server. It copies finished Transactions from CitrineOS, lets the Operator attribute them to Customers, prices them, and issues PDF Invoices and Charging Receipts that are emailed or downloaded. The web UI is for Users acting for the Operator only, on desktop and phone, in German and English.
 
-Scale: tens of Customers. Flows are simple, every document is reviewed by a person before it is issued and before it is sent, and there is no batch machinery.
+Scale: tens of Customers are the expected case, not a limit. Lists and pages stay usable with hundreds of Customers and tens of thousands of Transactions (section 14.4). Flows are simple, every document is reviewed by a person before it is issued and before it is sent, and there is no batch machinery.
 
 ### In scope
 
@@ -544,7 +544,7 @@ A Reference Value per kind of document (Germany: section 13.3), counted from the
 
 ### 12.4 Purge
 
-- The system deletes nothing on its own. It lists what has passed its Retention Period or horizon; a User selects all or some and confirms once.
+- The system deletes nothing on its own. It lists what has passed its Retention Period or horizon; a User selects all or some and confirms once, by typing a word the dialog names.
 - A Purge removes the document, its PDF, its Deliveries and its copied Transactions. A Transaction held by several documents goes with the last of them.
 - A stub stays for good: number, kind of document, date of Issue, the Customer Number, and the Purge with its User and time. It holds nothing else about the Customer.
 - An Archived Customer is deleted with the Purge of its last document. A User record is deleted with the Purge of the last act that names it; the Purge itself is such an act.
@@ -664,18 +664,20 @@ These are legal texts of the module. The Operator cannot edit them. The wording 
 
 ## 14. Web UI
 
-Tickets: [Web UI look and feel](https://github.com/cgiesche/citrineos-billing/issues/13), [Station requirements for kWh billing](https://github.com/cgiesche/citrineos-billing/issues/21). Reference: variant A of the prototype on branch `prototype/web-ui-look-and-feel` (never merged).
+Tickets: [Web UI look and feel](https://github.com/cgiesche/citrineos-billing/issues/13), [Station requirements for kWh billing](https://github.com/cgiesche/citrineos-billing/issues/21). References, both never merged: variant D of the prototype on branch `prototype/professional-ui` for the look, the Customer page, the Assignment page, the Transactions list and Settings; variant A of the prototype on branch `prototype/web-ui-look-and-feel` for the arrangement of Overview, Invoicing run and Documents. The reasons are in [`findings/professional-ui-patterns.md`](findings/professional-ui-patterns.md).
 
 - **One responsive layout** for desktop and phone, with the full feature set on both. Tables turn into stacked rows on narrow screens.
 - **Navigation** is by object type. Desktop: a fixed left sidebar with sync status, "Sync now" and the language switch at its foot. Phone: a bottom tab bar under a slim top bar.
-- **Look**: plain shadcn/ui defaults on a neutral palette. Colour only carries meaning (document type, state, warnings). No decoration.
+- **Look**: shadcn/ui components on a petrol palette with a dark sidebar. Petrol marks what can be acted on and where the User is; other colours only carry meaning (document type, state, warnings), always together with a text. No decoration.
+- **Contrast**: text has at least 7:1 against its background, the borders of form controls at least 3:1. Disabled controls are exempt.
 - **Language**: the UI follows the User (browser default, switchable). Dates, numbers and money are formatted through `Intl`.
 
 ### 14.1 Prototyped screens
 
 - **Overview**: count tiles (Unassigned Transactions, Held Transactions, Drafts to review, open Invoices, Documents to check, and Transactions of an Archived Customer when there are any), each linking to where the item is handled; the Unassigned list; recently issued documents; "Create Drafts" as the primary action.
 - **Unassigned list**: grouped by Authorization (label, token value, Transaction count, total kWh, first and last use) with "assign" and "exempt". The "assign" dialog also edits the Label. Transactions without an Authorization appear in the same list grouped by raw token value, with a hint that they can only be dismissed and that creating the Authorization in CitrineOS fixes future ones.
-- **Customers**: a table showing the Customer Number, which the search also matches; a detail page with a master data card (Customer Number included, read-only), the Assignments as a table (Authorization label and token, period, Billing Mode, Tariff or Cost Basis; ended ones greyed) and the Customer's documents.
+- **Customers**: a table showing the Customer Number, which the search also matches; a detail page with key figures (current Assignments, open Invoices, open amount, last document) above four tabs: the Assignments as a table (Authorization label and token, period, Billing Mode, Tariff or Cost Basis; ended ones greyed), the Customer's documents, the Customer's Transactions, and the master data (Customer Number included, read-only). A new Customer is entered on a page of its own.
+- **Assignment**: a page of its own, reached from the Customer: period, Billing Mode, and the Tariff or, for receipt-only, the Cost Basis by period, the household prices, vehicle reference and employer, and the Charging Receipts of this Assignment.
 - **Invoicing run**: the pre-check as a warning banner, the Drafts as a list, the PDF preview with its actions in a pane beside the list (full screen on a phone).
 - **Documents**: one table with filter tabs (all, Invoices, Charging Receipts, open); cancelled and withdrawn documents greyed. The Bookkeeping Export starts here.
 
@@ -686,8 +688,8 @@ They follow the same pattern (sidebar entry, table, detail page). Their placemen
 - **Authorizations**: every synced Authorization with label, token, status and current Assignment or Exemption; Exemptions are managed here. The Label is edited here; where the Operator's text replaces a CitrineOS name, that name is shown as a hint with a "reset to CitrineOS name" action.
 - **Stations**: read-only list (name, protocol) with the Metering Statement as the only editable field; Stations still "not stated" are marked.
 - **Tariffs**: list, detail with Price Versions, default marker, archive.
-- **Transactions**: the copied Transactions with their condition (section 2.9), with dismiss, restore and release.
-- **Settings**: company master data, Tax Regime, number ranges, Reference Values and Overrides, email settings with "Send test email", the retention horizon, the Purge list, the read-only User list.
+- **Transactions**: the copied Transactions with their condition (section 2.9), with dismiss, restore and release. The list always has a period, by default the last twelve months; it says how many Unassigned and Held Transactions lie outside it and leads to them. The Unassigned list and the Overview tiles cover all periods.
+- **Settings**: six sub-pages with a menu beside them: company (master data, bank, payment term, footer texts, logo), tax and values (Tax Regime, Reference Values and Overrides), number ranges, email settings with "Send test email", retention (retention horizon, Purge list), and the read-only User list.
 
 ### 14.3 Warnings the UI gives
 
@@ -704,6 +706,15 @@ They follow the same pattern (sidebar entry, table, detail page). Their placemen
 - Receipt-only chosen: the explanation that it is meant for the household case.
 
 There are no email notifications to the Operator.
+
+### 14.4 Rules for every screen
+
+- **Reading and editing are separate.** A page shows data; a User starts an edit with a button. One edit is open at a time, with one Save that names what it saves, and Cancel. A short edit opens in a dialog, a long form turns its section into the form, and what has tables of its own gets a page.
+- **Nothing is saved by merely choosing a value** where it affects billing or is a declaration of the Operator, such as the Tariff of an Assignment or the Metering Statement.
+- **Every deletion asks for confirmation**, with a button that names the act. A Purge also asks for a typed word.
+- **Tables** stand in their own frame with title, count, filters, action and pages, and never hold a form. Loading, empty, no match and failed look different from each other. Amounts and quantities are right-aligned with digits of equal width.
+- **Long lists are paged on the server**, 25 rows by default, with search and filters. Page, search and filters are part of the URL. There is no infinite scroll. Short sets (Tariffs, Price Versions, Users) are not paged.
+- **Leaving a changed form** that is not in a dialog asks first.
 
 ## 15. Architecture, configuration and deployment
 
