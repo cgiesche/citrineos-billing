@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { ChevronRight } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { type ListQuery, NotLoaded } from '@/components/NotLoaded'
 import { Pages, type PagesProps } from '@/components/Pages'
@@ -14,6 +15,8 @@ export type Row = {
   muted?: boolean
   /** The acts on the row, behind one button; `of` names the row. */
   menu?: { of: string; items: RowMenuItem[] }
+  /** What a button in the row unfolds below it; `of` names the row. */
+  details?: { of: string; content: React.ReactNode }
 }
 
 export type DataTableProps = {
@@ -61,10 +64,11 @@ export function DataTable({
   pages,
   footer,
 }: DataTableProps) {
-  const { i18n } = useTranslation()
+  const { t, i18n } = useTranslation()
   const Heading = level === 2 ? 'h2' : 'h3'
   const known = !query || query.data !== undefined
   const withMenu = rows.some((row) => row.menu)
+  const withDetails = rows.some((row) => row.details)
   const frame = useRef<HTMLElement>(null)
   const page = pages?.page
   const shownPage = useRef(page)
@@ -108,6 +112,11 @@ export function DataTable({
             <table className="w-full text-sm">
               <thead className="hidden bg-table-header md:table-header-group">
                 <tr className="border-b border-input/70 text-left text-xs">
+                  {withDetails && (
+                    <th scope="col" className="w-10">
+                      <span className="sr-only">{t('table.details')}</span>
+                    </th>
+                  )}
                   {columns.map((column) => (
                     <th
                       key={column.label}
@@ -129,7 +138,13 @@ export function DataTable({
               </thead>
               <tbody>
                 {rows.map((row) => (
-                  <TableRow key={row.key} row={row} columns={columns} withMenu={withMenu} />
+                  <TableRow
+                    key={row.key}
+                    row={row}
+                    columns={columns}
+                    withMenu={withMenu}
+                    withDetails={withDetails}
+                  />
                 ))}
               </tbody>
             </table>
@@ -147,34 +162,83 @@ function ActionsHeader() {
   return <span className="sr-only">{t('table.actions')}</span>
 }
 
-function TableRow({ row, columns, withMenu }: { row: Row; columns: Column[]; withMenu: boolean }) {
+function TableRow({
+  row,
+  columns,
+  withMenu,
+  withDetails,
+}: {
+  row: Row
+  columns: Column[]
+  withMenu: boolean
+  withDetails: boolean
+}) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const detailsId = useId()
+  const background = row.muted ? 'bg-muted text-muted-foreground' : 'bg-background'
   return (
-    <tr
-      className={cn(
-        'relative block border-b py-2 last:border-b-0 md:table-row md:py-0 md:hover:bg-muted',
-        row.muted ? 'bg-muted text-muted-foreground' : 'bg-background',
-      )}
-    >
-      {row.cells.map((cell, index) => (
-        <td
-          key={columns[index]?.label}
-          data-label={columns[index]?.label}
-          className={cn(
-            'flex justify-between gap-4 px-4 py-0.5 before:text-xs before:text-muted-foreground before:content-[attr(data-label)] md:table-cell md:py-2 md:before:content-none',
-            columns[index]?.align === 'right' && 'tabular-nums md:text-right',
-            // On a phone the menu stands in the corner of the row.
-            index === 0 && row.menu && 'pr-14 md:pr-4',
-          )}
+    <>
+      <tr
+        className={cn(
+          'relative block border-b py-2 last:border-b-0 md:table-row md:py-0 md:hover:bg-muted',
+          open && 'border-b-0',
+          background,
+        )}
+      >
+        {withDetails && (
+          <td className="absolute left-2 top-1 md:static md:py-1 md:pl-2">
+            {row.details && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="size-8"
+                aria-expanded={open}
+                aria-controls={open ? detailsId : undefined}
+                aria-label={`${t('table.details')}: ${row.details.of}`}
+                onClick={() => setOpen(!open)}
+              >
+                <ChevronRight className={cn('transition-transform', open && 'rotate-90')} />
+              </Button>
+            )}
+          </td>
+        )}
+        {row.cells.map((cell, index) => (
+          <td
+            key={columns[index]?.label}
+            data-label={columns[index]?.label}
+            className={cn(
+              'flex justify-between gap-4 px-4 py-0.5 before:text-xs before:text-muted-foreground before:content-[attr(data-label)] md:table-cell md:py-2 md:before:content-none',
+              columns[index]?.align === 'right' && 'tabular-nums md:text-right',
+              // On a phone the menu and the button of the details stand in the corners of the row.
+              index === 0 && row.menu && 'pr-14 md:pr-4',
+              index === 0 && row.details && 'pl-12 md:pl-4',
+            )}
+          >
+            <div className="min-w-0 text-right md:[text-align:inherit]">{cell}</div>
+          </td>
+        ))}
+        {withMenu && (
+          <td className="absolute right-2 top-1 md:sticky md:right-0 md:top-auto md:bg-inherit md:py-1 md:pr-2 md:text-right">
+            {row.menu && <RowMenu {...row.menu} />}
+          </td>
+        )}
+      </tr>
+      {open && row.details && (
+        <tr
+          id={detailsId}
+          className={cn('block border-b last:border-b-0 md:table-row', background)}
         >
-          <div className="min-w-0 text-right md:[text-align:inherit]">{cell}</div>
-        </td>
-      ))}
-      {withMenu && (
-        <td className="absolute right-2 top-1 md:sticky md:right-0 md:top-auto md:bg-inherit md:py-1 md:pr-2 md:text-right">
-          {row.menu && <RowMenu {...row.menu} />}
-        </td>
+          <td
+            colSpan={columns.length + 1 + (withMenu ? 1 : 0)}
+            className="block px-4 pb-4 pt-1 md:table-cell md:pl-14"
+          >
+            {row.details.content}
+          </td>
+        </tr>
       )}
-    </tr>
+    </>
   )
 }
 

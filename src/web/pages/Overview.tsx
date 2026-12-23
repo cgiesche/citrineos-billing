@@ -11,14 +11,14 @@ import { cn } from '@/lib/utils'
 const tiles = [
   // The Unassigned list is on this page, below the tiles.
   { name: 'unassignedTransactions', to: '#unassigned' },
-  { name: 'heldTransactions', to: '/transactions?condition=held' },
+  { name: 'heldTransactions', to: '/transactions?period=all&condition=held' },
   { name: 'draftsToReview', to: '/invoicing-run' },
   { name: 'openInvoices', to: '/documents?filter=open' },
   { name: 'documentsToCheck', to: '/documents?filter=toCheck' },
   // Shown only when there are any (spec section 14.1).
   {
     name: 'transactionsOfArchivedCustomers',
-    to: '/transactions?condition=ofArchivedCustomer',
+    to: '/transactions?period=all&condition=ofArchivedCustomer',
     onlyWithAny: true,
   },
 ] as const

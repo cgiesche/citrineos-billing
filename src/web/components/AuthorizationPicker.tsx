@@ -21,13 +21,16 @@ export type PickedAuthorization = {
 export function AuthorizationPicker({
   value,
   onChange,
+  ofAny = false,
 }: {
+  /** Offers every one from the start, where it does not matter which are free. */
+  ofAny?: boolean
   value: PickedAuthorization | undefined
   onChange: (authorization: PickedAuthorization) => void
 }) {
   const { t } = useTranslation()
   const [search, setSearch] = useState('')
-  const [all, setAll] = useState(false)
+  const [all, setAll] = useState(ofAny)
   const wanted = useDebounced(search.trim())
   const query = useQuery(
     api.authorizations.list.queryOptions(
@@ -66,10 +69,12 @@ export function AuthorizationPicker({
         </>
       )}
     >
-      <label className="flex items-center gap-2">
-        <input type="checkbox" checked={all} onChange={(event) => setAll(event.target.checked)} />
-        {t('assignments.alsoTaken')}
-      </label>
+      {!ofAny && (
+        <label className="flex items-center gap-2">
+          <input type="checkbox" checked={all} onChange={(event) => setAll(event.target.checked)} />
+          {t('assignments.alsoTaken')}
+        </label>
+      )}
     </SearchPicker>
   )
 }

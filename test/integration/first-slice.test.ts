@@ -135,7 +135,7 @@ describe('from copied Transactions to an issued Invoice', () => {
       stations: 2,
     })
 
-    const copies = await api.query<Row[]>('transactions.list')
+    const copies = await api.all<Row>('transactions.list')
     expect(copies.map((copy) => copy.citrineosTransactionId).sort()).toEqual([
       '1',
       '3f1c2a50-0000-4000-8000-000000000001',
@@ -157,7 +157,7 @@ describe('from copied Transactions to an issued Invoice', () => {
       stations: 2,
     })
 
-    expect(await api.query<Row[]>('transactions.list')).toHaveLength(3)
+    expect(await api.all<Row>('transactions.list')).toHaveLength(3)
     expect(await api.all<Row>('authorizations.list')).toHaveLength(2)
   })
 
@@ -757,7 +757,7 @@ describe('before the first Issue', () => {
     const api = apiOf(t.app, browser)
 
     await expect(api.mutate('sync.run')).rejects.toThrow('syncFailed')
-    expect(await api.query('transactions.list')).toEqual([])
+    expect(await api.all('transactions.list')).toEqual([])
   })
 
   it('refuses the PDF routes without a session', async () => {

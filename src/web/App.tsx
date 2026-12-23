@@ -52,6 +52,7 @@ const router = createBrowserRouter(
         ))}
         <Route path="/customers/new" element={<CustomerNew />} />
         <Route path="/customers/:id" element={<CustomerDetail tab="assignments" />} />
+        <Route path="/customers/:id/transactions" element={<CustomerDetail tab="transactions" />} />
         <Route path="/customers/:id/documents" element={<CustomerDetail tab="documents" />} />
         <Route path="/customers/:id/master-data" element={<CustomerDetail tab="masterData" />} />
         <Route path="/customers/:id/assignments/:assignmentId" element={<AssignmentDetail />} />

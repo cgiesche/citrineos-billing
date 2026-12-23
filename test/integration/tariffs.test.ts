@@ -123,7 +123,7 @@ describe('Tariffs', () => {
   const createDraft = (period: { from: string; to: string }) =>
     api.mutate<{ id: string }>('invoices.createDraft', { customerId, period })
   const copied = async (citrineosTransactionId: string) => {
-    const copies = await api.query<CopiedTransaction[]>('transactions.list')
+    const copies = await api.all<CopiedTransaction>('transactions.list')
     return copies.find((copy) => copy.citrineosTransactionId === citrineosTransactionId)
   }
 

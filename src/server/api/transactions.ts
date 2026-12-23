@@ -1,13 +1,15 @@
-import { and, eq, isNull, not } from 'drizzle-orm'
+import { and, eq, inArray, isNull, not, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { transactionConditions } from '../../shared/conditions.ts'
 import { releaseInForce } from '../billing/releases.ts'
-import { dayOf, formatKwh, holdReasonOf, releasable } from '../billing/rules.ts'
-import { transactionViews } from '../billing/transaction-views.ts'
+import { dayOf, formatKwh, holdReasonOf, labelOf, releasable } from '../billing/rules.ts'
+import { transactionPage, transactionViews } from '../billing/transaction-views.ts'
 import type { Db } from '../db/client.ts'
 import {
+  authorizations,
   chargingReceiptLines,
   chargingReceipts,
+  customers,
   dismissals,
   invoiceLines,
   invoices,
@@ -15,7 +17,8 @@ import {
   transactions,
 } from '../db/schema.ts'
 import { settleDrafts } from '../invoicing/drafts.ts'
-import { id } from './inputs.ts'
+import { day, id } from './inputs.ts'
+import { paging } from './paging.ts'
 import { procedure, refuse, router } from './trpc.ts'
 
 const reason = z.string().trim().min(1).max(500)
@@ -84,24 +87,85 @@ async function dismiss(
 
 export const transactionsRouter = router({
   /**
-   * The copied Transactions, the latest first, each with the condition it is
-   * in; optionally only those in one condition.
+   * One page of the copied Transactions, the latest first, each with the
+   * condition it is in; optionally only those that started in a period, of a
+   * Customer, an Authorization or a Station, or in one condition. It names
+   * the Customer and the Authorization it is narrowed to.
    */
   list: procedure
-    .input(z.object({ condition: z.enum(transactionConditions).optional() }).optional())
-    .query(async ({ ctx, input }) =>
-      (await transactionViews(ctx.db, ctx))
-        .filter((transaction) => !input?.condition || transaction.condition === input.condition)
-        .map(({ quantityWh, authorization, startedAt, endedAt, ...transaction }) => ({
-          ...transaction,
-          startedAt: startedAt.toISOString(),
-          endedAt: endedAt?.toISOString() ?? null,
-          /** The Label of the Authorization; absent without an Authorization. */
-          label: authorization?.label ?? null,
-          /** The billed quantity in kWh; absent while the readings do not give one. */
-          quantity: quantityWh === undefined ? null : formatKwh(quantityWh),
-        })),
-    ),
+    .input(
+      z
+        .object({
+          ...paging,
+          from: day.optional(),
+          to: day.optional(),
+          customerId: z.uuid().optional(),
+          authorizationId: z.uuid().optional(),
+          stationId: z.uuid().optional(),
+          condition: z.enum(transactionConditions).optional(),
+        })
+        .default({ page: 1, size: 25 }),
+    )
+    .query(async ({ ctx, input: { page, size, condition, ...selection } }) => {
+      const found = await transactionPage(
+        ctx.db,
+        ctx,
+        { ...selection, conditions: condition && [condition] },
+        { page, size },
+      )
+      const { customerId, authorizationId } = selection
+      const [customer] = customerId
+        ? await ctx.db
+            .select({ id: customers.id, name: customers.name })
+            .from(customers)
+            .where(eq(customers.id, customerId))
+        : []
+      const [authorization] = authorizationId
+        ? await ctx.db.select().from(authorizations).where(eq(authorizations.id, authorizationId))
+        : []
+      return {
+        ...found,
+        rows: found.rows.map(
+          ({ quantityWh, authorization, startedAt, endedAt, ...transaction }) => ({
+            ...transaction,
+            startedAt: startedAt.toISOString(),
+            endedAt: endedAt?.toISOString() ?? null,
+            /** The Label of the Authorization; absent without an Authorization. */
+            label: authorization?.label ?? null,
+            authorizationId: authorization?.id ?? null,
+            /** The billed quantity in kWh; absent while the readings do not give one. */
+            quantity: quantityWh === undefined ? null : formatKwh(quantityWh),
+          }),
+        ),
+        customer: customer ?? null,
+        authorization: authorization
+          ? { id: authorization.id, label: labelOf(authorization) }
+          : null,
+      }
+    }),
+
+  /**
+   * How many Unassigned and Held Transactions started before or after a
+   * period, whatever else a list of the period is narrowed to, so that none
+   * is overlooked (spec section 14.2); optionally of one Customer.
+   */
+  outsidePeriod: procedure
+    .input(
+      z.object({
+        from: day.optional(),
+        to: day.optional(),
+        customerId: z.uuid().optional(),
+      }),
+    )
+    .query(async ({ ctx, input: { customerId, ...outside } }) => {
+      const found = await transactionViews(ctx.db, ctx, {
+        outside,
+        customerId,
+        conditions: ['unassigned', 'held'],
+      })
+      const unassigned = found.filter(({ condition }) => condition === 'unassigned').length
+      return { unassigned, held: found.length - unassigned }
+    }),
 
   /**
    * The Unassigned list: the Unassigned Transactions grouped by Authorization,
@@ -109,18 +173,23 @@ export const transactionsRouter = router({
    * token CitrineOS recorded, the ones without any last (spec section 14.1).
    */
   unassigned: procedure.query(async ({ ctx }) => {
-    const all = await transactionViews(ctx.db, ctx)
-    const firstStart = new Map<string, Date>()
-    for (const { authorization, startedAt } of all) {
-      if (!authorization) continue
-      const known = firstStart.get(authorization.id)
-      if (!known || startedAt < known) firstStart.set(authorization.id, startedAt)
-    }
-    const groups = Map.groupBy(
-      all.filter((transaction) => transaction.condition === 'unassigned'),
-      ({ authorization, rawToken }) =>
-        // A raw token can read like anything: the kind of key keeps the two apart.
-        JSON.stringify(authorization ? ['authorization', authorization.id] : ['token', rawToken]),
+    const unassigned = await transactionViews(ctx.db, ctx, { conditions: ['unassigned'] })
+    const ofAuthorizations = unassigned.flatMap(({ authorization }) => authorization?.id ?? [])
+    const firstStart = new Map(
+      (
+        await ctx.db
+          .select({
+            id: transactions.authorizationId,
+            first: sql`min(${transactions.startedAt})`.mapWith(transactions.startedAt),
+          })
+          .from(transactions)
+          .where(inArray(transactions.authorizationId, [...new Set(ofAuthorizations)]))
+          .groupBy(transactions.authorizationId)
+      ).map(({ id, first }) => [id, first]),
+    )
+    const groups = Map.groupBy(unassigned, ({ authorization, rawToken }) =>
+      // A raw token can read like anything: the kind of key keeps the two apart.
+      JSON.stringify(authorization ? ['authorization', authorization.id] : ['token', rawToken]),
     )
     return [...groups.values()]
       .flatMap((members) => {
@@ -175,11 +244,9 @@ export const transactionsRouter = router({
   dismissWithoutAuthorization: procedure
     .input(z.object({ rawToken: z.string().nullable(), reason }))
     .mutation(async ({ ctx, input }) => {
-      const group = (await transactionViews(ctx.db, ctx)).filter(
-        (transaction) =>
-          transaction.condition === 'unassigned' &&
-          !transaction.authorization &&
-          transaction.rawToken === input.rawToken,
+      const unassigned = await transactionViews(ctx.db, ctx, { conditions: ['unassigned'] })
+      const group = unassigned.filter(
+        ({ authorization, rawToken }) => !authorization && rawToken === input.rawToken,
       )
       if (group.length === 0) return refuse('notFound')
       const by = { userId: ctx.user.id, at: ctx.now() }

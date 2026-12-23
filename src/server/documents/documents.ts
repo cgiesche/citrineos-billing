@@ -306,7 +306,9 @@ export async function customerKeyFigures(db: Database, instance: Instance, custo
  * the count behind each tile, and the documents issued most recently.
  */
 export async function overview(db: Database, instance: Instance) {
-  const transactions = await transactionViews(db, instance)
+  const transactions = await transactionViews(db, instance, {
+    conditions: ['unassigned', 'held', 'ofArchivedCustomer'],
+  })
   const inCondition = (condition: (typeof transactions)[number]['condition']) =>
     transactions.filter((transaction) => transaction.condition === condition).length
   return {

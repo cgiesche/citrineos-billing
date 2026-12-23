@@ -100,31 +100,28 @@ export function customerDataExport(database: Database, { now, timeZone, jurisdic
 
   /** The Transactions attributed to the Customer, the earliest first. */
   async function transactionsOf(db: Db, customerId: string) {
-    const views = await transactionViews(db, { timeZone, jurisdiction })
-    return views
-      .filter((view) => view.customer?.id === customerId)
-      .reverse()
-      .map((view) => ({
-        transactionIdentifier: view.citrineosTransactionId,
-        startedAt: view.startedAt,
-        endedAt: view.endedAt,
-        stationName: view.stationName,
-        authorization: view.authorization && {
-          label: view.authorization.label,
-          tokenValue: view.authorization.tokenValue,
-        },
-        rawToken: view.rawToken,
-        meterStartWh: view.meterStartWh,
-        meterStopWh: view.meterStopWh,
-        /** The billed quantity; absent while the readings do not give one. */
-        quantityWh: view.quantityWh ?? null,
-        condition: view.condition,
-        dismissal: view.dismissal && {
-          reason: view.dismissal.reason,
-          dismissedAt: view.dismissal.dismissedAt,
-          restoredAt: view.dismissal.restoredAt,
-        },
-      }))
+    const views = await transactionViews(db, { timeZone, jurisdiction }, { customerId })
+    return views.reverse().map((view) => ({
+      transactionIdentifier: view.citrineosTransactionId,
+      startedAt: view.startedAt,
+      endedAt: view.endedAt,
+      stationName: view.stationName,
+      authorization: view.authorization && {
+        label: view.authorization.label,
+        tokenValue: view.authorization.tokenValue,
+      },
+      rawToken: view.rawToken,
+      meterStartWh: view.meterStartWh,
+      meterStopWh: view.meterStopWh,
+      /** The billed quantity; absent while the readings do not give one. */
+      quantityWh: view.quantityWh ?? null,
+      condition: view.condition,
+      dismissal: view.dismissal && {
+        reason: view.dismissal.reason,
+        dismissedAt: view.dismissal.dismissedAt,
+        restoredAt: view.dismissal.restoredAt,
+      },
+    }))
   }
 
   /** The issued Invoices and Cancellation Invoices of the Customer, with their PDFs. */

@@ -134,7 +134,7 @@ describe('Unassigned list, Assignments, dismissals and the Transactions screen',
   let spareId: string
 
   const transactions = (condition?: string) =>
-    api.query<Transaction[]>('transactions.list', condition ? { condition } : undefined)
+    api.all<Transaction>('transactions.list', condition ? { condition } : undefined)
   /** The copy of the CitrineOS Transaction with this id. */
   const transaction = async (citrineosTransactionId: string) =>
     (await transactions()).find(

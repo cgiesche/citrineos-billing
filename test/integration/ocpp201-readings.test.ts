@@ -57,7 +57,7 @@ async function synced(tables: ReturnType<typeof recordedTables>) {
   const api = apiOf(t.app, browser)
   await api.mutate('sync.run')
   const transaction = async () =>
-    (await api.query<Transaction[]>('transactions.list')).find(
+    (await api.all<Transaction>('transactions.list')).find(
       (copy) => copy.citrineosTransactionId === ocpp201,
     ) as Transaction
   return { t, api, transaction }

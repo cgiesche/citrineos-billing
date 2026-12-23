@@ -36,6 +36,7 @@ test('every main page has the contrast the spec demands, and fits its width', as
     '/customers',
     '/customers/new',
     `/customers/${customer.id}`,
+    `/customers/${customer.id}/transactions`,
     `/customers/${customer.id}/documents`,
     `/customers/${customer.id}/master-data`,
     `/customers/${customer.id}/assignments/${assignment.id}`,

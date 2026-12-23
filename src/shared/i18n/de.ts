@@ -82,6 +82,9 @@ export const de = {
     retry: 'Erneut versuchen',
     reset: 'Suche und Filter zurücksetzen',
     actions: 'Aktionen',
+    details: 'Einzelheiten',
+    filterBy: 'Nach {{label}} filtern',
+    filter: 'Filtern',
   },
   address: {
     street: 'Straße und Hausnummer',
@@ -211,6 +214,31 @@ export const de = {
       'Die Synchronisierung vom {{time}} ist fehlgeschlagen. Es wurde nichts übernommen; sie wird automatisch wiederholt. Fehler: {{message}}',
   },
   transactions: {
+    period: 'Zeitraum',
+    periods: {
+      lastTwelveMonths: 'Letzte 12 Monate',
+      previousMonth: 'Letzter Monat',
+      previousYear: 'Letztes Jahr',
+      all: 'Alle Zeiträume',
+    },
+    startedFrom: 'Begonnen von',
+    startedTo: 'Begonnen bis',
+    outside: {
+      intro: 'Außerhalb dieses Zeitraums:',
+      failed:
+        'Ob es außerhalb dieses Zeitraums nicht zugeordnete oder zurückgehaltene Ladevorgänge gibt, ließ sich nicht ermitteln.',
+      unassigned_one: '{{count}} nicht zugeordneter Ladevorgang',
+      unassigned_other: '{{count}} nicht zugeordnete Ladevorgänge',
+      held_one: '{{count}} zurückgehaltener Ladevorgang',
+      held_other: '{{count}} zurückgehaltene Ladevorgänge',
+    },
+    allCustomers: 'Alle Kunden',
+    allAuthorizations: 'Alle Autorisierungen',
+    allStations: 'Alle Ladestationen',
+    holdReason: 'Grund der Zurückhaltung',
+    released: 'Freigegeben',
+    dismissed: 'Verworfen',
+    by: '{{user}}, {{time}}',
     intro:
       'Beendete Ladevorgänge, wie sie aus CitrineOS übernommen wurden. Laufende Ladevorgänge erscheinen erst nach ihrem Ende.',
     position: 'Pos.',
@@ -225,11 +253,12 @@ export const de = {
     noAuthorization: 'ohne Autorisierung',
     notPriceableHint:
       'Nicht bepreisbar: Der Tarif der Zuordnung hat für den Tag des Beginns keinen Preis. Solche Ladevorgänge kommen auf keinen Entwurf, bis unter „Tarife“ ein Preis ergänzt ist. Bei der Abrechnungsart „Nur Ladebeleg“ fehlt der Kostenbasis ein Wert: der Strompreis des Haushalts für den Tag des Beginns (beim Kunden unter „Zuordnungen“) oder der gesetzliche Wert für das Jahr (unter „Einstellungen“).',
-    empty: 'Noch keine Ladevorgänge. Starten Sie eine Synchronisierung.',
+    emptyPeriod:
+      'Keine Ladevorgänge in den letzten 12 Monaten. Wählen Sie „Alle Zeiträume“ oder starten Sie eine Synchronisierung.',
     restoreCustomer: 'Kunde wiederherstellen',
     ofArchivedCustomerHint:
       'Für einen archivierten Kunden wird nichts erstellt. Stellen Sie den Kunden wieder her oder verwerfen Sie den Ladevorgang.',
-    emptyFilter: 'Kein Ladevorgang ist in diesem Zustand.',
+    emptyFilter: 'Kein Ladevorgang passt zu Zeitraum und Filtern.',
     customer: 'Kunde',
     condition: 'Zustand',
     allConditions: 'Alle Zustände',
@@ -260,7 +289,6 @@ export const de = {
         'Die Differenz der Zählerstände weicht um mehr als 0,01 kWh von der Summe ab, die CitrineOS meldet.',
     } satisfies Record<HoldReason, string>,
     citrineosTotal: 'CitrineOS meldet {{total}} kWh.',
-    releasedBy: 'Freigegeben von {{user}}, {{time}}. Grund der Zurückhaltung:',
     release: 'Freigeben',
     releaseTitle: 'Ladevorgang freigeben',
     releaseIntro:
@@ -307,6 +335,7 @@ export const de = {
     tabs: {
       label: 'Bereiche des Kunden',
       assignments: 'Zuordnungen',
+      transactions: 'Ladevorgänge',
       documents: 'Dokumente',
       masterData: 'Stammdaten',
     },

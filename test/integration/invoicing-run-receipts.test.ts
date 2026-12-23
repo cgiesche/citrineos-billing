@@ -381,8 +381,9 @@ describe('Drafts for a single Customer and a free period', () => {
     const [first] = (await api.query<RunDraft[]>('invoicingRun.drafts')).filter(
       (draft) => draft.customerId === emil,
     )
-    const copies =
-      await api.query<{ id: string; citrineosTransactionId: string }[]>('transactions.list')
+    const copies = await api.all<{ id: string; citrineosTransactionId: string }>(
+      'transactions.list',
+    )
     await api.mutate('chargingReceipts.removeLine', {
       id: first?.id,
       transactionId: copies.find((copy) => copy.citrineosTransactionId === '70')?.id,

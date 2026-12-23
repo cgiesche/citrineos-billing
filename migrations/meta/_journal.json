@@ -8,6 +8,13 @@
       "when": 1797346215146,
       "tag": "0000_initial",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798051823030,
+      "tag": "0001_transactions_started",
+      "breakpoints": true
     }
   ]
 }

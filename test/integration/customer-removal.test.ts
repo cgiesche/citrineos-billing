@@ -102,7 +102,7 @@ describe('deleting, archiving and restoring a Customer', () => {
     email: 'erika@example.test',
   }
   const everyDay = { from: citrineos.day(0), to: citrineos.day(4) }
-  const transactions = () => api.query<Transaction[]>('transactions.list')
+  const transactions = () => api.all<Transaction>('transactions.list')
   const copyOf = async (citrineosTransactionId: string) => {
     const copy = (await transactions()).find(
       (each) => each.citrineosTransactionId === citrineosTransactionId,
@@ -343,7 +343,7 @@ describe('deleting, archiving and restoring a Customer', () => {
         })
         expect((await copyOf('73')).customer).toEqual({ id, name: 'Erika Mustermann' })
         expect(
-          (await api.query<Transaction[]>('transactions.list', { condition: 'ofArchivedCustomer' }))
+          (await api.all<Transaction>('transactions.list', { condition: 'ofArchivedCustomer' }))
             .map((each) => each.citrineosTransactionId)
             .sort(),
         ).toEqual(['73', '74'])
@@ -469,7 +469,7 @@ describe('an Archived Customer with a Charging Receipt', () => {
     expect(await api.query('chargingReceipts.get', { id: receipt })).toMatchObject({
       state: 'withdrawn',
     })
-    const [transaction] = await api.query<Transaction[]>('transactions.list', {
+    const [transaction] = await api.all<Transaction>('transactions.list', {
       condition: 'ofArchivedCustomer',
     })
     expect(transaction).toMatchObject({

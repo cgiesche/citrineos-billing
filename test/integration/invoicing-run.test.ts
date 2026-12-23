@@ -156,7 +156,7 @@ describe('the Invoicing run', () => {
 
       expect(await api.mutate('invoicingRun.sync')).toEqual({ outcome: 'done' })
 
-      const copies = await api.query<{ citrineosTransactionId: string }[]>('transactions.list')
+      const copies = await api.all<{ citrineosTransactionId: string }>('transactions.list')
       expect(copies.map((copy) => copy.citrineosTransactionId)).toContain('95')
     })
 

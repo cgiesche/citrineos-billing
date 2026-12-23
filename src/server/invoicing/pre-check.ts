@@ -1,5 +1,5 @@
 import { eq, inArray } from 'drizzle-orm'
-import { dayOf, type Period } from '../billing/rules.ts'
+import type { Period } from '../billing/rules.ts'
 import { transactionViews } from '../billing/transaction-views.ts'
 import type { Db } from '../db/client.ts'
 import { customers, operator, stations, transactions } from '../db/schema.ts'
@@ -27,12 +27,7 @@ export async function preCheck(
   period: Period,
   { timeZone, jurisdiction }: { timeZone: string; jurisdiction: Jurisdiction },
 ): Promise<{ items: PreCheckItem[]; drafts: number }> {
-  const inPeriod = (await transactionViews(db, { timeZone, jurisdiction })).filter(
-    (transaction) => {
-      const startDay = dayOf(transaction.startedAt, timeZone)
-      return period.from <= startDay && startDay <= period.to
-    },
-  )
+  const inPeriod = await transactionViews(db, { timeZone, jurisdiction }, period)
   const measured = new Map(
     (
       await db

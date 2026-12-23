@@ -76,10 +76,12 @@ test('a User archives a Customer, is told of a Transaction that turns up for it,
   const tile = page.getByRole('link', { name: m.overview.tiles.transactionsOfArchivedCustomers })
   await expect(tile).toContainText('1')
   await tile.click()
-  await expect(page).toHaveURL(/\/transactions\?condition=ofArchivedCustomer$/)
+  await expect(page).toHaveURL(/\/transactions\?period=all&condition=ofArchivedCustomer$/)
 
   // One of the two options: restore the Customer.
-  await page.getByRole('button', { name: m.transactions.restoreCustomer }).click()
+  await expect(page.getByRole('heading', { level: 1, name: m.nav.transactions })).toBeVisible()
+  await page.getByRole('main').getByRole('button', { name: m.table.actions }).click()
+  await page.getByRole('menuitem', { name: m.transactions.restoreCustomer }).click()
   await expect(page.getByText(m.transactions.emptyFilter)).toBeVisible()
   await page.goto('/')
   await expect(page.getByRole('heading', { name: m.nav.overview })).toBeVisible()

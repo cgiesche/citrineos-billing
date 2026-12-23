@@ -53,7 +53,7 @@ async function loggedIn(t: TestApp): Promise<Api> {
 }
 
 const copyOf = async (api: Api, citrineosTransactionId: string) =>
-  (await api.query<Row[]>('transactions.list')).find(
+  (await api.all<Row>('transactions.list')).find(
     (copy) => copy.citrineosTransactionId === citrineosTransactionId,
   )
 
@@ -117,7 +117,7 @@ describe('the sync status', () => {
         message: "CitrineOS's Hasura answered with status 503",
       },
     })
-    expect(await api.query<Row[]>('transactions.list')).toHaveLength(3)
+    expect(await api.all<Row>('transactions.list')).toHaveLength(3)
   })
 
   it('drops the error and the warning with the next sync that succeeds', async () => {
@@ -162,7 +162,7 @@ describe('the sync status', () => {
     })
 
     it('keeps the rest of the application working on the copy', async () => {
-      expect(await api.query<Row[]>('transactions.list')).toHaveLength(3)
+      expect(await api.all<Row>('transactions.list')).toHaveLength(3)
       expect(await api.all<Row>('authorizations.list')).toHaveLength(2)
       const customer = await api.mutate<{ customerNumber: number }>('customers.create', {
         kind: 'private',
@@ -212,7 +212,7 @@ describe('the background poll at startup', () => {
         problem: null,
       }),
     )
-    expect(await api.query<Row[]>('transactions.list')).toHaveLength(3)
+    expect(await api.all<Row>('transactions.list')).toHaveLength(3)
   })
 
   it('finds a schema mismatch before any sync is asked for', async () => {
@@ -236,7 +236,7 @@ describe('the background poll at startup', () => {
         problem: { kind: 'schemaMismatch', at: '2027-03-01T08:00:00.000Z', missing: ['Locations'] },
       }),
     )
-    expect(await api.query<Row[]>('transactions.list')).toEqual([])
+    expect(await api.all<Row>('transactions.list')).toEqual([])
   })
 })
 
@@ -277,7 +277,7 @@ describe('two syncs at once', () => {
     const poll = syncOperation(t.database.db, recorded, () => new Date(), timeZone)
     expect(await poll.run()).toEqual({ outcome: 'running' })
 
-    expect(await api.query<Row[]>('transactions.list')).toEqual([])
+    expect(await api.all<Row>('transactions.list')).toEqual([])
     expect(await api.query('sync.status')).toEqual({
       lastSuccessAt: null,
       stale: false,
@@ -286,7 +286,7 @@ describe('two syncs at once', () => {
 
     release()
     expect(await first).toEqual({ transactions: 3, authorizations: 2, stations: 2 })
-    expect(await api.query<Row[]>('transactions.list')).toHaveLength(3)
+    expect(await api.all<Row>('transactions.list')).toHaveLength(3)
   })
 
   it('run one after the other again once the first has ended', async () => {
@@ -317,7 +317,7 @@ describe('a sync that fails halfway', () => {
   afterAll(() => t.stop())
 
   it('leaves no partial change: neither Stations, Authorizations nor Transactions', async () => {
-    const before = await api.query('transactions.list')
+    const before = await api.all('transactions.list')
     const snapshot = await recorded.read()
     const [first, second] = snapshot.transactions as [
       CitrineosSnapshot['transactions'][number],
@@ -351,7 +351,7 @@ describe('a sync that fails halfway', () => {
 
     expect(await stationNames()).toEqual(['SIM-16', 'SIM-201'])
     expect(await api.all<Row>('authorizations.list')).toHaveLength(2)
-    expect(await api.query('transactions.list')).toEqual(before)
+    expect(await api.all('transactions.list')).toEqual(before)
     expect(await api.query<Status>('sync.status')).toMatchObject({
       lastSuccessAt: '2027-03-01T08:00:00.000Z',
       problem: { kind: 'failed', at: '2027-03-01T09:00:00.000Z' },
@@ -554,7 +554,7 @@ describe('changes CitrineOS makes after the import', () => {
 
     expect(before?.stationName).toBe('SIM-201')
     expect(await storedCopy(ocpp201)).toEqual(before)
-    expect(await api.query<Row[]>('transactions.list')).toHaveLength(3)
+    expect(await api.all<Row>('transactions.list')).toHaveLength(3)
     expect(await api.query('sync.status')).toEqual({
       lastSuccessAt: '2027-03-01T08:00:00.000Z',
       stale: false,

@@ -94,7 +94,7 @@ describe('a Draft before Issue', () => {
 
   /** The copy of the CitrineOS Transaction with this id. */
   const transaction = async (citrineosTransactionId: string) =>
-    (await api.query<Transaction[]>('transactions.list')).find(
+    (await api.all<Transaction>('transactions.list')).find(
       (copy) => copy.citrineosTransactionId === citrineosTransactionId,
     ) as Transaction
   const draftOf = (id: string) => api.query<Draft>('invoices.get', { id })

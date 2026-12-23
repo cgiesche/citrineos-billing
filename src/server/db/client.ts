@@ -7,7 +7,9 @@ import * as schema from './schema.ts'
 const migrationsFolder = fileURLToPath(new URL('../../../migrations', import.meta.url))
 
 export async function openDatabase(url: string) {
-  const pool = new pg.Pool({ connectionString: url })
+  // Without JIT: Postgres would compile for 0.3 s what then runs for 0.02 s, as soon as
+  // it takes a list of Transactions for an expensive one.
+  const pool = new pg.Pool({ connectionString: url, options: '-c jit=off' })
   const db = drizzle(pool, { schema })
   return {
     db,

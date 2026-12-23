@@ -109,7 +109,7 @@ describe('Held Transactions, zero quantity and Transactions without an Authoriza
   let corrected: Row
 
   const transactions = (condition?: string) =>
-    api.query<Transaction[]>('transactions.list', condition ? { condition } : undefined)
+    api.all<Transaction>('transactions.list', condition ? { condition } : undefined)
   const transaction = async (citrineosTransactionId: string) =>
     (await transactions()).find(
       (copy) => copy.citrineosTransactionId === citrineosTransactionId,

@@ -129,7 +129,7 @@ describe('Retention Periods, the retention horizon, the Purge and the User list'
     t.provider.signInAs(erika)
     await browser.get('/auth/login')
   }
-  const transactions = () => api.query<Transaction[]>('transactions.list')
+  const transactions = () => api.all<Transaction>('transactions.list')
   const copyOf = async (citrineosTransactionId: string) => {
     const copy = (await transactions()).find(
       (each) => each.citrineosTransactionId === citrineosTransactionId,

@@ -132,7 +132,7 @@ describe('a Charging Receipt', () => {
   const sql = (text: string, values: unknown[] = []) => t.database.pool.query(text, values)
   /** The copy of the CitrineOS Transaction with this id. */
   const transaction = async (citrineosTransactionId: string) =>
-    (await api.query<Transaction[]>('transactions.list')).find(
+    (await api.all<Transaction>('transactions.list')).find(
       (copy) => copy.citrineosTransactionId === citrineosTransactionId,
     ) as Transaction
   const condition = async (id: string) => (await transaction(id)).condition

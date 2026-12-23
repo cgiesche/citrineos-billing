@@ -92,7 +92,7 @@ describe('the Withdrawal of a Charging Receipt', () => {
   let issued: Receipt
 
   const sql = (text: string, values: unknown[] = []) => t.database.pool.query(text, values)
-  const transactions = () => api.query<Transaction[]>('transactions.list')
+  const transactions = () => api.all<Transaction>('transactions.list')
   const condition = async (citrineosTransactionId: string) =>
     (await transactions()).find((copy) => copy.citrineosTransactionId === citrineosTransactionId)
       ?.condition
