@@ -355,7 +355,7 @@ export const de = {
     earliestEnd:
       'Ladevorgänge dieser Zuordnung stehen auf einer ausgestellten Rechnung. Sie kann nicht mehr gelöscht werden und frühestens am {{day}} enden.',
     tariffHint:
-      'Ohne Auswahl gilt der Standardtarif. Eine Änderung wirkt nur auf Ladevorgänge, die auf keiner ausgestellten Rechnung stehen.',
+      'Ohne Auswahl gilt der Standardtarif. Eine Änderung wirkt nur auf Ladevorgänge, die auf keinem ausgestellten Dokument stehen.',
     defaultTariff: 'Standardtarif ({{name}})',
     archivedTariff: '{{name}} (archiviert)',
     netTariffForPrivateCustomer:
@@ -368,6 +368,11 @@ export const de = {
     empty: 'Diesem Kunden ist noch keine Autorisierung zugeordnet.',
     noAuthorizations:
       'Es sind noch keine Autorisierungen bekannt. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
+    changeTariff: 'Tarif ändern',
+    tariffTitle: 'Tarif der Zuordnung von {{label}}',
+    delete: 'Zuordnung löschen',
+    deleteConfirm:
+      'Soll die Zuordnung von {{label}} ({{period}}) gelöscht werden? Ihre Ladevorgänge sind danach wieder nicht zugeordnet.',
   },
   costBasis: {
     title: 'Kostenbasis',
@@ -411,6 +416,12 @@ export const de = {
     changeWithinYear:
       'Diese Änderung gilt ab einem Tag, der schon begonnen hat. Die Ladevorgänge ab diesem Tag werden dann anders bewertet als bisher. Ist für sie ein Ladebeleg ausgestellt, ist die Änderung gesperrt.',
     close: 'Schließen',
+    deleteMethod: 'Kostenbasis löschen',
+    deleteMethodConfirm:
+      'Soll die Kostenbasis „{{name}}“ ab {{day}} gelöscht werden? Ab diesem Tag gilt dann wieder die Kostenbasis davor.',
+    deletePrice: 'Strompreis löschen',
+    deletePriceConfirm:
+      'Soll der Strompreis {{price}} ab {{day}} gelöscht werden? Ab diesem Tag gilt dann wieder der Preis davor. Gibt es keinen, sind die Ladevorgänge nicht bepreisbar.',
   },
   periodConflict: {
     assignment:
@@ -458,6 +469,9 @@ export const de = {
     notStatedMark: 'Messangabe: keine Angabe',
     changed: 'geändert von {{user}}, {{time}}',
     empty: 'Noch keine Ladestationen. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
+    change: 'Messangabe ändern',
+    changeHint:
+      'Die Messangabe ist Ihre eigene Erklärung. Ausgestellte Dokumente behalten die Messangabe, die bei der Ausstellung galt.',
   },
   bookkeepingExport: {
     title: 'Buchhaltungsexport',
@@ -487,6 +501,9 @@ export const de = {
       'Ladevorgänge, die in einer Befreiung beginnen, werden nicht abgerechnet, zum Beispiel die der eigenen Karte des Betreibers.',
     validFrom: 'Befreit ab',
     validTo: 'Befreit bis (optional)',
+    delete: 'Befreiung löschen',
+    deleteConfirm:
+      'Soll die Befreiung ({{period}}) gelöscht werden? Ladevorgänge aus diesem Zeitraum sind danach nicht mehr befreit.',
   },
   retention: {
     horizon: {
@@ -531,6 +548,8 @@ export const de = {
       confirm:
         'Sie löschen endgültig: {{documents}} Dokumente mit ihren PDFs, Zustellungen und Ladevorgänge, {{transactions}} Ladevorgänge auf keinem Dokument, {{assignments}} Zuordnungen und {{exemptions}} Befreiungen. Von jedem Dokument bleiben nur Nummer, Art, Ausstellungsdatum, Kundennummer und diese Löschung mit Ihrem Namen. Das kann nicht rückgängig gemacht werden.',
       confirmButton: 'Jetzt löschen',
+      typeWord: 'Zum Bestätigen „{{word}}“ eingeben',
+      word: 'löschen',
       done: 'Gelöscht: {{documents}} Dokumente, {{transactions}} Ladevorgänge, {{assignments}} Zuordnungen, {{exemptions}} Befreiungen, {{customers}} archivierte Kunden.',
     },
     users: {
@@ -601,6 +620,10 @@ export const de = {
       'Noch kein Preis. Ohne Preis für den Tag ihres Beginns sind Ladevorgänge nicht bepreisbar und kommen auf keinen Entwurf.',
     priceHint:
       'Ein Ladevorgang wird vollständig mit dem Preis abgerechnet, der am Tag seines Beginns gilt. Er wird nie über einen Preiswechsel hinweg geteilt.',
+    deleteConfirm: 'Soll der Tarif „{{name}}“ mit seinen Preisen gelöscht werden?',
+    deletePriceVersion: 'Preis löschen',
+    deletePriceVersionConfirm:
+      'Soll der Preis {{price}} ab {{day}} gelöscht werden? Ab diesem Tag gilt dann wieder der Preis davor. Gibt es keinen, sind die Ladevorgänge nicht bepreisbar.',
   },
   settings: {
     operator: 'Firmenstammdaten',
@@ -620,6 +643,9 @@ export const de = {
       withoutVat: 'ohne Umsatzsteuer',
       add: 'Besteuerungsart festlegen',
       remove: 'Entfernen',
+      removeTitle: 'Wechsel der Besteuerungsart entfernen',
+      removeConfirm:
+        'Soll „{{name}}“ ab {{day}} entfernt werden? Ab diesem Tag gilt dann wieder die Besteuerungsart davor.',
       priceWarning:
         'Eingegebene Preise bleiben unverändert: Ein Wechsel der Besteuerungsart oder des Umsatzsteuersatzes rechnet keinen Preis um. Legen Sie in den Tarifen einen neuen Preis ab dem Tag des Wechsels an, wenn sich der Preis ändern soll.',
       tariffs: 'Zu den Tarifen',
@@ -653,6 +679,9 @@ export const de = {
       value: { percent: 'Wert in Prozent', pricePerKwh: 'Wert je kWh', years: 'Wert in Jahren' },
       valueInvalid: 'Bitte geben Sie eine Zahl ein.',
       remove: 'Entfernen',
+      removeTitle: 'Überschreibung entfernen',
+      removeConfirm:
+        'Soll die Überschreibung {{value}} von „{{name}}“ entfernt werden? Sie gilt danach nicht mehr und bleibt als entfernt in der Liste.',
       years_one: '{{count}} Jahr',
       years_other: '{{count}} Jahre',
     },
@@ -667,6 +696,8 @@ export const de = {
     logoNone: 'Es ist kein Logo hinterlegt.',
     logoFile: 'Datei für das Logo',
     logoRemove: 'Logo entfernen',
+    logoRemoveConfirm:
+      'Soll das Logo entfernt werden? Neue Dokumente erscheinen dann ohne Logo. Ausgestellte Dokumente bleiben unverändert.',
     bank: 'Bankverbindung',
     bankIntro:
       'Optional: Eine Rechnung lässt sich auch ohne Bankverbindung ausstellen, etwa bei Barzahlung. Die Bankverbindung steht nur auf Rechnungen.',
@@ -991,6 +1022,10 @@ export const de = {
       'Im Abrechnungszeitraum gibt es nicht abgerechnete Ladevorgänge dieses Kunden, die nicht auf dem Entwurf stehen (Anzahl: {{count}}).',
     refresh: 'Entwurf aktualisieren',
     deleteDraft: 'Entwurf löschen',
+    deleteDraftConfirm:
+      'Soll der Entwurf für {{name}} gelöscht werden? Seine Ladevorgänge bleiben erhalten und können wieder auf einen Entwurf kommen.',
+    deleteDraftWithLastLine:
+      'Dies ist der einzige Ladevorgang des Entwurfs für {{name}}. Wird er entfernt, wird der Entwurf gelöscht. Der Ladevorgang bleibt erhalten und kann wieder auf einen Entwurf kommen.',
     openPdf: 'PDF öffnen',
     ofCustomer: 'Rechnungen dieses Kunden',
     invoice: 'Rechnung',

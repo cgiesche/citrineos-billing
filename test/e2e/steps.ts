@@ -1,0 +1,66 @@
+import type { Page } from '@playwright/test'
+import { operatorMasterData } from '../support/operator.ts'
+import { accessClaim, expect, type Stack } from './stack.ts'
+
+export const erika = {
+  subject: 'user-erika',
+  name: 'Erika Mustermann',
+  email: 'erika@example.test',
+}
+export const card = 'Testkarte Blau'
+export const customerName = 'Anna Beispiel'
+
+/** Calls an API procedure with the session of the page, as the web UI does. */
+export function apiOf(page: Page) {
+  const unwrap = async <T>(response: Awaited<ReturnType<typeof page.request.get>>) => {
+    const answer = (await response.json()) as { result?: { data: T }; error?: { message: string } }
+    if (!answer.result) throw new Error(`${response.url()}: ${answer.error?.message}`)
+    return answer.result.data
+  }
+  return {
+    query: async <T>(procedure: string) => unwrap<T>(await page.request.get(`/trpc/${procedure}`)),
+    mutate: async <T>(procedure: string, input?: unknown) =>
+      unwrap<T>(
+        await page.request.post(`/trpc/${procedure}`, {
+          headers: { 'content-type': 'application/json' },
+          ...(input === undefined ? {} : { data: input }),
+        }),
+      ),
+  }
+}
+
+export async function logIn(page: Page, stack: Stack) {
+  stack.provider.signInAs({ ...erika, claims: { [accessClaim.name]: [accessClaim.value] } })
+  await page.goto('/')
+  await expect(page.getByRole('navigation')).toBeVisible()
+  return apiOf(page)
+}
+
+/** A Customer with an Assignment, and what prices it. */
+export async function assignedCustomer(api: ReturnType<typeof apiOf>, assignment: object = {}) {
+  await api.mutate('sync.run')
+  await api.mutate('operator.save', operatorMasterData())
+  const authorizations =
+    await api.query<{ id: string; label: string; firstTransactionDay: string }[]>(
+      'authorizations.list',
+    )
+  const authorization = authorizations.find((candidate) => candidate.label === card)
+  if (!authorization) throw new Error(`the fixtures have no Authorization named ${card}`)
+  const day = authorization.firstTransactionDay
+  await api.mutate('priceVersions.create', { validFrom: day, energyPrice: '0.45' })
+  const customer = await api.mutate<{ id: string }>('customers.create', {
+    kind: 'private',
+    name: customerName,
+    street: 'Heidestraße 17',
+    postalCode: '51147',
+    city: 'Köln',
+    country: 'DE',
+  })
+  await api.mutate('assignments.create', {
+    customerId: customer.id,
+    authorizationId: authorization.id,
+    validFrom: day,
+    ...assignment,
+  })
+  return { customer, authorization, day }
+}

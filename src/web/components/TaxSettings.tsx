@@ -6,6 +6,7 @@ import { Card, Notice } from '@/components/Card'
 import { Field } from '@/components/Field'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
+import { useDeletion } from '@/components/useDeletion'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
 import { useFailureText } from '@/lib/refusal'
@@ -42,9 +43,9 @@ export function TaxRegimeCard() {
   const taxRegime = useQuery(api.taxRegime.get.queryOptions())
   const set = useMutation(api.taxRegime.set.mutationOptions())
   const remove = useMutation(api.taxRegime.remove.mutationOptions())
+  const deletion = useDeletion()
   const [validFrom, setValidFrom] = useState('')
   const [chosen, setChosen] = useState('')
-  const error = set.error ?? remove.error
   const data = taxRegime.data
   if (!data) {
     return (
@@ -81,10 +82,16 @@ export function TaxRegimeCard() {
               type="button"
               variant="outline"
               size="sm"
-              disabled={remove.isPending}
               onClick={() => {
                 set.reset()
-                remove.mutate({ validFrom: setting.validFrom })
+                deletion.ask({
+                  label: t('settings.taxRegime.removeTitle'),
+                  text: t('settings.taxRegime.removeConfirm', {
+                    name: nameOf(setting.taxRegime),
+                    day: format.day(setting.validFrom),
+                  }),
+                  act: () => remove.mutateAsync({ validFrom: setting.validFrom }),
+                })
               }}
             >
               {t('settings.taxRegime.remove')}
@@ -137,11 +144,12 @@ export function TaxRegimeCard() {
           <PriceWarning />
         </div>
       )}
-      {error && (
+      {set.error && (
         <div className="mt-4">
-          <Notice tone="error">{failureText(error)}</Notice>
+          <Notice tone="error">{failureText(set.error)}</Notice>
         </div>
       )}
+      {deletion.dialog}{' '}
     </Card>
   )
 }
@@ -208,6 +216,7 @@ function ReferenceValueSeries({ series }: { series: Series }) {
   const failureText = useFailureText()
   const create = useMutation(api.referenceValues.createOverride.mutationOptions())
   const remove = useMutation(api.referenceValues.removeOverride.mutationOptions())
+  const deletion = useDeletion()
   const [validFrom, setValidFrom] = useState('')
   const [value, setValue] = useState('')
   const [reason, setReason] = useState('')
@@ -224,7 +233,6 @@ function ReferenceValueSeries({ series }: { series: Series }) {
     byYear
       ? t(`settings.referenceValues.${kind}Year`, { year: day.slice(0, 4) })
       : t(`settings.referenceValues.${kind}From`, { day: format.day(day) })
-  const error = create.error ?? remove.error
 
   return (
     <section>
@@ -250,7 +258,6 @@ function ReferenceValueSeries({ series }: { series: Series }) {
             : t('settings.referenceValues.currentNone')}
         </dd>
       </dl>
-
       <h4 className="mt-3 text-sm font-medium">{t('settings.referenceValues.overrides')}</h4>
       {series.overrides.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t('settings.referenceValues.noOverrides')}</p>
@@ -308,10 +315,16 @@ function ReferenceValueSeries({ series }: { series: Series }) {
                     type="button"
                     variant="outline"
                     size="sm"
-                    disabled={remove.isPending}
                     onClick={() => {
                       create.reset()
-                      remove.mutate({ id: override.id })
+                      deletion.ask({
+                        label: t('settings.referenceValues.removeTitle'),
+                        text: t('settings.referenceValues.removeConfirm', {
+                          value: `${written(override.value)} ${dated(override.validFrom, 'override')}`,
+                          name: legalName(series.name),
+                        }),
+                        act: () => remove.mutateAsync({ id: override.id }),
+                      })
                     }}
                   >
                     {t('settings.referenceValues.remove')}
@@ -322,7 +335,6 @@ function ReferenceValueSeries({ series }: { series: Series }) {
           })}
         </ul>
       )}
-
       <form
         className="mt-3 grid gap-4 sm:grid-cols-4"
         onSubmit={(event) => {
@@ -415,11 +427,12 @@ function ReferenceValueSeries({ series }: { series: Series }) {
           <PriceWarning />
         </div>
       )}
-      {error && (
+      {create.error && (
         <div className="mt-3">
-          <Notice tone="error">{failureText(error)}</Notice>
+          <Notice tone="error">{failureText(create.error)}</Notice>
         </div>
       )}
+      {deletion.dialog}{' '}
     </section>
   )
 }

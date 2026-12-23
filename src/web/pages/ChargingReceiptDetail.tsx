@@ -13,6 +13,7 @@ import { PageHeader } from '@/components/PageHeader'
 import { StationOfLine } from '@/components/StationOfLine'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useDeletion } from '@/components/useDeletion'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
 import { rememberIssued } from '@/lib/just-issued'
@@ -66,6 +67,7 @@ export function ChargingReceiptDetail({
     }),
   )
   const refresh = useMutation(api.chargingReceipts.refresh.mutationOptions())
+  const deletion = useDeletion()
 
   // Once deleted, the Draft is gone before the browser has left this page.
   if (remove.isSuccess || removeLine.data?.draftDeleted || (pane && issue.isSuccess)) return null
@@ -77,6 +79,15 @@ export function ChargingReceiptDetail({
   const isDraft = data.state === 'draft'
   const addressing = receiptAddressing({ ...data, issuer: data.operator })
   const blocked = data.issueBlockedBy.length > 0
+  /** The Draft goes with its last line, so that one is asked about. */
+  const removeLineOf = (transactionId: string) => {
+    if (data.lines.length > 1) return removeLine.mutate({ id, transactionId })
+    deletion.ask({
+      label: t('invoices.deleteDraft'),
+      text: t('invoices.deleteDraftWithLastLine', { name: data.customer.name }),
+      act: () => removeLine.mutateAsync({ id, transactionId }),
+    })
+  }
   // With quantity only there is no price column, no amount and no money total.
   const withPrices = data.costBasis.method !== 'quantityOnly'
   const previewUrl = `/files/charging-receipts/${data.id}/preview.pdf`
@@ -310,17 +321,22 @@ export function ChargingReceiptDetail({
                 </Button>
                 <Button
                   variant="outline"
-                  disabled={remove.isPending}
-                  onClick={() => remove.mutate({ id })}
+                  onClick={() =>
+                    deletion.ask({
+                      label: t('invoices.deleteDraft'),
+                      text: t('invoices.deleteDraftConfirm', { name: data.customer.name }),
+                      act: () => remove.mutateAsync({ id }),
+                    })
+                  }
                 >
                   {t('invoices.deleteDraft')}
                 </Button>
               </div>
             )}
-            {(issue.isError || remove.isError || removeLine.isError || refresh.isError) && (
+            {(issue.isError || removeLine.isError || refresh.isError) && (
               <div className="mt-3">
                 <Notice tone="error">
-                  {failureText(issue.error ?? remove.error ?? removeLine.error ?? refresh.error)}
+                  {failureText(issue.error ?? removeLine.error ?? refresh.error)}
                 </Notice>
               </div>
             )}
@@ -439,13 +455,14 @@ export function ChargingReceiptDetail({
                     label: t('invoices.removeLine'),
                     destructive: true,
                     disabled: removeLine.isPending,
-                    onSelect: () => removeLine.mutate({ id, transactionId: line.transactionId }),
+                    onSelect: () => removeLineOf(line.transactionId),
                   },
                 ],
               }
             : undefined,
         }))}
       />
+      {deletion.dialog}
     </>
   )
 }

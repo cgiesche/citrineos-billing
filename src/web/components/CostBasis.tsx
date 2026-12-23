@@ -7,6 +7,7 @@ import { Dialog } from '@/components/Dialog'
 import { Field } from '@/components/Field'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
+import { useDeletion } from '@/components/useDeletion'
 import { api } from '@/lib/api'
 import { useFormat, useToday } from '@/lib/format'
 import { useFailureText } from '@/lib/refusal'
@@ -238,6 +239,7 @@ export function CostBasisDialog({
     }),
   )
   const removePrice = useMutation(api.assignments.removeHouseholdPrice.mutationOptions())
+  const deletion = useDeletion()
 
   const [details, setDetails] = useState({
     vehicleReference: assignment.vehicleReference,
@@ -246,12 +248,7 @@ export function CostBasisDialog({
   })
   const setDetailsOf = useMutation(api.assignments.setReceiptDetails.mutationOptions())
 
-  const pending =
-    setMethodOf.isPending ||
-    removeChange.isPending ||
-    setPriceOf.isPending ||
-    removePrice.isPending ||
-    setDetailsOf.isPending
+  const pending = setMethodOf.isPending || setPriceOf.isPending || setDetailsOf.isPending
 
   const today = useToday()
   /** The method in force on the day the form names, as things are. */
@@ -303,7 +300,18 @@ export function CostBasisDialog({
                       destructive: true,
                       disabled: pending,
                       onSelect: () =>
-                        removeChange.mutate({ id: assignment.id, validFrom: entry.validFrom }),
+                        deletion.ask({
+                          label: t('costBasis.deleteMethod'),
+                          text: t('costBasis.deleteMethodConfirm', {
+                            name: nameOf(entry.method),
+                            day: format.day(entry.validFrom),
+                          }),
+                          act: () =>
+                            removeChange.mutateAsync({
+                              id: assignment.id,
+                              validFrom: entry.validFrom,
+                            }),
+                        }),
                     },
                   ]),
             ],
@@ -355,9 +363,9 @@ export function CostBasisDialog({
             {t('costBasis.setMethod')}
           </Button>
         </div>
-        {(setMethodOf.error ?? removeChange.error) && (
+        {setMethodOf.error && (
           <div className="sm:col-span-2">
-            <Notice tone="error">{failureText(setMethodOf.error ?? removeChange.error)}</Notice>
+            <Notice tone="error">{failureText(setMethodOf.error)}</Notice>
           </div>
         )}
       </form>
@@ -392,7 +400,18 @@ export function CostBasisDialog({
                     destructive: true,
                     disabled: pending,
                     onSelect: () =>
-                      removePrice.mutate({ id: assignment.id, validFrom: entry.validFrom }),
+                      deletion.ask({
+                        label: t('costBasis.deletePrice'),
+                        text: t('costBasis.deletePriceConfirm', {
+                          price: format.price(entry.price),
+                          day: format.day(entry.validFrom),
+                        }),
+                        act: () =>
+                          removePrice.mutateAsync({
+                            id: assignment.id,
+                            validFrom: entry.validFrom,
+                          }),
+                      }),
                   },
                 ],
               },
@@ -432,9 +451,9 @@ export function CostBasisDialog({
                 {t('costBasis.setPrice')}
               </Button>
             </div>
-            {(setPriceOf.error ?? removePrice.error) && (
+            {setPriceOf.error && (
               <div className="sm:col-span-2">
-                <Notice tone="error">{failureText(setPriceOf.error ?? removePrice.error)}</Notice>
+                <Notice tone="error">{failureText(setPriceOf.error)}</Notice>
               </div>
             )}
           </form>
@@ -471,6 +490,7 @@ export function CostBasisDialog({
           </div>
         )}
       </form>
+      {deletion.dialog}
     </Dialog>
   )
 }

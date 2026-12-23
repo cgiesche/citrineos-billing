@@ -7,6 +7,7 @@ import { DataTable } from '@/components/DataTable'
 import { InvoiceTotals, priceLabels } from '@/components/InvoiceTotals'
 import { StationOfLine } from '@/components/StationOfLine'
 import { Button } from '@/components/ui/button'
+import { useDeletion } from '@/components/useDeletion'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
 import { rememberIssued } from '@/lib/just-issued'
@@ -49,6 +50,7 @@ export function DraftPane({ id }: { id: string }) {
     }),
   )
   const refresh = useMutation(api.invoices.refresh.mutationOptions())
+  const deletion = useDeletion()
 
   // Once deleted, the Draft is gone before the browser has left this page.
   if (remove.isSuccess || issue.isSuccess || removeLine.data?.draftDeleted) return null
@@ -67,6 +69,15 @@ export function DraftPane({ id }: { id: string }) {
     )
   }
   const blocked = data.issueBlockedBy.length > 0
+  /** The Draft goes with its last line, so that one is asked about. */
+  const removeLineOf = (transactionId: string) => {
+    if (data.lines.length > 1) return removeLine.mutate({ id, transactionId })
+    deletion.ask({
+      label: t('invoices.deleteDraft'),
+      text: t('invoices.deleteDraftWithLastLine', { name: data.customer.name }),
+      act: () => removeLine.mutateAsync({ id, transactionId }),
+    })
+  }
   // As on the Invoice: the flat fee has a column where a line has one.
   const withFlatFee = data.lines.some((line) => (line.flatFeeCents ?? 0) > 0)
   const previewUrl = `/files/invoices/${data.id}/preview.pdf`
@@ -171,17 +182,22 @@ export function DraftPane({ id }: { id: string }) {
             </Button>
             <Button
               variant="outline"
-              disabled={remove.isPending}
-              onClick={() => remove.mutate({ id })}
+              onClick={() =>
+                deletion.ask({
+                  label: t('invoices.deleteDraft'),
+                  text: t('invoices.deleteDraftConfirm', { name: data.customer.name }),
+                  act: () => remove.mutateAsync({ id }),
+                })
+              }
             >
               {t('invoices.deleteDraft')}
             </Button>
           </div>
         )}
-        {(issue.isError || remove.isError || removeLine.isError || refresh.isError) && (
+        {(issue.isError || removeLine.isError || refresh.isError) && (
           <div className="mt-3">
             <Notice tone="error">
-              {failureText(issue.error ?? remove.error ?? removeLine.error ?? refresh.error)}
+              {failureText(issue.error ?? removeLine.error ?? refresh.error)}
             </Notice>
           </div>
         )}
@@ -263,12 +279,13 @@ export function DraftPane({ id }: { id: string }) {
                 label: t('invoices.removeLine'),
                 destructive: true,
                 disabled: removeLine.isPending,
-                onSelect: () => removeLine.mutate({ id, transactionId: line.transactionId }),
+                onSelect: () => removeLineOf(line.transactionId),
               },
             ],
           },
         }))}
       />
+      {deletion.dialog}
     </>
   )
 }

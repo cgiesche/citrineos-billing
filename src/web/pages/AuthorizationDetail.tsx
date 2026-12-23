@@ -8,6 +8,7 @@ import { Field } from '@/components/Field'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useDeletion } from '@/components/useDeletion'
 import { api } from '@/lib/api'
 import { usePeriodText } from '@/lib/format'
 import { useFailureText } from '@/lib/refusal'
@@ -139,13 +140,13 @@ function Entries({ authorizationId, entries }: { authorizationId: string; entrie
   const create = useMutation(api.exemptions.create.mutationOptions({ onSuccess: reset }))
   const update = useMutation(api.exemptions.update.mutationOptions({ onSuccess: reset }))
   const remove = useMutation(api.exemptions.delete.mutationOptions({ onSuccess: reset }))
+  const deletion = useDeletion()
   const pending = create.isPending || update.isPending || remove.isPending
-  const failure = (editing ? update.error : create.error) ?? remove.error
+  const failure = editing ? update.error : create.error
 
   const edit = (entry: Entry) => {
     create.reset()
     update.reset()
-    remove.reset()
     setEditing(entry.id)
     setValidFrom(entry.validFrom)
     setValidTo(entry.validTo ?? '')
@@ -192,7 +193,11 @@ function Entries({ authorizationId, entries }: { authorizationId: string; entrie
                       onSelect: () => {
                         create.reset()
                         update.reset()
-                        remove.mutate({ id: entry.id })
+                        deletion.ask({
+                          label: t('exemptions.delete'),
+                          text: t('exemptions.deleteConfirm', { period: periodText(entry) }),
+                          act: () => remove.mutateAsync({ id: entry.id }),
+                        })
                       },
                     },
                   ],
@@ -209,7 +214,6 @@ function Entries({ authorizationId, entries }: { authorizationId: string; entrie
           className="grid gap-4 sm:grid-cols-2"
           onSubmit={(event) => {
             event.preventDefault()
-            remove.reset()
             const period = { validFrom, validTo: validTo || null }
             if (editing) update.mutate({ id: editing, ...period })
             else create.mutate({ authorizationId, ...period })
@@ -254,6 +258,7 @@ function Entries({ authorizationId, entries }: { authorizationId: string; entrie
           )}
         </form>
       </Card>
+      {deletion.dialog}
     </>
   )
 }

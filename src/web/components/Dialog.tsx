@@ -19,15 +19,24 @@ export function Dialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const titleId = useId()
+  const openedFrom = useRef<Element | null>(null)
   useEffect(() => {
     // Leaving the page takes it out of the top layer; closing it here would call `onClose`.
-    if (ref.current && !ref.current.open) ref.current.showModal()
+    if (ref.current && !ref.current.open) {
+      openedFrom.current = document.activeElement
+      ref.current.showModal()
+    }
+    return () => {
+      // The browser gives the focus back only when the dialog closes, not when it is taken away.
+      if (openedFrom.current instanceof HTMLElement) openedFrom.current.focus()
+    }
   }, [])
   return (
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      onClose={onClose}
+      // React also reports the closing of a dialog within this one.
+      onClose={(event) => event.target === event.currentTarget && onClose()}
       className="m-auto w-[calc(100%-2rem)] max-w-xl rounded-lg border border-input bg-background text-foreground shadow-2xl backdrop:bg-black/50"
     >
       <h2 id={titleId} className="border-b px-5 py-3 text-base font-semibold tracking-tight">
