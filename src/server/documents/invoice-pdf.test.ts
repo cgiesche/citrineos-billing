@@ -10,6 +10,7 @@ import {
   printsLogo,
   renderInvoicePdf,
 } from './invoice-pdf.ts'
+import { invoiceTexts } from './invoice-texts.ts'
 
 const document: InvoiceDocument = {
   language: 'de',
@@ -1078,8 +1079,8 @@ describe('an English Invoice', () => {
         'End',
         'Station',
         'Authorization',
-        'Start reading (kWh)',
-        'End reading (kWh)',
+        'Reading (kWh)',
+        'Start / End',
         'Quantity (kWh)',
         'Price per kWh (incl. VAT)',
         'Flat fee (incl. VAT)',
@@ -1088,6 +1089,26 @@ describe('an English Invoice', () => {
         .join('')
         .replace(/ /g, ''),
     )
+  })
+
+  it.each(['de', 'en'] as const)('breaks no word of a header, in %s', async (language) => {
+    const text = await rendered({
+      ...english,
+      language,
+      legal: invoiceLegal(germany, germany.taxRegimes[0], language),
+      lines: english.lines.map((line) => ({ ...line, flatFeeCents: 150 })),
+    })
+
+    const { columns } = invoiceTexts[language]
+    for (const header of [
+      columns.meterReadings,
+      columns.startAndEnd,
+      columns.quantity,
+      columns.gross(columns.unitPrice),
+      columns.gross(columns.flatFee),
+      columns.gross(columns.amount),
+    ])
+      expect(text).toContain(header.replace(/\s/g, ' '))
   })
 
   it('writes times, quantities and money the English way, and the Label as it is', async () => {

@@ -224,6 +224,16 @@ export const lineTable = {
 }
 
 /**
+ * The widths of the columns every line has, in points, for A4 portrait: the
+ * position, start above end, Station, Label, the two readings and the
+ * quantity. The two texts share what the other columns leave.
+ */
+export const lineColumnWidths = [16, 76, '*', '*', 68, 38]
+
+/** Start and end of a line in one cell, the end below the start. */
+export const startAboveEnd = (start: string, end: string) => `${start}\n${end}`
+
+/**
  * Renders the Invoice or the Cancellation Invoice; without a number it is the
  * preview of a Draft, with a watermark.
  */
@@ -287,12 +297,10 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
   const flatFeeCell = (cell: TableCell): TableCell[] => (withFlatFee ? [cell] : [])
   const lineRows: TableCell[][] = document.lines.map((line, index) => [
     right(String(index + 1)),
-    time.format(line.startedAt),
-    time.format(line.endedAt),
+    startAboveEnd(time.format(line.startedAt), time.format(line.endedAt)),
     stationOfLine(line, texts),
     line.label,
-    right(kwh.format(line.meterStartWh / 1000)),
-    right(kwh.format(line.meterStopWh / 1000)),
+    right(startAboveEnd(kwh.format(line.meterStartWh / 1000), kwh.format(line.meterStopWh / 1000))),
     right(kwh.format(line.quantityWh / 1000)),
     right(unitPrice.format(line.unitPriceE4 / 10_000)),
     ...flatFeeCell(right(line.flatFeeCents !== 0 ? money.format(line.flatFeeCents / 100) : '')),
@@ -487,25 +495,18 @@ export function renderInvoicePdf(document: InvoiceDocument): Promise<Buffer> {
     { text: texts.supply, margin: [0, 12, 0, 8] },
     {
       layout: lineTable,
-      // The eleventh column fits a portrait page only in a smaller type.
-      ...(withFlatFee ? { fontSize: 7 } : {}),
       table: {
         // The header row is repeated on every page the table runs onto, and no line is cut in two.
         headerRows: 1,
         dontBreakRows: true,
-        // Ten or eleven columns on a portrait page: the two texts share what the numbers leave.
-        widths: withFlatFee
-          ? [16, 38, 38, '*', '*', 38, 38, 28, 36, 34, 34]
-          : [16, 42, 42, '*', '*', 46, 46, 30, 44, 40],
+        widths: [...lineColumnWidths, 44, ...(withFlatFee ? [40] : []), 44],
         body: [
           [
             head(columns.position, 'right'),
-            head(columns.start),
-            head(columns.end),
+            head(startAboveEnd(columns.start, columns.end)),
             head(columns.station),
             head(columns.label),
-            head(columns.meterStart, 'right'),
-            head(columns.meterStop, 'right'),
+            head(`${columns.meterReadings}\n${columns.startAndEnd}`, 'right'),
             head(columns.quantity, 'right'),
             head(priced(columns.unitPrice), 'right'),
             ...flatFeeCell(head(priced(columns.flatFee), 'right')),
