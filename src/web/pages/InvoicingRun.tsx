@@ -134,7 +134,7 @@ function PreCheckLine({ item }: { item: PreCheckItem }) {
         <li>
           {t('run.items.receiptMeteringStatement')}{' '}
           {item.stations.map((station) => station.name).join(', ')}
-          {fix('/stations', t('run.fix.meteringStatement'))}
+          {fix('/stations?filter=notStated', t('run.fix.meteringStatement'))}
         </li>
       )
   }

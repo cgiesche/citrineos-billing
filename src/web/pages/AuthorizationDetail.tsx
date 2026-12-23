@@ -1,28 +1,31 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
-import { Card, Notice } from '@/components/Card'
+import { Card } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
+import { DialogText, FormDialog } from '@/components/Dialog'
+import { EditButton } from '@/components/EditForm'
+import { ExemptionDialog } from '@/components/ExemptionDialog'
+import { Facts } from '@/components/Facts'
 import { Field } from '@/components/Field'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useDeletion } from '@/components/useDeletion'
 import { api } from '@/lib/api'
-import { usePeriodText } from '@/lib/format'
-import { useFailureText } from '@/lib/refusal'
-import { NotFound } from './NotFound.tsx'
+import { usePeriodText, useToday } from '@/lib/format'
+import { isGone, PageNotLoaded } from './PageNotLoaded.tsx'
 
 /** An Authorization: its Label, and its Assignments and Exemptions. */
 export function AuthorizationDetail() {
   const { id = '' } = useParams()
   const { t } = useTranslation()
   const authorization = useQuery(api.authorizations.get.queryOptions({ id }, { retry: false }))
+  const [editing, setEditing] = useState(false)
 
-  if (authorization.isError) return <NotFound />
-  if (!authorization.data)
-    return <p className="text-sm text-muted-foreground">{t('app.loading')}</p>
+  if (!authorization.data || isGone(authorization)) return <PageNotLoaded query={authorization} />
   const { data } = authorization
 
   return (
@@ -30,24 +33,38 @@ export function AuthorizationDetail() {
       <PageHeader
         title={data.label}
         back={{ to: '/authorizations', label: t('nav.authorizations') }}
-        details={`${t('authorizations.token')}: ${data.tokenValue} · ${t('authorizations.status')}: ${data.status ?? '–'}`}
       />
-      <LabelForm
-        // A reset or a sync changes what the field starts from.
-        key={`${data.id}:${data.operatorLabel ?? ''}`}
-        authorization={data}
-      />
-      <Entries authorizationId={data.id} entries={data.entries} />
+      <Card
+        title={t('authorizations.label')}
+        intro={t('authorizations.labelIntro')}
+        action={<EditButton onClick={() => setEditing(true)} />}
+      >
+        <Facts
+          facts={[
+            { label: t('authorizations.label'), value: data.label },
+            data.operatorLabel !== null && {
+              label: t('authorizations.citrineosName'),
+              value: data.citrineosName ?? '–',
+            },
+            { label: t('authorizations.token'), value: data.tokenValue },
+            { label: t('authorizations.status'), value: data.status ?? '–' },
+          ]}
+        />
+      </Card>
+      <Entries authorization={data} />
+      {editing && <LabelDialog authorization={data} onClose={() => setEditing(false)} />}
     </>
   )
 }
 
 /**
  * The Operator's own text for the Label: one plain field. Where it replaces
- * a CitrineOS name, that name is shown with the way back to it.
+ * a CitrineOS name, that name is shown with the way back to it, which like
+ * any other change holds once it is saved.
  */
-function LabelForm({
+function LabelDialog({
   authorization,
+  onClose,
 }: {
   authorization: {
     id: string
@@ -55,62 +72,56 @@ function LabelForm({
     citrineosName: string | null
     tokenValue: string
   }
+  onClose: () => void
 }) {
   const { t } = useTranslation()
-  const failureText = useFailureText()
   const [text, setText] = useState(authorization.operatorLabel ?? '')
-  const setLabel = useMutation(api.authorizations.setLabel.mutationOptions())
-  const replacesCitrineosName =
-    authorization.operatorLabel !== null && authorization.citrineosName !== null
-
+  const save = useMutation(api.authorizations.setLabel.mutationOptions({ onSuccess: onClose }))
+  const { citrineosName } = authorization
   return (
-    <Card title={t('authorizations.label')} intro={t('authorizations.labelIntro')}>
-      <form
-        className="grid gap-4 sm:grid-cols-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          setLabel.mutate({ id: authorization.id, label: text })
-        }}
+    <FormDialog
+      title={t('authorizations.changeLabel')}
+      submitLabel={t('authorizations.saveLabel')}
+      pending={save.isPending}
+      error={save.error}
+      onClose={onClose}
+      onSubmit={() => save.mutate({ id: authorization.id, label: text })}
+    >
+      <DialogText>{t('authorizations.labelIntro')}</DialogText>
+      <Field
+        label={t('authorizations.ownLabel')}
+        optional
+        hint={
+          citrineosName === null
+            ? undefined
+            : t('authorizations.citrineosNameHint', { name: citrineosName })
+        }
+        className="sm:col-span-2"
       >
-        <Field label={t('authorizations.ownLabel')}>
-          {(id) => (
-            <Input
-              id={id}
-              value={text}
-              maxLength={200}
-              placeholder={authorization.citrineosName ?? authorization.tokenValue}
-              onChange={(event) => setText(event.target.value)}
-            />
-          )}
-        </Field>
-        {replacesCitrineosName && (
-          <div className="flex flex-wrap items-center gap-3 text-sm sm:col-span-2">
-            <span className="text-muted-foreground">
-              {t('authorizations.citrineosNameHint', { name: authorization.citrineosName })}
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={setLabel.isPending}
-              onClick={() => setLabel.mutate({ id: authorization.id, label: '' })}
-            >
-              {t('authorizations.resetToCitrineosName')}
-            </Button>
-          </div>
+        {(id) => (
+          <Input
+            id={id}
+            value={text}
+            maxLength={200}
+            placeholder={citrineosName ?? authorization.tokenValue}
+            onChange={(event) => setText(event.target.value)}
+          />
         )}
+      </Field>
+      {authorization.operatorLabel !== null && citrineosName !== null && (
         <div className="sm:col-span-2">
-          <Button type="submit" disabled={setLabel.isPending}>
-            {t('common.save')}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={save.isPending || text === ''}
+            onClick={() => setText('')}
+          >
+            {t('authorizations.resetToCitrineosName')}
           </Button>
         </div>
-        {setLabel.isError && (
-          <div className="sm:col-span-2">
-            <Notice tone="error">{failureText(setLabel.error)}</Notice>
-          </div>
-        )}
-      </form>
-    </Card>
+      )}
+    </FormDialog>
   )
 }
 
@@ -123,34 +134,28 @@ type Entry = {
   customerName: string | null
 }
 
-/** The Assignments and Exemptions of the Authorization; Exemptions are managed here. */
-function Entries({ authorizationId, entries }: { authorizationId: string; entries: Entry[] }) {
+/**
+ * The Assignments and Exemptions of the Authorization as one table, those
+ * that are over greyed. Exemptions are managed here, an Assignment on its page.
+ */
+function Entries({
+  authorization,
+}: {
+  authorization: {
+    id: string
+    label: string
+    firstTransactionDay: string | null
+    entries: Entry[]
+  }
+}) {
   const { t } = useTranslation()
   const periodText = usePeriodText()
-  const failureText = useFailureText()
-  /** The Exemption the form changes; without one it adds a new Exemption. */
-  const [editing, setEditing] = useState<string>()
-  const [validFrom, setValidFrom] = useState('')
-  const [validTo, setValidTo] = useState('')
-  const reset = () => {
-    setEditing(undefined)
-    setValidFrom('')
-    setValidTo('')
-  }
-  const create = useMutation(api.exemptions.create.mutationOptions({ onSuccess: reset }))
-  const update = useMutation(api.exemptions.update.mutationOptions({ onSuccess: reset }))
-  const remove = useMutation(api.exemptions.delete.mutationOptions({ onSuccess: reset }))
+  const today = useToday()
+  const [adding, setAdding] = useState(false)
+  const [changing, setChanging] = useState<Entry>()
+  const remove = useMutation(api.exemptions.delete.mutationOptions())
   const deletion = useDeletion()
-  const pending = create.isPending || update.isPending
-  const failure = editing ? update.error : create.error
-
-  const edit = (entry: Entry) => {
-    create.reset()
-    update.reset()
-    setEditing(entry.id)
-    setValidFrom(entry.validFrom)
-    setValidTo(entry.validTo ?? '')
-  }
+  const { entries } = authorization
 
   return (
     <>
@@ -158,6 +163,11 @@ function Entries({ authorizationId, entries }: { authorizationId: string; entrie
         title={t('authorizations.entries')}
         intro={t('authorizations.entriesIntro')}
         empty={t('authorizations.noEntries')}
+        action={
+          <Button size="sm" onClick={() => setAdding(true)}>
+            <Plus /> {t('exemptions.add')}
+          </Button>
+        }
         columns={[
           { label: t('authorizations.kind') },
           { label: t('authorizations.customer') },
@@ -165,8 +175,19 @@ function Entries({ authorizationId, entries }: { authorizationId: string; entrie
         ]}
         rows={entries.map((entry) => ({
           key: entry.id,
+          muted: entry.validTo !== null && entry.validTo < today,
           cells: [
-            t(`authorizations.kinds.${entry.kind}`),
+            entry.kind === 'assignment' ? (
+              <Link
+                key="kind"
+                to={`/customers/${entry.customerId}/assignments/${entry.id}`}
+                className="font-medium underline"
+              >
+                {t('authorizations.kinds.assignment')}
+              </Link>
+            ) : (
+              t('authorizations.kinds.exemption')
+            ),
             entry.kind === 'assignment' ? (
               <Link key="customer" to={`/customers/${entry.customerId}`} className="underline">
                 {entry.customerName}
@@ -181,83 +202,39 @@ function Entries({ authorizationId, entries }: { authorizationId: string; entrie
               ? {
                   of: periodText(entry),
                   items: [
-                    {
-                      label: t('exemptions.change'),
-                      disabled: pending,
-                      onSelect: () => edit(entry),
-                    },
+                    { label: t('exemptions.changePeriod'), onSelect: () => setChanging(entry) },
                     {
                       label: t('common.delete'),
                       destructive: true,
-                      disabled: pending,
-                      onSelect: () => {
-                        create.reset()
-                        update.reset()
+                      onSelect: () =>
                         deletion.ask({
                           label: t('exemptions.delete'),
                           text: t('exemptions.deleteConfirm', { period: periodText(entry) }),
                           act: () => remove.mutateAsync({ id: entry.id }),
-                        })
-                      },
+                        }),
                     },
                   ],
                 }
               : undefined,
         }))}
       />
-
-      <Card
-        title={editing ? t('exemptions.edit') : t('exemptions.add')}
-        intro={t('exemptions.intro')}
-      >
-        <form
-          className="grid gap-4 sm:grid-cols-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            const period = { validFrom, validTo: validTo || null }
-            if (editing) update.mutate({ id: editing, ...period })
-            else create.mutate({ authorizationId, ...period })
+      {adding && (
+        <ExemptionDialog
+          authorization={{
+            ...authorization,
+            // Its first day is taken once there is an entry.
+            firstTransactionDay: entries.length === 0 ? authorization.firstTransactionDay : null,
           }}
-        >
-          <Field label={t('exemptions.validFrom')}>
-            {(id) => (
-              <Input
-                id={id}
-                type="date"
-                required
-                value={validFrom}
-                onChange={(event) => setValidFrom(event.target.value)}
-              />
-            )}
-          </Field>
-          <Field label={t('exemptions.validTo')}>
-            {(id) => (
-              <Input
-                id={id}
-                type="date"
-                value={validTo}
-                min={validFrom || undefined}
-                onChange={(event) => setValidTo(event.target.value)}
-              />
-            )}
-          </Field>
-          <div className="flex gap-2 sm:col-span-2">
-            <Button type="submit" disabled={pending}>
-              {editing ? t('common.save') : t('exemptions.add')}
-            </Button>
-            {editing && (
-              <Button type="button" variant="outline" disabled={pending} onClick={reset}>
-                {t('common.cancel')}
-              </Button>
-            )}
-          </div>
-          {failure && (
-            <div className="sm:col-span-2">
-              <Notice tone="error">{failureText(failure)}</Notice>
-            </div>
-          )}
-        </form>
-      </Card>
+          onClose={() => setAdding(false)}
+        />
+      )}
+      {changing && (
+        <ExemptionDialog
+          authorization={authorization}
+          exemption={changing}
+          onClose={() => setChanging(undefined)}
+        />
+      )}
       {deletion.dialog}
     </>
   )

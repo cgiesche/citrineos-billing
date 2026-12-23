@@ -2,7 +2,6 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Badge } from '@/components/Badge'
 import { Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
 import { DialogText, FormDialog } from '@/components/Dialog'
@@ -10,6 +9,7 @@ import { Field } from '@/components/Field'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { useDeletion } from '@/components/useDeletion'
+import { ValidityState } from '@/components/ValidityState'
 import {
   type VehicleAndEmployerData,
   VehicleAndEmployerFields,
@@ -152,19 +152,6 @@ type ReceiptOnlyAssignment = {
   costBasis: CostBasisView
 }
 
-/** Where a day stands among those from which a value holds, each until the next, and none once the Assignment has ended. */
-function stateOf(validFrom: string, days: string[], today: string, ended: boolean) {
-  if (ended) return 'past'
-  if (validFrom > today) return 'future'
-  return days.some((day) => day > validFrom && day <= today) ? 'past' : 'current'
-}
-
-function ValidityState({ state }: { state: 'future' | 'past' | 'current' }) {
-  const { t } = useTranslation()
-  const text = t(`common.states.${state}`)
-  return state === 'current' ? <Badge>{text}</Badge> : text
-}
-
 /**
  * The Cost Basis of a receipt-only Assignment as two tables: its methods by
  * the day their validity starts, and the household supplier's dated prices.
@@ -179,7 +166,6 @@ export function CostBasisTables({
 }) {
   const { t } = useTranslation()
   const format = useFormat()
-  const today = useToday()
   const { nameOf } = useCostBasisMethods()
   const { methods, householdPrices, current } = assignment.costBasis
   const [method, setMethod] = useState<MethodInput>()
@@ -218,15 +204,7 @@ export function CostBasisTables({
               ? t('costBasis.fromStart', { day: format.day(entry.validFrom) })
               : format.day(entry.validFrom),
             nameOf(entry.method),
-            <ValidityState
-              key="state"
-              state={stateOf(
-                entry.validFrom,
-                methods.map((each) => each.validFrom),
-                today,
-                assignment.ended,
-              )}
-            />,
+            <ValidityState key="state" of={entry} among={methods} ended={assignment.ended} />,
           ],
           menu: locked
             ? undefined
@@ -291,12 +269,9 @@ export function CostBasisTables({
               format.day(entry.validFrom),
               <ValidityState
                 key="state"
-                state={stateOf(
-                  entry.validFrom,
-                  householdPrices.map((each) => each.validFrom),
-                  today,
-                  assignment.ended,
-                )}
+                of={entry}
+                among={householdPrices}
+                ended={assignment.ended}
               />,
               format.price(entry.price),
             ],

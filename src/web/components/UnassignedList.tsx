@@ -6,6 +6,7 @@ import { type BillingMode, BillingModeField } from '@/components/BillingModeFiel
 import { blankReceiptOnly, ReceiptOnlyFields, receiptOnlyPayload } from '@/components/CostBasis'
 import { DataTable } from '@/components/DataTable'
 import { Dialog, DialogText, FormDialog } from '@/components/Dialog'
+import { ExemptionDialog } from '@/components/ExemptionDialog'
 import { Field } from '@/components/Field'
 import { PeriodFields } from '@/components/PeriodFields'
 import { Button } from '@/components/ui/button'
@@ -127,7 +128,7 @@ export function UnassignedList() {
         }
       />
       {acting?.act === 'assign' && <AssignDialog authorization={acting.on} onClose={close} />}
-      {acting?.act === 'exempt' && <ExemptDialog authorization={acting.on} onClose={close} />}
+      {acting?.act === 'exempt' && <ExemptionDialog authorization={acting.on} onClose={close} />}
       {dismissing && (
         <DismissGroupDialog group={dismissing} onClose={() => setDismissing(undefined)} />
       )}
@@ -272,49 +273,6 @@ function AssignDialog({
         fromLabel={t('assignments.validFrom')}
         toLabel={t('assignments.validTo')}
         fromHint={t('assignments.firstTransactionHint')}
-        from={period.validFrom}
-        to={period.validTo}
-        openEnded
-        onChange={({ from, to }) => setPeriod({ validFrom: from, validTo: to })}
-      />
-    </FormDialog>
-  )
-}
-
-/** Exempts the Authorization, by default from the day of its first Transaction, open-ended. */
-function ExemptDialog({
-  authorization,
-  onClose,
-}: {
-  authorization: Authorization
-  onClose: () => void
-}) {
-  const { t } = useTranslation()
-  const [period, setPeriod] = useState({
-    validFrom: authorization.firstTransactionDay ?? '',
-    validTo: '',
-  })
-  const exempt = useMutation(api.exemptions.create.mutationOptions({ onSuccess: onClose }))
-
-  return (
-    <FormDialog
-      title={t('unassigned.exemptTitle', { label: authorization.label })}
-      submitLabel={t('unassigned.exempt')}
-      pending={exempt.isPending}
-      error={exempt.error}
-      onClose={onClose}
-      onSubmit={() => {
-        exempt.mutate({
-          authorizationId: authorization.id,
-          validFrom: period.validFrom,
-          validTo: period.validTo || null,
-        })
-      }}
-    >
-      <DialogText>{t('exemptions.intro')}</DialogText>
-      <PeriodFields
-        fromLabel={t('exemptions.validFrom')}
-        toLabel={t('exemptions.validTo')}
         from={period.validFrom}
         to={period.validTo}
         openEnded

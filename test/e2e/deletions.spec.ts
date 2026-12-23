@@ -1,7 +1,7 @@
 import type { Locator } from '@playwright/test'
 import { de } from '../../src/shared/i18n/de.ts'
 import { expect, test } from './stack.ts'
-import { assignedCustomer, card, chooseInMenu, logIn } from './steps.ts'
+import { assignedCustomer, card, chooseInHeader, chooseInMenu, logIn } from './steps.ts'
 
 // The browser asks for German (playwright.config.ts).
 const m = de
@@ -185,7 +185,7 @@ test('prices, Tariffs, Exemptions, Cost Basis entries and settings ask before th
   await goes(price, m.tariffs.deletePriceVersion, deleteIn(price))
   await expect(page.getByText(m.tariffs.noPriceVersions)).toBeVisible()
   await goes(page.getByRole('heading', { name: 'Tarif Nord' }), m.tariffs.delete, () =>
-    page.getByRole('button', { name: m.tariffs.delete }).click(),
+    chooseInHeader(page, 'Tarif Nord', m.tariffs.delete),
   )
   await expect(page).toHaveURL(/\/tariffs$/)
 

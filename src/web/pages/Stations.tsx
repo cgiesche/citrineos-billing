@@ -1,10 +1,12 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { useSearchParams } from 'react-router'
 import { Badge } from '@/components/Badge'
 import { DataTable } from '@/components/DataTable'
 import { DialogText, FormDialog } from '@/components/Dialog'
 import { Field } from '@/components/Field'
+import { FilterButtons } from '@/components/FilterButtons'
 import { PageHeader } from '@/components/PageHeader'
 import { Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
@@ -21,6 +23,11 @@ export function Stations() {
   const format = useFormat()
   const stations = useQuery(api.stations.list.queryOptions())
   const [changing, setChanging] = useState<Station>()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const filter = searchParams.get('filter') === 'notStated' ? 'notStated' : 'all'
+  const shown = (stations.data ?? []).filter(
+    ({ meteringStatement }) => filter === 'all' || meteringStatement === filter,
+  )
 
   return (
     <>
@@ -29,36 +36,50 @@ export function Stations() {
         title={t('nav.stations')}
         intro={t('stations.intro')}
         query={stations}
+        filters={
+          <FilterButtons
+            label={t('stations.filterLabel')}
+            options={[
+              { value: 'all', label: t('stations.filters.all') },
+              { value: 'notStated', label: t('stations.filters.notStated') },
+            ]}
+            value={filter}
+            onChange={(next) => setSearchParams(next === 'all' ? {} : { filter: next })}
+          />
+        }
         empty={t('stations.empty')}
+        narrowed={
+          filter !== 'all' &&
+          stations.data?.length !== 0 && {
+            empty: t('stations.emptyFilter'),
+            onReset: () => setSearchParams({}),
+          }
+        }
         columns={[
           { label: t('stations.name') },
           { label: t('stations.protocol') },
           { label: t('stations.meteringStatement') },
+          { label: t('stations.changedBy') },
+          { label: t('stations.changedAt') },
         ]}
-        rows={(stations.data ?? []).map((station) => ({
+        rows={shown.map((station) => ({
           key: station.id,
           cells: [
             <span key="name" className="font-medium">
               {station.name}
             </span>,
             station.protocol ?? '–',
-            <div key="statement" className="flex flex-col items-end gap-1 md:items-start">
-              <div className="flex flex-wrap items-center justify-end gap-2 md:justify-start">
-                {station.meteringStatement === 'notStated' ? (
-                  <Badge tone="warning">{t('stations.notStatedMark')}</Badge>
-                ) : (
-                  t(`stations.statements.${station.meteringStatement}`)
-                )}
-              </div>
-              {station.meteringStatementChangedAt && (
-                <span className="text-xs text-muted-foreground">
-                  {t('stations.changed', {
-                    user: station.meteringStatementChangedBy ?? '',
-                    time: format.time(station.meteringStatementChangedAt),
-                  })}
-                </span>
-              )}
-            </div>,
+            station.meteringStatement === 'notStated' ? (
+              <Badge key="statement" tone="warning">
+                {t('stations.notStatedMark')}
+              </Badge>
+            ) : (
+              t(`stations.statements.${station.meteringStatement}`)
+            ),
+            station.meteringStatementChangedBy ?? '–',
+            station.meteringStatementChangedAt
+              ? format.time(station.meteringStatementChangedAt)
+              : '–',
           ],
           menu: {
             of: station.name,
