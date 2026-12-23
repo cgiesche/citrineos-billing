@@ -1,70 +1,10 @@
-import type { Page } from '@playwright/test'
 import { de } from '../../src/shared/i18n/de.ts'
 import { contrastProblems } from '../support/contrast.ts'
-import { operatorMasterData } from '../support/operator.ts'
-import { accessClaim, expect, type Stack, test } from './stack.ts'
+import { expect, test } from './stack.ts'
+import { assignedCustomer, card, customerName, logIn } from './steps.ts'
 
 // The browser asks for German (playwright.config.ts).
 const m = de
-
-const erika = { subject: 'user-erika', name: 'Erika Mustermann', email: 'erika@example.test' }
-const card = 'Testkarte Blau'
-const customerName = 'Anna Beispiel'
-
-/** Calls an API procedure with the session of the page, as the web UI does. */
-function apiOf(page: Page) {
-  const unwrap = async <T>(response: Awaited<ReturnType<typeof page.request.get>>) => {
-    const answer = (await response.json()) as { result?: { data: T }; error?: { message: string } }
-    if (!answer.result) throw new Error(`${response.url()}: ${answer.error?.message}`)
-    return answer.result.data
-  }
-  return {
-    query: async <T>(procedure: string) => unwrap<T>(await page.request.get(`/trpc/${procedure}`)),
-    mutate: async <T>(procedure: string, input?: unknown) =>
-      unwrap<T>(
-        await page.request.post(`/trpc/${procedure}`, {
-          headers: { 'content-type': 'application/json' },
-          ...(input === undefined ? {} : { data: input }),
-        }),
-      ),
-  }
-}
-
-async function logIn(page: Page, stack: Stack) {
-  stack.provider.signInAs({ ...erika, claims: { [accessClaim.name]: [accessClaim.value] } })
-  await page.goto('/')
-  await expect(page.getByRole('navigation')).toBeVisible()
-  return apiOf(page)
-}
-
-/** A Customer with an Assignment, and what prices it. */
-async function assignedCustomer(api: ReturnType<typeof apiOf>, assignment: object = {}) {
-  await api.mutate('sync.run')
-  await api.mutate('operator.save', operatorMasterData())
-  const authorizations =
-    await api.query<{ id: string; label: string; firstTransactionDay: string }[]>(
-      'authorizations.list',
-    )
-  const authorization = authorizations.find((candidate) => candidate.label === card)
-  if (!authorization) throw new Error(`the fixtures have no Authorization named ${card}`)
-  const day = authorization.firstTransactionDay
-  await api.mutate('priceVersions.create', { validFrom: day, energyPrice: '0.45' })
-  const customer = await api.mutate<{ id: string }>('customers.create', {
-    kind: 'private',
-    name: customerName,
-    street: 'Heidestraße 17',
-    postalCode: '51147',
-    city: 'Köln',
-    country: 'DE',
-  })
-  await api.mutate('assignments.create', {
-    customerId: customer.id,
-    authorizationId: authorization.id,
-    validFrom: day,
-    ...assignment,
-  })
-  return { customer, authorization, day }
-}
 
 test('every main page has the contrast the spec demands, and fits its width', async ({
   page,
@@ -181,7 +121,9 @@ test('the menu of a row works within a dialog, and Escape closes only the menu',
   await page.getByRole('button', { name: `${m.table.actions}: ${card}` }).click()
   await page.getByRole('menuitem', { name: m.costBasis.change }).click()
 
-  const dialog = page.getByRole('dialog')
+  const dialog = page.getByRole('dialog', {
+    name: m.costBasis.dialogTitle.replace('{{label}}', card),
+  })
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: m.table.actions }).last().click()
   await expect(page.getByRole('menuitem', { name: m.common.edit })).toBeVisible()
@@ -195,6 +137,16 @@ test('the menu of a row works within a dialog, and Escape closes only the menu',
   await page.getByRole('menuitem', { name: m.common.edit }).click()
   await expect(dialog.getByLabel(m.costBasis.householdPrice)).toHaveValue('0.3')
   expect(await contrastProblems(page)).toEqual([])
+
+  // A deletion asks in a dialog over this one, and Escape leaves only that.
+  await dialog.getByRole('button', { name: m.table.actions }).last().click()
+  await page.getByRole('menuitem', { name: m.common.delete }).click()
+  const asking = page.getByRole('dialog', { name: m.costBasis.deletePrice })
+  await expect(asking).toBeVisible()
+  expect(await contrastProblems(page)).toEqual([])
+  await page.keyboard.press('Escape')
+  await expect(asking).toHaveCount(0)
+  await expect(dialog).toBeVisible()
 
   // Closed, the dialog gives the focus back to the row it was opened from.
   await page.keyboard.press('Escape')

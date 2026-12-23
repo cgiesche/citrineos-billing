@@ -347,13 +347,19 @@ export const en: Messages = {
     earliestEnd:
       'Transactions of this Assignment are on an issued Invoice. It can no longer be deleted and can end no earlier than {{day}}.',
     tariffHint:
-      'Without a choice the default Tariff applies. A change affects only Transactions that are on no issued Invoice.',
+      'Without a choice the default Tariff applies. A change affects only Transactions that are on no issued document.',
     defaultTariff: 'Default Tariff ({{name}})',
     archivedTariff: '{{name}} (archived)',
     netTariffForPrivateCustomer:
       'This Customer is a private person, but a Tariff with net prices applies to the Assignment of {{labels}}. That is allowed; the Invoice then shows net prices and adds VAT.',
     bothPriceKinds:
       'The current Assignments of this Customer resolve to Tariffs with gross and with net prices. The Customer gets two Invoices per Billing Period: one with gross prices and one with net prices.',
+    changeTariff: 'Change Tariff',
+    saveTariff: 'Save Tariff',
+    tariffTitle: 'Tariff of the Assignment of {{label}}',
+    delete: 'Delete Assignment',
+    deleteConfirm:
+      'Delete the Assignment of {{label}} ({{period}})? Its Transactions are then unassigned again and leave every Invoice Draft. The Charging Receipt Drafts, the Cost Basis and the electricity prices of the Assignment are deleted with it.',
   },
   costBasis: {
     title: 'Cost Basis',
@@ -397,6 +403,12 @@ export const en: Messages = {
     changeWithinYear:
       'This change takes effect on a day that has begun already. The Transactions from that day on will be valued differently from before. Once a Charging Receipt is issued for them, the change is blocked.',
     close: 'Close',
+    deleteMethod: 'Delete Cost Basis',
+    deleteMethodConfirm:
+      'Delete the Cost Basis “{{name}}” from {{day}}? From that day the Cost Basis before it applies again.',
+    deletePrice: 'Delete electricity price',
+    deletePriceConfirm:
+      'Delete the electricity price {{price}} from {{day}}? Where the household price is the Cost Basis, the price before it applies again from that day. Without one, these Transactions cannot be priced.',
   },
   periodConflict: {
     assignment:
@@ -443,6 +455,10 @@ export const en: Messages = {
     notStatedMark: 'Metering Statement not stated',
     changed: 'changed by {{user}}, {{time}}',
     empty: 'No Stations yet. Run a sync under “Transactions” first.',
+    change: 'Change Metering Statement',
+    save: 'Save Metering Statement',
+    changeHint:
+      'The Metering Statement is your own declaration. Issued documents keep the Metering Statement in force when they were issued.',
   },
   bookkeepingExport: {
     title: 'Bookkeeping Export',
@@ -472,6 +488,9 @@ export const en: Messages = {
       'Transactions that start within an Exemption are not billed, for example those of the Operator’s own card.',
     validFrom: 'Exempt from',
     validTo: 'Exempt until (optional)',
+    delete: 'Delete Exemption',
+    deleteConfirm:
+      'Delete the Exemption ({{period}})? Transactions of this period are then no longer exempt.',
   },
   settings: {
     operator: 'Company master data',
@@ -491,6 +510,9 @@ export const en: Messages = {
       withoutVat: 'without VAT',
       add: 'Set Tax Regime',
       remove: 'Remove',
+      removeTitle: 'Remove change of Tax Regime',
+      removeConfirm:
+        'Remove “{{name}}” from {{day}}? From that day the Tax Regime before it applies again. Invoice Drafts are adjusted.',
       priceWarning:
         'Entered prices stay unchanged: a change of the Tax Regime or of the VAT rate recalculates no price. Add a new price in the Tariffs from the day of the change if the price is to change.',
       tariffs: 'Go to Tariffs',
@@ -524,6 +546,9 @@ export const en: Messages = {
       value: { percent: 'Value in percent', pricePerKwh: 'Value per kWh', years: 'Value in years' },
       valueInvalid: 'Please enter a number.',
       remove: 'Remove',
+      removeTitle: 'Remove Override',
+      removeConfirm:
+        'Remove the Override {{value}} of “{{name}}”? An earlier Override or the shipped value then applies again; without either, the value is missing. The Override stays in the list as removed.',
       years_one: '{{count}} year',
       years_other: '{{count}} years',
     },
@@ -538,6 +563,8 @@ export const en: Messages = {
     logoNone: 'No logo is stored.',
     logoFile: 'File for the logo',
     logoRemove: 'Remove logo',
+    logoRemoveConfirm:
+      'Remove the logo? New Invoices and Charging Receipts then appear without a logo. Issued documents stay unchanged.',
     bank: 'Bank details',
     bankIntro:
       'Optional: an Invoice can be issued without bank details, for example when it is paid in cash. Bank details are printed on Invoices only.',
@@ -615,6 +642,8 @@ export const en: Messages = {
       confirm:
         'You are about to delete for good: {{documents}} documents with their PDFs, Deliveries and Transactions, {{transactions}} Transactions on no document, {{assignments}} Assignments and {{exemptions}} Exemptions. Of every document only number, kind, date of Issue, Customer Number and this Purge with your name stay. This cannot be undone.',
       confirmButton: 'Purge now',
+      typeWord: 'Type “{{word}}” to confirm',
+      word: 'purge',
       done: 'Purged: {{documents}} documents, {{transactions}} Transactions, {{assignments}} Assignments, {{exemptions}} Exemptions, {{customers}} Archived Customers.',
     },
     users: {
@@ -684,6 +713,10 @@ export const en: Messages = {
       'No price yet. Without a price for their start day, Transactions are not priceable and reach no Draft.',
     priceHint:
       'A Transaction is priced as a whole with the price in force on its start day. It is never split across a price change.',
+    deleteConfirm: 'Delete the Tariff “{{name}}” with its prices?',
+    deletePriceVersion: 'Delete price',
+    deletePriceVersionConfirm:
+      'Delete the price {{price}} from {{day}}? From that day the price before it applies again. Without one, the Transactions cannot be priced.',
   },
   run: {
     title: 'Create Drafts for a period',
@@ -929,6 +962,10 @@ export const en: Messages = {
     issueNow: 'Issue for good',
     issueBlocked: 'This Draft cannot be issued yet:',
     deleteDraft: 'Delete Draft',
+    deleteDraftConfirm:
+      'Delete the Draft for {{name}}? Its Transactions stay and can come onto a Draft again.',
+    deleteDraftWithLastLine:
+      'This is the only Transaction of the Draft for {{name}}. Removing it deletes the Draft. The Transaction stays and can come onto a Draft again.',
     openPdf: 'Open PDF',
     ofCustomer: 'Invoices of this Customer',
     blockers: {

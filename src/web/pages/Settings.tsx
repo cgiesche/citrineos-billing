@@ -11,6 +11,7 @@ import { ReferenceValuesCard, TaxRegimeCard } from '@/components/TaxSettings'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { useDeletion } from '@/components/useDeletion'
 import { api } from '@/lib/api'
 import { useToday } from '@/lib/format'
 import { useCancellationInvoiceName } from '@/lib/jurisdiction'
@@ -284,7 +285,7 @@ function LogoForm({ logo }: { logo: StoredLogo | null }) {
   const failureText = useFailureText()
   const save = useMutation(api.operator.saveLogo.mutationOptions())
   const remove = useMutation(api.operator.removeLogo.mutationOptions())
-  const error = save.error ?? remove.error
+  const deletion = useDeletion()
   return (
     <div className="space-y-4">
       {logo ? (
@@ -309,7 +310,6 @@ function LogoForm({ logo }: { logo: StoredLogo | null }) {
                 const input = event.currentTarget
                 const file = input.files?.[0]
                 if (!file) return
-                remove.reset()
                 save.mutate({ data: await base64Of(file) })
                 input.value = ''
               }}
@@ -320,17 +320,21 @@ function LogoForm({ logo }: { logo: StoredLogo | null }) {
           <Button
             type="button"
             variant="outline"
-            disabled={remove.isPending}
             onClick={() => {
               save.reset()
-              remove.mutate()
+              deletion.ask({
+                label: t('settings.logoRemove'),
+                text: t('settings.logoRemoveConfirm'),
+                act: () => remove.mutateAsync(),
+              })
             }}
           >
             {t('settings.logoRemove')}
           </Button>
         )}
       </div>
-      {error && <Notice tone="error">{failureText(error)}</Notice>}
+      {save.error && <Notice tone="error">{failureText(save.error)}</Notice>}
+      {deletion.dialog}
     </div>
   )
 }

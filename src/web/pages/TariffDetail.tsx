@@ -8,6 +8,7 @@ import { Field } from '@/components/Field'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useDeletion } from '@/components/useDeletion'
 import { api } from '@/lib/api'
 import { centsAsInput, parseCents, useFormat } from '@/lib/format'
 import { useCurrency } from '@/lib/jurisdiction'
@@ -37,12 +38,14 @@ export function TariffDetail() {
     api.tariffs.delete.mutationOptions({ onSuccess: () => navigate('/tariffs') }),
   )
 
+  const deletion = useDeletion()
+
   // Once deleted, the Tariff is gone before the browser has left this page.
   if (remove.isSuccess) return null
   if (tariff.isError) return <NotFound />
   if (!tariff.data) return <p className="text-sm text-muted-foreground">{t('app.loading')}</p>
   const { data } = tariff
-  const failure = setDefault.error ?? setArchived.error ?? remove.error
+  const failure = setDefault.error ?? setArchived.error
 
   return (
     <>
@@ -100,8 +103,13 @@ export function TariffDetail() {
             {!data.onIssuedInvoice && (
               <Button
                 variant="outline"
-                disabled={remove.isPending}
-                onClick={() => remove.mutate({ id })}
+                onClick={() =>
+                  deletion.ask({
+                    label: t('tariffs.delete'),
+                    text: t('tariffs.deleteConfirm', { name: data.name }),
+                    act: () => remove.mutateAsync({ id }),
+                  })
+                }
               >
                 {t('tariffs.delete')}
               </Button>
@@ -125,6 +133,7 @@ export function TariffDetail() {
           </div>
         )}
       </Card>
+      {deletion.dialog}
     </>
   )
 }
@@ -209,6 +218,7 @@ function PriceVersions({
   const create = useMutation(api.priceVersions.create.mutationOptions({ onSuccess: reset }))
   const update = useMutation(api.priceVersions.update.mutationOptions({ onSuccess: reset }))
   const remove = useMutation(api.priceVersions.delete.mutationOptions())
+  const deletion = useDeletion()
   const failure = create.error ?? update.error
 
   const edit = (version: PriceVersion) => {
@@ -247,11 +257,18 @@ function PriceVersions({
                   {
                     label: t('common.delete'),
                     destructive: true,
-                    disabled: remove.isPending,
-                    onSelect: () => {
-                      if (editing === version.id) reset()
-                      remove.mutate({ id: version.id })
-                    },
+                    onSelect: () =>
+                      deletion.ask({
+                        label: t('tariffs.deletePriceVersion'),
+                        text: t('tariffs.deletePriceVersionConfirm', {
+                          price: format.price(version.energyPrice),
+                          day: format.day(version.validFrom),
+                        }),
+                        act: async () => {
+                          await remove.mutateAsync({ id: version.id })
+                          if (editing === version.id) reset()
+                        },
+                      }),
                   },
                 ],
               },
@@ -261,9 +278,8 @@ function PriceVersions({
             <p className="text-xs text-muted-foreground">{t('tariffs.lockedHint')}</p>
           )
         }
-      >
-        {remove.isError && <Notice tone="error">{failureText(remove.error)}</Notice>}
-      </DataTable>
+      />
+      {deletion.dialog}
 
       <Card title={editing ? t('tariffs.editPriceVersion') : t('tariffs.add')}>
         <form

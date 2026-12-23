@@ -102,6 +102,8 @@ export function PurgeListCard() {
   const list = useQuery(api.retention.purgeList.queryOptions())
   const [selection, setSelection] = useState<Selection>(nothing)
   const [confirming, setConfirming] = useState(false)
+  const [typed, setTyped] = useState('')
+  const word = t('retention.purge.word')
   const purge = useMutation(
     api.retention.purge.mutationOptions({
       onSuccess: () => setSelection(nothing),
@@ -270,7 +272,14 @@ export function PurgeListCard() {
           ],
         })),
       )}
-      <Button variant="destructive" disabled={count === 0} onClick={() => setConfirming(true)}>
+      <Button
+        variant="destructive"
+        disabled={count === 0}
+        onClick={() => {
+          setTyped('')
+          setConfirming(true)
+        }}
+      >
         {t('retention.purge.purge', { count })}
       </Button>
       {confirming && (
@@ -279,6 +288,8 @@ export function PurgeListCard() {
           submitLabel={t('retention.purge.confirmButton')}
           destructive
           pending={purge.isPending}
+          // A phone may start the word with a capital.
+          disabled={typed.trim().toLowerCase() !== word.toLowerCase()}
           onClose={() => setConfirming(false)}
           onConfirm={() => purge.mutate(selected)}
         >
@@ -290,6 +301,16 @@ export function PurgeListCard() {
               exemptions: selected.exemptions.length,
             })}
           </DialogText>
+          <Field label={t('retention.purge.typeWord', { word })} className="sm:col-span-2">
+            {(id) => (
+              <Input
+                id={id}
+                autoComplete="off"
+                value={typed}
+                onChange={(event) => setTyped(event.target.value)}
+              />
+            )}
+          </Field>
         </ConfirmDialog>
       )}
     </Card>

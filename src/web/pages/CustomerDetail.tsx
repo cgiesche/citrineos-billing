@@ -17,11 +17,13 @@ import { CreateChargingReceipt } from '@/components/CreateChargingReceipt'
 import { CustomerDataExport } from '@/components/CustomerDataExport'
 import { ArchivedCustomerNotice, CustomerRemoval } from '@/components/CustomerRemoval'
 import { DataTable } from '@/components/DataTable'
+import { DialogText, FormDialog } from '@/components/Dialog'
 import { Field } from '@/components/Field'
 import { InvoiceList } from '@/components/InvoiceList'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
+import { useDeletion } from '@/components/useDeletion'
 import { api } from '@/lib/api'
 import { useFormat, usePeriodText } from '@/lib/format'
 import { useFailureText } from '@/lib/refusal'
@@ -170,14 +172,14 @@ function Assignments({
   const create = useMutation(api.assignments.create.mutationOptions({ onSuccess: reset }))
   const update = useMutation(api.assignments.update.mutationOptions({ onSuccess: reset }))
   const remove = useMutation(api.assignments.delete.mutationOptions({ onSuccess: reset }))
-  const setTariff = useMutation(api.assignments.setTariff.mutationOptions())
-  const pending = create.isPending || update.isPending || remove.isPending || setTariff.isPending
-  const failure = (editing ? update.error : create.error) ?? remove.error ?? setTariff.error
+  const deletion = useDeletion()
+  /** The invoiced Assignment whose Tariff the dialog changes. */
+  const [tariffOf, setTariffOf] = useState<Assignment>()
+  const pending = create.isPending || update.isPending
+  const failure = editing ? update.error : create.error
   const forget = () => {
     create.reset()
     update.reset()
-    remove.reset()
-    setTariff.reset()
   }
 
   /** The Assignments in force or to come that a net Tariff prices for a private Customer. */
@@ -227,25 +229,10 @@ function Assignments({
             t(`assignments.billingModes.${assignment.billingMode}`),
             assignment.costBasis ? (
               <CostBasisSummary key="costBasis" costBasis={assignment.costBasis} />
+            ) : assignment.tariff ? (
+              tariffName(assignment.tariff)
             ) : (
-              <Select
-                key="tariff"
-                aria-label={t('assignments.tariff')}
-                className="h-8 w-auto max-w-56"
-                disabled={pending || archived}
-                value={assignment.tariff?.id ?? ''}
-                onChange={(event) => {
-                  forget()
-                  setTariff.mutate({ id: assignment.id, tariffId: event.target.value || null })
-                }}
-              >
-                <option value="">{defaultLabel}</option>
-                {offered(assignment.tariff).map((tariff) => (
-                  <option key={tariff.id} value={tariff.id}>
-                    {tariffName(tariff)}
-                  </option>
-                ))}
-              </Select>
+              defaultLabel
             ),
           ],
           menu: archived
@@ -272,6 +259,15 @@ function Assignments({
                     disabled: pending,
                     onSelect: () => edit(assignment),
                   },
+                  ...(assignment.costBasis
+                    ? []
+                    : [
+                        {
+                          label: t('assignments.changeTariff'),
+                          disabled: pending,
+                          onSelect: () => setTariffOf(assignment),
+                        },
+                      ]),
                   ...(assignment.deletable
                     ? [
                         {
@@ -280,7 +276,14 @@ function Assignments({
                           disabled: pending,
                           onSelect: () => {
                             forget()
-                            remove.mutate({ id: assignment.id })
+                            deletion.ask({
+                              label: t('assignments.delete'),
+                              text: t('assignments.deleteConfirm', {
+                                label: assignment.authorization.label,
+                                period: periodText(assignment),
+                              }),
+                              act: () => remove.mutateAsync({ id: assignment.id }),
+                            })
                           },
                         },
                       ]
@@ -288,11 +291,6 @@ function Assignments({
                 ],
               },
         }))}
-        footer={
-          assignments.length > 0 && (
-            <p className="text-xs text-muted-foreground">{t('assignments.tariffHint')}</p>
-          )
-        }
       >
         {netForPrivate.length > 0 && (
           <Notice tone="warning">
@@ -325,7 +323,6 @@ function Assignments({
               className="grid gap-4 sm:grid-cols-2"
               onSubmit={(event) => {
                 event.preventDefault()
-                remove.reset()
                 if (editing) {
                   update.mutate({ id: editing.id, validFrom, validTo: validTo || null })
                 } else {
@@ -431,6 +428,18 @@ function Assignments({
           )}
         </Card>
       )}
+      {deletion.dialog}
+      {tariffOf && (
+        <TariffDialog
+          assignment={tariffOf}
+          defaultLabel={defaultLabel}
+          tariffs={offered(tariffOf.tariff).map((tariff) => ({
+            id: tariff.id,
+            name: tariffName(tariff),
+          }))}
+          onClose={() => setTariffOf(undefined)}
+        />
+      )}
       {shown?.costBasis && (
         <CostBasisDialog
           // The dialog starts over with what a change left behind.
@@ -443,5 +452,49 @@ function Assignments({
         <CreateChargingReceipt assignment={receipted} onClose={() => setReceiptOf(undefined)} />
       )}
     </>
+  )
+}
+
+/** Chooses the Tariff of an invoiced Assignment; nothing changes before it is saved. */
+function TariffDialog({
+  assignment,
+  defaultLabel,
+  tariffs,
+  onClose,
+}: {
+  assignment: Assignment
+  /** What no choice means: the default Tariff, by its name. */
+  defaultLabel: string
+  tariffs: { id: string; name: string }[]
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const [tariffId, setTariffId] = useState(assignment.tariff?.id ?? '')
+  const save = useMutation(api.assignments.setTariff.mutationOptions({ onSuccess: onClose }))
+  return (
+    <FormDialog
+      title={t('assignments.tariffTitle', { label: assignment.authorization.label })}
+      submitLabel={t('assignments.saveTariff')}
+      pending={save.isPending}
+      // Without the list of Tariffs the field could show another one than it saves.
+      disabled={tariffs.length === 0}
+      error={save.error}
+      onClose={onClose}
+      onSubmit={() => save.mutate({ id: assignment.id, tariffId: tariffId || null })}
+    >
+      <DialogText>{t('assignments.tariffHint')}</DialogText>
+      <Field label={t('assignments.tariff')} className="sm:col-span-2">
+        {(id) => (
+          <Select id={id} value={tariffId} onChange={(event) => setTariffId(event.target.value)}>
+            <option value="">{defaultLabel}</option>
+            {tariffs.map((tariff) => (
+              <option key={tariff.id} value={tariff.id}>
+                {tariff.name}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+    </FormDialog>
   )
 }

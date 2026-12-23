@@ -121,13 +121,20 @@ test('a User sets the retention horizon, purges an Invoice after its Retention P
   await expect(purgeList.getByText(number)).toBeVisible()
   await expect(purgeList.getByText(customerName)).toBeVisible()
 
-  // Select all, and confirm once.
+  // Select all, and confirm once, with the word.
   await purgeList.getByRole('button', { name: m.retention.purge.selectAll }).click()
   await purgeList.getByRole('button', { name: /^Auswahl löschen \(\d+\)$/ }).click()
-  await page
-    .getByRole('dialog')
-    .getByRole('button', { name: m.retention.purge.confirmButton })
-    .click()
+  const purgeDialog = page.getByRole('dialog')
+  const purgeNow = purgeDialog.getByRole('button', { name: m.retention.purge.confirmButton })
+  await expect(purgeNow).toBeDisabled()
+  // Only the word the dialog names opens the way.
+  const word = purgeDialog.getByRole('textbox')
+  await word.fill('ja')
+  await expect(purgeNow).toBeDisabled()
+  await word.press('Enter')
+  await expect(purgeDialog).toBeVisible()
+  await word.fill(m.retention.purge.word)
+  await purgeNow.click()
   await expect(purgeList.getByRole('status')).toBeVisible()
   await expect(purgeList.getByText(number)).toHaveCount(0)
 

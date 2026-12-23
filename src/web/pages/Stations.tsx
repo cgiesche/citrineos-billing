@@ -1,13 +1,14 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Badge } from '@/components/Badge'
-import { Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
+import { DialogText, FormDialog } from '@/components/Dialog'
+import { Field } from '@/components/Field'
 import { PageHeader } from '@/components/PageHeader'
 import { Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
-import { useFailureText } from '@/lib/refusal'
 import { type MeteringStatement, meteringStatements } from '../../shared/metering-statement.ts'
 
 /**
@@ -18,9 +19,8 @@ import { type MeteringStatement, meteringStatements } from '../../shared/meterin
 export function Stations() {
   const { t } = useTranslation()
   const format = useFormat()
-  const failureText = useFailureText()
   const stations = useQuery(api.stations.list.queryOptions())
-  const setMeteringStatement = useMutation(api.stations.setMeteringStatement.mutationOptions())
+  const [changing, setChanging] = useState<Station>()
 
   return (
     <>
@@ -44,26 +44,10 @@ export function Stations() {
             station.protocol ?? '–',
             <div key="statement" className="flex flex-col items-end gap-1 md:items-start">
               <div className="flex flex-wrap items-center justify-end gap-2 md:justify-start">
-                <Select
-                  aria-label={t('stations.meteringStatementOf', { station: station.name })}
-                  className="w-auto"
-                  value={station.meteringStatement}
-                  disabled={setMeteringStatement.isPending}
-                  onChange={(event) =>
-                    setMeteringStatement.mutate({
-                      id: station.id,
-                      meteringStatement: event.target.value as MeteringStatement,
-                    })
-                  }
-                >
-                  {meteringStatements.map((statement) => (
-                    <option key={statement} value={statement}>
-                      {t(`stations.statements.${statement}`)}
-                    </option>
-                  ))}
-                </Select>
-                {station.meteringStatement === 'notStated' && (
+                {station.meteringStatement === 'notStated' ? (
                   <Badge tone="warning">{t('stations.notStatedMark')}</Badge>
+                ) : (
+                  t(`stations.statements.${station.meteringStatement}`)
                 )}
               </div>
               {station.meteringStatementChangedAt && (
@@ -76,12 +60,53 @@ export function Stations() {
               )}
             </div>,
           ],
+          menu: {
+            of: station.name,
+            items: [{ label: t('stations.change'), onSelect: () => setChanging(station) }],
+          },
         }))}
-      >
-        {setMeteringStatement.isError && (
-          <Notice tone="error">{failureText(setMeteringStatement.error)}</Notice>
-        )}
-      </DataTable>
+      />
+      {changing && (
+        <MeteringStatementDialog station={changing} onClose={() => setChanging(undefined)} />
+      )}
     </>
+  )
+}
+
+type Station = { id: string; name: string; meteringStatement: MeteringStatement }
+
+/** The Operator declares how a Station measures; choosing alone declares nothing. */
+function MeteringStatementDialog({ station, onClose }: { station: Station; onClose: () => void }) {
+  const { t } = useTranslation()
+  const [meteringStatement, setMeteringStatement] = useState(station.meteringStatement)
+  const save = useMutation(
+    api.stations.setMeteringStatement.mutationOptions({ onSuccess: onClose }),
+  )
+  return (
+    <FormDialog
+      title={t('stations.meteringStatementOf', { station: station.name })}
+      submitLabel={t('stations.save')}
+      pending={save.isPending}
+      error={save.error}
+      onClose={onClose}
+      onSubmit={() => save.mutate({ id: station.id, meteringStatement })}
+    >
+      <DialogText>{t('stations.changeHint')}</DialogText>
+      <Field label={t('stations.meteringStatement')} className="sm:col-span-2">
+        {(id) => (
+          <Select
+            id={id}
+            value={meteringStatement}
+            onChange={(event) => setMeteringStatement(event.target.value as MeteringStatement)}
+          >
+            {meteringStatements.map((statement) => (
+              <option key={statement} value={statement}>
+                {t(`stations.statements.${statement}`)}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+    </FormDialog>
   )
 }
