@@ -1,47 +1,153 @@
 # CitrineOS Billing
 
-An external billing extension for a [CitrineOS](https://citrineos.github.io/) charging station management system: it turns charging transactions into customer-facing billing documents.
+Turn the charging transactions of your [CitrineOS](https://citrineos.github.io/) into invoices and charging receipts.
 
-The specification is [`docs/spec.md`](docs/spec.md), the vocabulary [`CONTEXT.md`](CONTEXT.md), the hard-to-reverse decisions [`docs/adr/`](docs/adr/). The software is being built. The first runnable slice is there: a sync by a button, a Customer, an invoiced Assignment, a Price Version of the default Tariff, an Invoice Draft with its preview, Issue and the stored PDF, in German.
+CitrineOS Billing is a self-hosted web application that runs next to your CitrineOS. It copies finished transactions, assigns them to your customers by their charging cards, prices them, and produces PDF documents that you review, issue and send. It is made for operators who bill a known set of customers: tenants, employees, neighbours, company-car drivers.
 
-**Run this build against a test instance only.** Issue is irreversible: it uses up an Invoice number and fixes the time zone of the instance, and this build is not complete for Invoices yet ([spec section 18](docs/spec.md#18-other-limitations-the-documentation-states)).
+![The overview: what needs attention, and the documents issued last](docs/images/overview.png)
 
-## Development
+[Features](#features) · [Status](#status) · [Try it](#try-it) · [Installation](#installation) · [First steps](#first-steps) · [Documentation](#documentation)
 
-Needs Node.js 26, pnpm and Docker (the integration tests start a Postgres through Testcontainers).
+## Features
+
+**Customers and charging cards**
+- Assign a card to a customer for a period, and exempt cards you do not bill, such as your own.
+- Cards that charged without being assigned are listed, so no transaction is forgotten.
+- Transactions with doubtful meter readings are held back until you decide.
+
+**Prices**
+- Several tariffs, with gross or net prices per kWh and an optional flat fee.
+- Prices change from a day on; earlier transactions keep the price of their day.
+
+**Invoices**
+- One run per month: check, create the drafts, review each with its preview, issue, send.
+- German invoices with consecutive numbers, VAT or the small-business rule (Kleinunternehmer, § 19 UStG), bank details and a QR code for payment.
+- Cancellation invoices, and a payment status you set by hand.
+
+**Charging receipts** (Ladebelege)
+- For customers who do not pay you but claim the energy from someone else, typically company-car drivers from their employer.
+- Valued by the household electricity price or the German flat rate (Strompreispauschale), or stating quantities only.
+
+**Sending, bookkeeping and data protection**
+- Send documents by email through your mail server, or download them.
+- Export a period for the tax advisor: CSV tables with all original PDFs.
+- Export the data of one customer, and purge data once its retention period has ended.
+
+**Everyday use**
+- On desktop and phone, in German and English. Documents are in German or English, per customer.
+- Login through your own OpenID Connect provider, for example Keycloak.
+- CitrineOS is only ever read, never changed.
+
+| Review and issue drafts | Find any document |
+| --- | --- |
+| ![The invoicing run with its drafts](docs/images/invoicing-run.png) | ![The list of documents with its filters](docs/images/documents.png) |
+
+| Invoice | Charging receipt | On the phone |
+| --- | --- | --- |
+| ![An invoice as PDF](docs/images/invoice.png) | ![A charging receipt as PDF](docs/images/charging-receipt.png) | ![The overview on a phone](docs/images/phone.png) |
+
+All names and data in the pictures are fictional.
+
+### What it does not do
+
+- No e-invoices (ZUGFeRD, XRechnung), no DATEV export, no payment collection or dunning.
+- No login for customers, and one operator per installation.
+- Germany is the only country whose rules are built in.
+- It is not a billing chain that complies with calibration law (Eichrecht). Whether you may bill by kWh with your stations is [your responsibility](docs/operator-guide.md#calibration-law-is-your-responsibility).
+
+## Status
+
+All features planned for the first version are built. There is no release yet. Still open:
+
+- The image is not published; you build it yourself ([#65](https://github.com/cgiesche/citrineos-billing/issues/65)).
+- The manual check against a live CitrineOS is not done ([#66](https://github.com/cgiesche/citrineos-billing/issues/66)).
+- The wording of the legal texts on the documents is not confirmed ([#67](https://github.com/cgiesche/citrineos-billing/issues/67)).
+
+**Start with a test instance.** Issuing a document cannot be undone: it uses up a number and fixes the time zone of the installation. Read [Before the first real document](docs/operator-guide.md#before-the-first-real-document) first. Nothing here is legal or tax advice; confirm the documents with your tax advisor.
+
+## Try it
+
+You can look at the application without a CitrineOS or a login provider. You need Git, Docker, Node.js 26 and pnpm:
 
 ```sh
+git clone https://github.com/cgiesche/citrineos-billing.git
+cd citrineos-billing
 pnpm install
-pnpm lint          # Biome
-pnpm typecheck
-pnpm test          # unit and integration tests
-pnpm build         # the web UI, into dist/web
-pnpm test:e2e      # builds the web UI, then the main flow in a browser (Playwright)
+pnpm build
+pnpm dev:stack
 ```
 
-`pnpm test:e2e` needs Playwright's Chromium once: `pnpm exec playwright install chromium`. It runs the main flow at desktop and at phone width against the built application with a Postgres from Testcontainers, the fake OIDC provider and the recorded fixtures; CI runs it on every pull request.
+Open <http://localhost:3000>. You are logged in as a fictional user, and "Sync now" copies a few recorded transactions. Stop it with Ctrl+C; everything you entered is then gone.
 
-`pnpm dev:stack` runs the built application on a throwaway Postgres with a fake OIDC provider at <http://localhost:3000>; every login is answered for one fictional account, and "Jetzt synchronisieren" copies the recorded fixtures of CitrineOS 2.1.0 instead of reading a CitrineOS. Start it with `NO_ACCESS=1` to see the "no access" page. Run `pnpm build` first, and restart it after building again.
+## Installation
 
-To run against a real provider and database, copy [`.env.example`](.env.example) to `.env`, fill it in and run `pnpm dev:server`; `pnpm dev:web` puts the Vite dev server in front of it (set `PUBLIC_URL` to the Vite address).
+You need:
 
-## Layout
+- CitrineOS **2.1.0**, the one tested version, with its Hasura endpoint reachable from the service
+- an OpenID Connect provider on which you can create two clients
+- Docker with Compose
+- a reverse proxy that terminates TLS
 
-- `src/server`: the one Node.js process (Fastify, tRPC, Drizzle). Node runs the TypeScript sources directly.
-  - `citrineos`: the adapter, the only code that talks to CitrineOS. It holds GraphQL queries only; a test fails the build otherwise.
-  - `billing`: the billing rules that need no database (days, quantities, rounding, VAT, which Transactions a Draft holds).
-  - `jurisdiction/germany.ts`: every German rule, value and document text, in one module.
-  - `invoicing`, `documents`, `sync`: Drafts and Issue, the pdfmake layout of the Invoice, the copy from CitrineOS.
-- `src/web`: the React single-page app (Vite, Tailwind CSS, shadcn/ui), served by the same process.
-- `src/shared/i18n`: one typed message catalogue per language.
-- `migrations`: SQL migrations, applied at startup. After changing `src/server/db/schema.ts`, run `pnpm db:generate`.
-- `test/support`: the fake OIDC provider, the fake Hasura that answers from the CitrineOS fixtures, and the test harness; `test/integration`: tests against a real Postgres.
-- `test/citrineos`: the test CitrineOS and the station simulator that record the adapter's fixtures into `test/fixtures/citrineos`, one folder per tested CitrineOS version. `pnpm capture:fixtures` re-records them; see [`test/citrineos/README.md`](test/citrineos/README.md).
+These are the steps for a CitrineOS on the same Docker host. The [Operator guide](docs/operator-guide.md#installation-next-to-citrineos) explains each, and also covers a CitrineOS on [another host](docs/operator-guide.md#installation-on-another-host).
 
-## Installation and operation
+1. Build the image and copy the example Compose file:
 
-The [Operator guide](docs/operator-guide.md) covers installation from the example Compose file [`deploy/compose.example.yml`](deploy/compose.example.yml), every environment variable, the two OIDC clients, TLS, backup and upgrading, and what the system does not do. Compliance with calibration law is the Operator's responsibility, and the legal content of the system is not legal or tax advice.
+   ```sh
+   git clone https://github.com/cgiesche/citrineos-billing.git
+   cd citrineos-billing
+   docker build --tag citrineos-billing:local .
+   mkdir ../billing
+   cp deploy/compose.example.yml ../billing/compose.yml
+   cd ../billing
+   ```
 
-The environment variables are also documented in [`.env.example`](.env.example). The service validates them at startup and reports one error per missing or malformed value. `GET /health` serves the Compose healthcheck.
+2. Create two clients at your OpenID Connect provider: [one for the login](docs/operator-guide.md#the-login-client) of your users, and [one for reading CitrineOS](docs/operator-guide.md#the-service-client-for-citrineos).
 
-`pnpm test:compose` builds the image, starts the example Compose file next to stand-ins for CitrineOS and waits for the healthcheck; CI runs it on every pull request.
+3. Edit `compose.yml`. Set the image to `citrineos-billing:local`, and replace every placeholder:
+
+   | Setting | What to enter |
+   | --- | --- |
+   | `POSTGRES_PASSWORD`, `DATABASE_URL` | a password of your own, the same in both |
+   | `PUBLIC_URL` | the `https://` address your users open |
+   | `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | your provider and the login client |
+   | `ACCESS_CLAIM_NAME`, `ACCESS_CLAIM_VALUE` | the group or role that may use the application |
+   | `CITRINEOS_HASURA_URL`, `CITRINEOS_CLIENT_ID`, `CITRINEOS_CLIENT_SECRET` | the Hasura endpoint and the client for reading |
+   | `TIME_ZONE` | for example `Europe/Berlin`; fixed once the first document is issued |
+   | `networks.citrineos.name` | the Docker network of your CitrineOS (`docker network ls`) |
+
+   To send documents by email, add the `SMTP_*` settings. [All settings](docs/operator-guide.md#environment-variables) are in the guide.
+
+4. Start it:
+
+   ```sh
+   docker compose -f compose.yml up -d --wait
+   ```
+
+   If it does not come up, `docker compose -f compose.yml logs billing` names every missing or malformed setting.
+
+5. Point your [reverse proxy](docs/operator-guide.md#tls-at-your-reverse-proxy) at `127.0.0.1:3000` and open your `PUBLIC_URL`.
+
+Then set up a [backup](docs/operator-guide.md#backup): one `pg_dump` holds everything, the PDFs included.
+
+## First steps
+
+1. **Settings → Company**: enter your name, address, tax number and bank details.
+2. **Settings → Tax and values**: check whether you charge VAT or use the small-business rule.
+3. **Tariffs**: enter a price for the default tariff, valid from the day of the first transaction you want to bill.
+4. **Sync now**: copies the finished transactions. After that it happens every hour by itself.
+5. **Customers**: create a customer and assign their charging card.
+6. **Invoicing run**: choose the month, look through the drafts and issue them.
+7. **Documents**: find, send and download what was issued, and mark invoices as paid.
+
+## Documentation
+
+- [Operator guide](docs/operator-guide.md): installation, all settings, backup, upgrading, limits
+- [Vocabulary](CONTEXT.md): what the terms in the application mean
+- [Development](docs/development.md): build, test and change the software
+- [Specification](docs/spec.md) and [decisions](docs/adr/)
+
+Questions and bugs: [GitHub Issues](https://github.com/cgiesche/citrineos-billing/issues).
+
+## License
+
+[MIT](LICENSE)

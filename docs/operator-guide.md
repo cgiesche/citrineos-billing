@@ -163,7 +163,7 @@ Therefore the rule for first real use:
 - **Do not issue a real Charging Receipt before Withdrawal exists.**
 - Run every build that lacks any of this **against a test instance only**: a separate database, and documents that go to nobody.
 
-No switch enforces this. The software lets you issue with any build; it is on you not to. The [README](../README.md) says what the current build contains.
+No switch enforces this. The software lets you issue with any build; it is on you not to. The [README](../README.md#status) says what the current build contains and what is still open.
 
 ## Changing Station data in CitrineOS
 
