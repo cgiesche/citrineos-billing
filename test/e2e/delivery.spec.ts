@@ -57,12 +57,13 @@ test('a User issues a Draft in the Invoicing run, sends all, then sends the Invo
   // "Send all" lists the document just issued with its recipient, and asks once more.
   const sendAll = page
     .locator('section')
-    .filter({ has: page.getByRole('heading', { name: m.delivery.sendAll.title, exact: true }) })
+    .filter({ has: page.getByRole('heading', { name: m.run.steps.send, exact: true }) })
   await expect(sendAll.getByRole('listitem')).toContainText(`${customerName}: ${customerEmail}`)
   await sendAll.getByRole('button', { name: m.delivery.sendAll.action, exact: true }).click()
-  await expect(sendAll.getByRole('alert')).toContainText(customerEmail)
+  const asking = page.getByRole('dialog', { name: m.delivery.sendAll.title })
+  await expect(asking.getByRole('listitem')).toContainText(customerEmail)
   expect(stack.smtp.received).toHaveLength(0)
-  await sendAll.getByRole('button', { name: m.delivery.sendAll.now, exact: true }).click()
+  await asking.getByRole('button', { name: m.delivery.sendAll.now, exact: true }).click()
   await expect(sendAll.getByRole('status')).toContainText('1 an den Mailserver übergeben')
   expect(stack.smtp.received.map((mail) => mail.envelope.to)).toEqual([[customerEmail]])
   // Sent, the document is no longer covered.
@@ -79,7 +80,7 @@ test('a User issues a Draft in the Invoicing run, sends all, then sends the Invo
   await expect(delivery.getByText(m.delivery.notYetSent)).toHaveCount(0)
 
   // The send dialog starts with the Customer's address; the User adds one for this send.
-  await delivery.getByRole('button', { name: m.delivery.send, exact: true }).click()
+  await page.getByRole('button', { name: m.delivery.send, exact: true }).click()
   const dialog = page.getByRole('dialog')
   const recipients = dialog.getByLabel(m.delivery.dialog.recipients)
   await expect(recipients).toHaveValue(customerEmail)

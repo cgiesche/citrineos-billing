@@ -1,16 +1,17 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, Navigate, useNavigate, useParams } from 'react-router'
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
-import { Deliveries } from '@/components/Deliveries'
-import { FormDialog } from '@/components/Dialog'
+import { Deliveries, SendAct } from '@/components/Deliveries'
+import { ConfirmDialog, DialogText, FormDialog } from '@/components/Dialog'
 import { Discrepancies } from '@/components/Discrepancies'
 import { Facts } from '@/components/Facts'
 import { Field } from '@/components/Field'
 import { InvoiceTotals, priceLabels } from '@/components/InvoiceTotals'
 import { PageHeader } from '@/components/PageHeader'
+import { RowMenu } from '@/components/RowMenu'
 import { StationOfLine } from '@/components/StationOfLine'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -18,12 +19,12 @@ import { api } from '@/lib/api'
 import { useFormat, useToday } from '@/lib/format'
 import { useInvoiceStatusText } from '@/lib/invoice-status'
 import { useCancellationInvoiceName } from '@/lib/jurisdiction'
-import { useFailureText } from '@/lib/refusal'
-import { NotFound } from './NotFound.tsx'
+import { isGone, PageNotLoaded } from './PageNotLoaded.tsx'
 
 /**
- * An issued Invoice or Cancellation Invoice as frozen: its lines and totals,
- * the stored PDF, the payment status and the cancellation.
+ * An issued Invoice or Cancellation Invoice as frozen, with its lines and
+ * totals. The acts its state allows are in the head: the stored PDF, sending,
+ * the payment status and the cancellation. A Draft opens in its review.
  */
 export function InvoiceDetail() {
   const { id = '' } = useParams()
@@ -33,22 +34,9 @@ export function InvoiceDetail() {
   const cancellationInvoice = useCancellationInvoiceName()
   const invoice = useQuery(api.invoices.get.queryOptions({ id }, { retry: false }))
 
-  if (invoice.isError) return <NotFound />
-  if (!invoice.data) return <p className="text-sm text-muted-foreground">{t('app.loading')}</p>
+  if (!invoice.data || isGone(invoice)) return <PageNotLoaded query={invoice} />
   const { data } = invoice
-  if (data.state === 'draft') {
-    return (
-      <>
-        <PageHeader
-          title={t('invoices.draftOf', { name: data.customer.name })}
-          back={{ to: '/documents', label: t('nav.documents') }}
-        />
-        <Button asChild variant="outline">
-          <Link to={`/invoicing-run/${data.id}`}>{t('invoices.review')}</Link>
-        </Button>
-      </>
-    )
-  }
+  if (data.state === 'draft') return <Navigate to={`/invoicing-run/${data.id}`} replace />
   const isCancellation = data.kind === 'cancellationInvoice'
   const withFlatFee = data.lines.some((line) => (line.flatFeeCents ?? 0) !== 0)
   const labels = priceLabels(t, data.priceKind)
@@ -74,7 +62,20 @@ export function InvoiceDetail() {
             {t('invoices.openPdf')}
           </a>
         </Button>
+        <SendAct document={{ kind: 'invoice', id: data.id }} number={data.number ?? ''} />
+        <Acts
+          id={data.id}
+          number={data.number ?? ''}
+          paid={data.payment ? data.payment.status === 'paid' : undefined}
+          cancellable={data.state === 'issued' && !isCancellation}
+        />
       </PageHeader>
+
+      {data.payment?.overdue && (
+        <div className="mb-5">
+          <Notice tone="warning">{t('invoices.payment.overdueHint')}</Notice>
+        </div>
+      )}
 
       {data.cancelledBy && (
         <div className="mb-5">
@@ -118,6 +119,11 @@ export function InvoiceDetail() {
                 </span>
               ),
             },
+            data.payment?.paidOn && {
+              label: t('invoices.payment.paidDate'),
+              value: format.day(data.payment.paidOn),
+            },
+            data.payment?.note && { label: t('invoices.payment.note'), value: data.payment.note },
             data.dueOn &&
               !isCancellation && { label: t('invoices.dueOn'), value: format.day(data.dueOn) },
             data.cancels && {
@@ -189,63 +195,72 @@ export function InvoiceDetail() {
 
       <Deliveries
         document={{ kind: 'invoice', id: data.id }}
-        number={data.number ?? ''}
         pdfPath={`/files/invoices/${data.id}/invoice.pdf`}
       />
-
-      {data.payment && <Payment key={data.payment.status} id={data.id} payment={data.payment} />}
-      {data.state === 'issued' && !isCancellation && (
-        <Cancel id={data.id} paid={data.payment?.status === 'paid'} />
-      )}
     </>
   )
 }
 
-/** The payment status: set by hand, reversible, without amounts. */
-function Payment({
+/**
+ * The payment status, set by hand and reversible, and the cancellation, which
+ * is behind the menu since it cannot be taken back.
+ */
+function Acts({
   id,
-  payment,
+  number,
+  paid,
+  cancellable,
 }: {
   id: string
-  payment: { status: 'open' | 'paid'; overdue: boolean; paidOn: string | null; note: string }
+  number: string
+  /** Absent on what has no payment status. */
+  paid: boolean | undefined
+  cancellable: boolean
 }) {
   const { t } = useTranslation()
-  const format = useFormat()
-  const failureText = useFailureText()
-  const [paying, setPaying] = useState(false)
-  const markOpen = useMutation(api.invoices.markOpen.mutationOptions())
-
+  const [asking, setAsking] = useState<'markPaid' | 'markOpen' | 'cancel'>()
+  const close = () => setAsking(undefined)
+  const items = [
+    paid === true && {
+      label: t('invoices.payment.markOpen'),
+      onSelect: () => setAsking('markOpen'),
+    },
+    cancellable && {
+      label: t('invoices.cancel.action'),
+      destructive: true,
+      onSelect: () => setAsking('cancel'),
+    },
+  ].filter((item) => item !== false)
   return (
-    <Card title={t('invoices.payment.title')} intro={t('invoices.payment.intro')}>
-      {payment.status === 'paid' ? (
-        <div className="space-y-3 text-sm">
-          <p>
-            {t('invoices.payment.paidOn', {
-              date: payment.paidOn ? format.day(payment.paidOn) : '',
-            })}
-            {payment.note && ` ${t('invoices.payment.note')}: ${payment.note}`}
-          </p>
-          <Button
-            variant="outline"
-            disabled={markOpen.isPending}
-            onClick={() => markOpen.mutate({ id })}
-          >
-            {t('invoices.payment.markOpen')}
-          </Button>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {payment.overdue && <Notice tone="warning">{t('invoices.payment.overdueHint')}</Notice>}
-          <Button onClick={() => setPaying(true)}>{t('invoices.payment.markPaid')}</Button>
-        </div>
+    <>
+      {paid === false && (
+        <Button variant="outline" onClick={() => setAsking('markPaid')}>
+          {t('invoices.payment.markPaid')}
+        </Button>
       )}
-      {markOpen.isError && (
-        <div className="mt-3">
-          <Notice tone="error">{failureText(markOpen.error)}</Notice>
-        </div>
-      )}
-      {paying && <PaidDialog id={id} onClose={() => setPaying(false)} />}
-    </Card>
+      {items.length > 0 && <RowMenu inHeader of={number} items={items} />}
+      {asking === 'markPaid' && <PaidDialog id={id} onClose={close} />}
+      {asking === 'markOpen' && <OpenAgainDialog id={id} onClose={close} />}
+      {asking === 'cancel' && <CancelDialog id={id} paid={paid === true} onClose={close} />}
+    </>
+  )
+}
+
+/** Takes the payment back, and with it its day and note. */
+function OpenAgainDialog({ id, onClose }: { id: string; onClose: () => void }) {
+  const { t } = useTranslation()
+  const markOpen = useMutation(api.invoices.markOpen.mutationOptions({ onSuccess: onClose }))
+  return (
+    <ConfirmDialog
+      title={t('invoices.payment.markOpen')}
+      submitLabel={t('invoices.payment.markOpen')}
+      pending={markOpen.isPending}
+      error={markOpen.error}
+      onClose={onClose}
+      onConfirm={() => markOpen.mutate({ id })}
+    >
+      <DialogText>{t('invoices.payment.markOpenConfirm')}</DialogText>
+    </ConfirmDialog>
   )
 }
 
@@ -264,6 +279,7 @@ function PaidDialog({ id, onClose }: { id: string; onClose: () => void }) {
       onClose={onClose}
       onSubmit={() => markPaid.mutate({ id, paidOn, note })}
     >
+      <DialogText>{t('invoices.payment.intro')}</DialogText>
       <Field label={t('invoices.payment.paidDate')}>
         {(fieldId) => (
           <Input
@@ -290,11 +306,10 @@ function PaidDialog({ id, onClose }: { id: string; onClose: () => void }) {
 }
 
 /** Cancelling: a mandatory reason, a warning, and the Cancellation Invoice is issued at once. */
-function Cancel({ id, paid }: { id: string; paid: boolean }) {
+function CancelDialog({ id, paid, onClose }: { id: string; paid: boolean; onClose: () => void }) {
   const { t } = useTranslation()
   const cancellationInvoice = useCancellationInvoiceName()
   const navigate = useNavigate()
-  const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState('')
   const cancel = useMutation(
     api.invoices.cancel.mutationOptions({
@@ -303,42 +318,36 @@ function Cancel({ id, paid }: { id: string; paid: boolean }) {
   )
 
   return (
-    <Card title={t('invoices.cancel.title')} intro={t('invoices.cancel.intro')}>
-      <Button variant="outline" onClick={() => setAsking(true)}>
-        {t('invoices.cancel.action')}
-      </Button>
-      {asking && (
-        <FormDialog
-          title={t('invoices.cancel.title')}
-          submitLabel={t('invoices.cancel.now')}
-          destructive
-          pending={cancel.isPending}
-          disabled={reason.trim() === ''}
-          error={cancel.error}
-          onClose={() => setAsking(false)}
-          onSubmit={() => cancel.mutate({ id, reason })}
-        >
-          <div className="space-y-3 sm:col-span-2">
-            {paid && <Notice tone="warning">{t('invoices.cancel.paidWarning')}</Notice>}
-            <Notice tone="warning">{t('invoices.cancel.confirm', { cancellationInvoice })}</Notice>
-          </div>
-          <Field
-            label={t('invoices.cancellationReason')}
-            hint={t('invoices.cancel.reasonHint')}
-            className="sm:col-span-2"
-          >
-            {(fieldId) => (
-              <Input
-                id={fieldId}
-                required
-                maxLength={1000}
-                value={reason}
-                onChange={(event) => setReason(event.target.value)}
-              />
-            )}
-          </Field>
-        </FormDialog>
-      )}
-    </Card>
+    <FormDialog
+      title={t('invoices.cancel.title')}
+      submitLabel={t('invoices.cancel.now')}
+      destructive
+      pending={cancel.isPending}
+      disabled={reason.trim() === ''}
+      error={cancel.error}
+      onClose={onClose}
+      onSubmit={() => cancel.mutate({ id, reason })}
+    >
+      <DialogText>{t('invoices.cancel.intro')}</DialogText>
+      <div className="space-y-3 sm:col-span-2">
+        {paid && <Notice tone="warning">{t('invoices.cancel.paidWarning')}</Notice>}
+        <Notice tone="warning">{t('invoices.cancel.confirm', { cancellationInvoice })}</Notice>
+      </div>
+      <Field
+        label={t('invoices.cancellationReason')}
+        hint={t('invoices.cancel.reasonHint')}
+        className="sm:col-span-2"
+      >
+        {(fieldId) => (
+          <Input
+            id={fieldId}
+            required
+            maxLength={1000}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+        )}
+      </Field>
+    </FormDialog>
   )
 }

@@ -852,7 +852,22 @@ export const de = {
     nextNumberAfterSave: 'Nächste Nummer nach dem Speichern:',
   },
   run: {
-    title: 'Entwürfe für einen Zeitraum erstellen',
+    steps: {
+      period: '1. Zeitraum',
+      preCheck: '2. Vorabprüfung',
+      review: '3. Entwürfe prüfen und ausstellen',
+      send: '4. Versenden',
+    },
+    preCheckFirst:
+      'Starten Sie die Abrechnung, um zu sehen, was vor dem Erstellen der Entwürfe behoben werden sollte.',
+    single: 'Entwürfe für einen Kunden …',
+    issuedOne: '{{number}} ist ausgestellt.',
+    issueAllOf: {
+      invoice_one: '{{count}} Rechnung',
+      invoice_other: '{{count}} Rechnungen',
+      chargingReceipt_one: '{{count}} Ladebeleg',
+      chargingReceipt_other: '{{count}} Ladebelege',
+    },
     intro:
       'Die Abrechnung synchronisiert zuerst mit CitrineOS, zeigt, was vorher behoben werden sollte, und erstellt dann je Kunde einen Rechnungsentwurf mit den nicht abgerechneten Ladevorgängen des Zeitraums und je Zuordnung mit der Abrechnungsart „Nur Ladebeleg“ einen Ladebeleg-Entwurf mit den Ladevorgängen, die noch ohne Ladebeleg sind. Nichts davon läuft von selbst: Nur Sie starten sie.',
     start: 'Abrechnung starten',
@@ -916,10 +931,8 @@ export const de = {
     created_one: '{{count}} Entwurf erstellt.',
     created_other: '{{count}} Entwürfe erstellt.',
     singleTitle: 'Einzelner Kunde mit freiem Zeitraum',
-    createCustomerDrafts: 'Entwürfe für diesen Kunden erstellen',
     singleIntro:
       'Erstellt die Entwürfe eines Kunden für den Zeitraum: Rechnungsentwürfe für seine nicht abgerechneten Ladevorgänge und Ladebeleg-Entwürfe für die Ladevorgänge seiner Zuordnungen mit der Abrechnungsart „Nur Ladebeleg“, die noch ohne Ladebeleg sind, je Zuordnung und Belegzeitraum.',
-    reviewTitle: 'Entwürfe prüfen und ausstellen',
     selectDraft: 'Wählen Sie einen Entwurf, um ihn mit seiner Vorschau zu prüfen.',
     missingData: 'Angaben fehlen',
     kinds: { invoice: 'Rechnung', chargingReceipt: 'Ladebeleg' },
@@ -1014,6 +1027,7 @@ export const de = {
     acknowledged: 'Bestätigt von {{name}}, {{time}}.',
   },
   chargingReceipts: {
+    issueTitle: 'Ladebeleg für {{name}} ausstellen',
     chargingReceipt: 'Ladebeleg',
     ofAssignment: 'Ladebelege dieser Zuordnung',
     intro:
@@ -1082,6 +1096,7 @@ export const de = {
     },
   },
   invoices: {
+    issueTitle: 'Rechnung für {{name}} ausstellen',
     customer: 'Kunde',
     billingPeriod: 'Abrechnungszeitraum',
     noDrafts: 'Keine Entwürfe.',
@@ -1167,14 +1182,14 @@ export const de = {
       cancelled: 'storniert',
     },
     payment: {
-      title: 'Zahlungsstatus',
+      markOpenConfirm:
+        'Die Rechnung gilt wieder als offen. Zahlungsdatum und Notiz werden entfernt.',
       intro:
         'Der Zahlungsstatus wird von Hand gesetzt und lässt sich jederzeit zurücknehmen. Es gibt keine Teilzahlungen und keine Beträge.',
       paidDate: 'Bezahlt am',
       note: 'Notiz',
       markPaid: 'Als bezahlt markieren',
       markOpen: 'Wieder als offen markieren',
-      paidOn: 'Bezahlt am {{date}}.',
       overdueHint: 'Das Fälligkeitsdatum ist überschritten.',
     },
     cancel: {
@@ -1233,6 +1248,7 @@ export const de = {
       failed: 'Die Zustellung ist fehlgeschlagen. Antwort des Mailservers: {{response}}',
     },
     sendAll: {
+      nothingIssued: 'Was Sie ausstellen, erscheint hier und lässt sich zusammen versenden.',
       title: 'Alle senden',
       intro:
         'Die soeben ausgestellten Dokumente, die noch nicht versendet sind, gehen jeweils als eine E-Mail an die Adresse des Kunden.',

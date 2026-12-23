@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Card, Notice } from '@/components/Card'
+import { ConfirmDialog, DialogText } from '@/components/Dialog'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import { useCancellationInvoiceName } from '@/lib/jurisdiction'
@@ -13,8 +14,7 @@ import { useFailureText } from '@/lib/refusal'
  * "Send all" (spec section 7.3): the documents just issued that are not yet
  * sent, behind a confirmation list with the recipient of each. A document of
  * a Customer without an email address is listed as download-only and
- * skipped. Nothing shows on an instance without SMTP settings, or while
- * nothing was just issued.
+ * skipped. Nothing shows on an instance without SMTP settings.
  */
 export function SendAll() {
   const { t } = useTranslation()
@@ -26,10 +26,17 @@ export function SendAll() {
   const list = useQuery(api.deliveries.sendAllList.queryOptions({ documents }, { enabled }))
   const [confirming, setConfirming] = useState(false)
   const sendAll = useMutation(
-    api.deliveries.sendAll.mutationOptions({ onSettled: () => setConfirming(false) }),
+    api.deliveries.sendAll.mutationOptions({ onSuccess: () => setConfirming(false) }),
   )
 
-  if (!enabled) return null
+  if (!email.data) return null
+  if (documents.length === 0) {
+    return (
+      <Card title={t('run.steps.send')}>
+        <p className="text-sm text-muted-foreground">{t('delivery.sendAll.nothingIssued')}</p>
+      </Card>
+    )
+  }
   const covered = list.data ?? []
   const withRecipient = covered.filter((entry) => entry.recipient !== null)
   const typeName = (type: (typeof covered)[number]['type']) =>
@@ -39,7 +46,26 @@ export function SendAll() {
   const failed = sendAll.data?.filter((result) => result.outcome === 'failed') ?? []
 
   return (
-    <Card title={t('delivery.sendAll.title')} intro={t('delivery.sendAll.intro')}>
+    <Card
+      title={t('run.steps.send')}
+      intro={t('delivery.sendAll.intro')}
+      action={
+        <>
+          <Button variant="outline" onClick={forgetIssued}>
+            {t('delivery.sendAll.forget')}
+          </Button>
+          <Button
+            disabled={withRecipient.length === 0}
+            onClick={() => {
+              sendAll.reset()
+              setConfirming(true)
+            }}
+          >
+            {t('delivery.sendAll.action')}
+          </Button>
+        </>
+      }
+    >
       {covered.length > 0 && (
         <ul className="mb-4 divide-y rounded-md border text-sm">
           {covered.map((entry) => (
@@ -58,39 +84,8 @@ export function SendAll() {
         </ul>
       )}
       <div className="space-y-3">
-        {confirming ? (
-          <>
-            <Notice tone="warning">
-              {t('delivery.sendAll.confirm', { count: withRecipient.length })}{' '}
-              {withRecipient.map((entry) => `${entry.number} → ${entry.recipient}`).join(', ')}
-            </Notice>
-            <div className="flex flex-wrap gap-3">
-              <Button disabled={sendAll.isPending} onClick={() => sendAll.mutate({ documents })}>
-                {sendAll.isPending ? t('delivery.sendAll.sending') : t('delivery.sendAll.now')}
-              </Button>
-              <Button variant="outline" onClick={() => setConfirming(false)}>
-                {t('common.cancel')}
-              </Button>
-            </div>
-          </>
-        ) : (
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              disabled={withRecipient.length === 0}
-              onClick={() => {
-                sendAll.reset()
-                setConfirming(true)
-              }}
-            >
-              {t('delivery.sendAll.action')}
-            </Button>
-            <Button variant="outline" onClick={forgetIssued}>
-              {t('delivery.sendAll.forget')}
-            </Button>
-            {list.data && withRecipient.length === 0 && !sendAll.data && (
-              <p className="text-sm text-muted-foreground">{t('delivery.sendAll.nothingToSend')}</p>
-            )}
-          </div>
+        {list.data && withRecipient.length === 0 && !sendAll.data && (
+          <p className="text-sm text-muted-foreground">{t('delivery.sendAll.nothingToSend')}</p>
         )}
         {sendAll.data && (
           <Notice tone={failed.length > 0 ? 'warning' : 'success'}>
@@ -112,10 +107,29 @@ export function SendAll() {
             )}
           </Notice>
         )}
-        {(sendAll.isError || list.isError) && (
-          <Notice tone="error">{failureText(sendAll.error ?? list.error)}</Notice>
-        )}
+        {list.isError && <Notice tone="error">{failureText(list.error)}</Notice>}
       </div>
+      {confirming && (
+        <ConfirmDialog
+          title={t('delivery.sendAll.title')}
+          submitLabel={
+            sendAll.isPending ? t('delivery.sendAll.sending') : t('delivery.sendAll.now')
+          }
+          pending={sendAll.isPending}
+          error={sendAll.error}
+          onClose={() => setConfirming(false)}
+          onConfirm={() => sendAll.mutate({ documents })}
+        >
+          <DialogText>{t('delivery.sendAll.confirm', { count: withRecipient.length })}</DialogText>
+          <ul className="max-h-60 space-y-1 overflow-y-auto text-sm sm:col-span-2">
+            {withRecipient.map((entry) => (
+              <li key={entry.id}>
+                {entry.number} → {entry.recipient}
+              </li>
+            ))}
+          </ul>
+        </ConfirmDialog>
+      )}
     </Card>
   )
 }

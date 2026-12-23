@@ -59,12 +59,8 @@ test('a User downloads the Bookkeeping Export of a span from the Documents scree
     .getByRole('navigation')
     .getByRole('link', { name: m.nav.documents, exact: true })
     .click()
-  await expect(
-    page.getByRole('heading', { level: 2, name: m.bookkeepingExport.title }),
-  ).toBeVisible()
-  const block = page.locator('section').filter({
-    has: page.getByRole('heading', { level: 2, name: m.bookkeepingExport.title }),
-  })
+  await page.getByRole('button', { name: m.bookkeepingExport.title }).click()
+  const block = page.getByRole('dialog', { name: m.bookkeepingExport.title })
   const from = block.getByLabel(m.bookkeepingExport.from)
   const to = block.getByLabel(m.bookkeepingExport.to)
 
@@ -87,14 +83,12 @@ test('a User downloads the Bookkeeping Export of a span from the Documents scree
   // A span that ends before it starts offers no download.
   await from.fill(today)
   await expect(page.getByText(m.bookkeepingExport.invalidSpan)).toBeVisible()
-  await expect(page.getByRole('link', { name: m.bookkeepingExport.download })).toHaveCount(0)
+  const start = block.getByRole('button', { name: m.bookkeepingExport.download })
+  await expect(start).toBeDisabled()
 
   // Any from-day and to-day: today, the day the Invoice was issued.
   await to.fill(today)
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('link', { name: m.bookkeepingExport.download, exact: true }).click(),
-  ])
+  const [download] = await Promise.all([page.waitForEvent('download'), start.click()])
   expect(download.suggestedFilename()).toBe(`bookkeeping-export_${today}_${today}.zip`)
   const files = entriesOf(await readFile(await download.path()))
   const [row] = rowsOf(files.get('invoices.csv') as Buffer)
@@ -102,7 +96,6 @@ test('a User downloads the Bookkeeping Export of a span from the Documents scree
   expect(files.has(row?.pdf_file ?? '')).toBe(true)
   expect(files.has('description.txt')).toBe(true)
   // The User stays on the Documents screen.
-  await expect(
-    page.getByRole('heading', { level: 2, name: m.bookkeepingExport.title }),
-  ).toBeVisible()
+  await expect(block).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 1, name: m.nav.documents })).toBeVisible()
 })

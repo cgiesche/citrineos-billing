@@ -829,7 +829,22 @@ export const en: Messages = {
       'Delete the price {{price}} from {{day}}? From that day the price before it applies again. Without one, the Transactions cannot be priced.',
   },
   run: {
-    title: 'Create Drafts for a period',
+    steps: {
+      period: '1. Period',
+      preCheck: '2. Pre-check',
+      review: '3. Review and issue Drafts',
+      send: '4. Send',
+    },
+    preCheckFirst:
+      'Start the invoicing run to see what should be fixed before the Drafts are created.',
+    single: 'Drafts for one Customer …',
+    issuedOne: '{{number}} has been issued.',
+    issueAllOf: {
+      invoice_one: '{{count}} Invoice',
+      invoice_other: '{{count}} Invoices',
+      chargingReceipt_one: '{{count}} Charging Receipt',
+      chargingReceipt_other: '{{count}} Charging Receipts',
+    },
     intro:
       'The Invoicing run first syncs with CitrineOS, shows what should be fixed beforehand, and then creates one Invoice Draft per Customer with the Uninvoiced Transactions of the period and one Charging Receipt Draft per receipt-only Assignment with its Unreceipted Transactions. None of it runs by itself: only you start it.',
     start: 'Start the Invoicing run',
@@ -888,10 +903,8 @@ export const en: Messages = {
     created_one: '{{count}} Draft created.',
     created_other: '{{count}} Drafts created.',
     singleTitle: 'One Customer with a free period',
-    createCustomerDrafts: 'Create Drafts for this Customer',
     singleIntro:
       'Creates the Drafts of one Customer for the period: Invoice Drafts for its Uninvoiced Transactions, and Charging Receipt Drafts for the Unreceipted Transactions of its receipt-only Assignments, one per Assignment and Receipt Period.',
-    reviewTitle: 'Review and issue Drafts',
     selectDraft: 'Choose a Draft to review it with its preview.',
     missingData: 'data missing',
     kinds: { invoice: 'Invoice', chargingReceipt: 'Charging Receipt' },
@@ -986,6 +999,7 @@ export const en: Messages = {
     acknowledged: 'Acknowledged by {{name}}, {{time}}.',
   },
   chargingReceipts: {
+    issueTitle: 'Issue the Charging Receipt for {{name}}',
     chargingReceipt: 'Charging Receipt',
     ofAssignment: 'Charging Receipts of this Assignment',
     intro:
@@ -1054,6 +1068,7 @@ export const en: Messages = {
     },
   },
   invoices: {
+    issueTitle: 'Issue the Invoice for {{name}}',
     customer: 'Customer',
     billingPeriod: 'Billing Period',
     noDrafts: 'No Drafts.',
@@ -1139,14 +1154,14 @@ export const en: Messages = {
       cancelled: 'cancelled',
     },
     payment: {
-      title: 'Payment status',
+      markOpenConfirm:
+        'The Invoice counts as open again. The payment date and the note are removed.',
       intro:
         'The payment status is set by hand and can be taken back at any time. There are no partial payments and no amounts.',
       paidDate: 'Paid on',
       note: 'Note',
       markPaid: 'Mark as paid',
       markOpen: 'Mark as open again',
-      paidOn: 'Paid on {{date}}.',
       overdueHint: 'The due date has passed.',
     },
     cancel: {
@@ -1203,6 +1218,7 @@ export const en: Messages = {
       failed: 'Sending failed. Answer of the mail server: {{response}}',
     },
     sendAll: {
+      nothingIssued: 'What you issue appears here and can be sent together.',
       title: 'Send all',
       intro:
         'The documents just issued that are not yet sent go out as one email each, to the address of the Customer.',
