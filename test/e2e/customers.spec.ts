@@ -106,6 +106,15 @@ test('the tabs of a Customer have addresses; its master data are read first and 
     .getByRole('dialog', { name: m.common.leave.title })
     .getByRole('button', { name: m.common.leave.stay })
     .click()
+
+  // The browser asks as well, before a reload or closing the tab.
+  const asked = page.waitForEvent('dialog')
+  // Not page.reload(), which waits for a load that never comes once it is refused.
+  await page.evaluate(() => setTimeout(() => location.reload()))
+  const question = await asked
+  expect(question.type()).toBe('beforeunload')
+  await question.dismiss()
+  await expect(card.getByLabel(m.customers.email)).toHaveValue('anna@example.test')
   await card.getByRole('button', { name: m.customers.save }).click()
   await expect(card).toContainText('anna@example.test')
   await expect(menu).toBeEnabled()

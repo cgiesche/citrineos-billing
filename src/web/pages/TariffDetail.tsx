@@ -1,20 +1,24 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate, useParams } from 'react-router'
-import { Card, Notice } from '@/components/Card'
+import { Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
+import { ConfirmDialog, DialogText, FormDialog } from '@/components/Dialog'
 import { Field } from '@/components/Field'
 import { PageHeader } from '@/components/PageHeader'
+import { RowMenu } from '@/components/RowMenu'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useDeletion } from '@/components/useDeletion'
+import { ValidityState } from '@/components/ValidityState'
 import { api } from '@/lib/api'
 import { centsAsInput, parseCents, useFormat } from '@/lib/format'
 import { useCurrency } from '@/lib/jurisdiction'
-import { useFailureText } from '@/lib/refusal'
 import type { PriceKind } from '../../shared/price-kind.ts'
-import { NotFound } from './NotFound.tsx'
+import { isGone, PageNotLoaded } from './PageNotLoaded.tsx'
+import { TariffNameField } from './Tariffs.tsx'
 
 type PriceVersion = {
   id: string
@@ -24,28 +28,27 @@ type PriceVersion = {
   locked: boolean
 }
 
-/** A Tariff: its name, its Price Versions, the default marker, archive and delete. */
+/** A Tariff: its Price Versions, and in the menu the acts on the Tariff as a whole. */
 export function TariffDetail() {
   const { id = '' } = useParams()
   const { t } = useTranslation()
   const navigate = useNavigate()
-  const failureText = useFailureText()
   const tariff = useQuery(api.tariffs.get.queryOptions({ id }, { retry: false }))
-  const rename = useMutation(api.tariffs.rename.mutationOptions())
-  const setDefault = useMutation(api.tariffs.setDefault.mutationOptions())
-  const setArchived = useMutation(api.tariffs.setArchived.mutationOptions())
+  const [open, setOpen] = useState<'rename' | 'makeDefault' | 'archive'>()
+  const close = () => setOpen(undefined)
+  const setDefault = useMutation(api.tariffs.setDefault.mutationOptions({ onSuccess: close }))
+  const setArchived = useMutation(api.tariffs.setArchived.mutationOptions({ onSuccess: close }))
   const remove = useMutation(
     api.tariffs.delete.mutationOptions({ onSuccess: () => navigate('/tariffs') }),
   )
-
   const deletion = useDeletion()
 
   // Once deleted, the Tariff is gone before the browser has left this page.
   if (remove.isSuccess) return null
-  if (tariff.isError) return <NotFound />
-  if (!tariff.data) return <p className="text-sm text-muted-foreground">{t('app.loading')}</p>
+  if (!tariff.data || isGone(tariff)) return <PageNotLoaded query={tariff} />
   const { data } = tariff
-  const failure = setDefault.error ?? setArchived.error
+  const archiving = data.archived ? t('tariffs.restore') : t('tariffs.archive')
+  const twoInvoices = setDefault.data?.customersWithBothPriceKinds ?? []
 
   return (
     <>
@@ -59,136 +62,118 @@ export function TariffDetail() {
               ` · ${data.isDefault ? t('tariffs.default') : t('tariffs.archived')}`}
           </>
         }
-      />
-
-      <Card title={t('tariffs.rename')}>
-        <NameForm
-          key={data.name}
-          initial={data.name}
-          pending={rename.isPending}
-          saved={rename.isSuccess}
-          error={rename.error}
-          onSubmit={(name) => rename.mutate({ id, name })}
+      >
+        <RowMenu
+          inHeader
+          of={data.name}
+          items={[
+            { label: t('tariffs.rename'), onSelect: () => setOpen('rename') },
+            {
+              label: t('tariffs.makeDefault'),
+              refused: data.isDefault
+                ? t('tariffs.isDefault')
+                : data.archived && t('refusals.tariffArchived'),
+              onSelect: () => {
+                setDefault.reset()
+                setOpen('makeDefault')
+              },
+            },
+            {
+              label: archiving,
+              refused: data.isDefault && t('refusals.tariffIsDefault'),
+              onSelect: () => {
+                setArchived.reset()
+                setOpen('archive')
+              },
+            },
+            {
+              label: t('tariffs.delete'),
+              destructive: true,
+              refused: data.isDefault
+                ? t('refusals.tariffIsDefault')
+                : data.onIssuedInvoice && t('refusals.tariffOnIssuedInvoice'),
+              onSelect: () =>
+                deletion.ask({
+                  label: t('tariffs.delete'),
+                  text: t('tariffs.deleteConfirm', { name: data.name }),
+                  act: () => remove.mutateAsync({ id }),
+                }),
+            },
+          ]}
         />
-      </Card>
+      </PageHeader>
+      {twoInvoices.length > 0 && (
+        <div className="mb-6">
+          <Notice tone="warning">
+            {t('tariffs.defaultMakesBothPriceKinds', {
+              customers: twoInvoices
+                .map((customer) => `${customer.name} (${customer.customerNumber})`)
+                .join(', '),
+            })}
+          </Notice>
+        </div>
+      )}
 
       <PriceVersions tariffId={id} priceKind={data.priceKind} versions={data.priceVersions} />
 
-      <Card title={t('tariffs.manage')}>
-        <div className="space-y-3 text-sm text-muted-foreground">
-          {data.isDefault ? (
-            <p>{t('tariffs.isDefaultHint')}</p>
-          ) : (
-            <>
-              <p>{t('tariffs.makeDefaultHint')}</p>
-              <p>{t('tariffs.archiveHint')}</p>
-              <p>{data.onIssuedInvoice ? t('tariffs.usedHint') : t('tariffs.deleteHint')}</p>
-            </>
-          )}
-        </div>
-        {!data.isDefault && (
-          <div className="mt-4 flex flex-wrap gap-3">
-            {!data.archived && (
-              <Button disabled={setDefault.isPending} onClick={() => setDefault.mutate({ id })}>
-                {t('tariffs.makeDefault')}
-              </Button>
-            )}
-            <Button
-              variant="outline"
-              disabled={setArchived.isPending}
-              onClick={() => setArchived.mutate({ id, archived: !data.archived })}
-            >
-              {data.archived ? t('tariffs.restore') : t('tariffs.archive')}
-            </Button>
-            {!data.onIssuedInvoice && (
-              <Button
-                variant="outline"
-                onClick={() =>
-                  deletion.ask({
-                    label: t('tariffs.delete'),
-                    text: t('tariffs.deleteConfirm', { name: data.name }),
-                    act: () => remove.mutateAsync({ id }),
-                  })
-                }
-              >
-                {t('tariffs.delete')}
-              </Button>
-            )}
-          </div>
-        )}
-        {failure && (
-          <div className="mt-3">
-            <Notice tone="error">{failureText(failure)}</Notice>
-          </div>
-        )}
-        {setDefault.data && setDefault.data.customersWithBothPriceKinds.length > 0 && (
-          <div className="mt-3">
-            <Notice tone="warning">
-              {t('tariffs.defaultMakesBothPriceKinds', {
-                customers: setDefault.data.customersWithBothPriceKinds
-                  .map((customer) => `${customer.name} (${customer.customerNumber})`)
-                  .join(', '),
-              })}
-            </Notice>
-          </div>
-        )}
-      </Card>
+      {open === 'rename' && <RenameDialog tariff={data} onClose={close} />}
+      {open === 'makeDefault' && (
+        <ConfirmDialog
+          title={t('tariffs.makeDefault')}
+          submitLabel={t('tariffs.makeDefault')}
+          pending={setDefault.isPending}
+          error={setDefault.error}
+          onClose={close}
+          onConfirm={() => setDefault.mutate({ id })}
+        >
+          <DialogText>{t('tariffs.makeDefaultConfirm', { name: data.name })}</DialogText>
+          <DialogText>{t('tariffs.makeDefaultHint')}</DialogText>
+        </ConfirmDialog>
+      )}
+      {open === 'archive' && (
+        <ConfirmDialog
+          title={archiving}
+          submitLabel={archiving}
+          pending={setArchived.isPending}
+          error={setArchived.error}
+          onClose={close}
+          onConfirm={() => setArchived.mutate({ id, archived: !data.archived })}
+        >
+          <DialogText>
+            {data.archived ? t('tariffs.restoreHint') : t('tariffs.archiveHint')}
+          </DialogText>
+        </ConfirmDialog>
+      )}
       {deletion.dialog}
     </>
   )
 }
 
-function NameForm({
-  initial,
-  pending,
-  saved,
-  error,
-  onSubmit,
+function RenameDialog({
+  tariff,
+  onClose,
 }: {
-  initial: string
-  pending: boolean
-  saved: boolean
-  error: unknown
-  onSubmit: (name: string) => void
+  tariff: { id: string; name: string }
+  onClose: () => void
 }) {
   const { t } = useTranslation()
-  const failureText = useFailureText()
-  const [name, setName] = useState(initial)
+  const [name, setName] = useState(tariff.name)
+  const rename = useMutation(api.tariffs.rename.mutationOptions({ onSuccess: onClose }))
   return (
-    <form
-      className="grid gap-4 sm:grid-cols-2"
-      onSubmit={(event) => {
-        event.preventDefault()
-        onSubmit(name)
-      }}
+    <FormDialog
+      title={t('tariffs.rename')}
+      submitLabel={t('tariffs.saveName')}
+      pending={rename.isPending}
+      error={rename.error}
+      onClose={onClose}
+      onSubmit={() => rename.mutate({ id: tariff.id, name })}
     >
-      <Field label={t('tariffs.name')} hint={t('tariffs.nameHint')}>
-        {(id) => (
-          <Input
-            id={id}
-            required
-            maxLength={200}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-        )}
-      </Field>
-      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-        <Button type="submit" disabled={pending}>
-          {t('common.save')}
-        </Button>
-        {saved && <span className="text-sm text-muted-foreground">{t('common.saved')}</span>}
-      </div>
-      {error ? (
-        <div className="sm:col-span-2">
-          <Notice tone="error">{failureText(error)}</Notice>
-        </div>
-      ) : null}
-    </form>
+      <TariffNameField value={name} onChange={setName} />
+    </FormDialog>
   )
 }
 
-/** The Price Versions of a Tariff, and the form that adds one or changes an unlocked one. */
+/** The Price Versions of a Tariff; one that priced a line of an issued Invoice is locked. */
 function PriceVersions({
   tariffId,
   priceKind,
@@ -203,30 +188,10 @@ function PriceVersions({
   const kind = t(`tariffs.priceKindWords.${priceKind}`)
   const currency = useCurrency()
   const format = useFormat()
-  const failureText = useFailureText()
-  /** The Price Version being changed; none while the form adds one. */
-  const [editing, setEditing] = useState<string>()
-  const [validFrom, setValidFrom] = useState('')
-  const [energyPrice, setEnergyPrice] = useState('')
-  const [flatFee, setFlatFee] = useState('')
-  const reset = () => {
-    setEditing(undefined)
-    setValidFrom('')
-    setEnergyPrice('')
-    setFlatFee('')
-  }
-  const create = useMutation(api.priceVersions.create.mutationOptions({ onSuccess: reset }))
-  const update = useMutation(api.priceVersions.update.mutationOptions({ onSuccess: reset }))
+  const [adding, setAdding] = useState(false)
+  const [changing, setChanging] = useState<PriceVersion>()
   const remove = useMutation(api.priceVersions.delete.mutationOptions())
   const deletion = useDeletion()
-  const failure = create.error ?? update.error
-
-  const edit = (version: PriceVersion) => {
-    setEditing(version.id)
-    setValidFrom(version.validFrom)
-    setEnergyPrice(String(Number(version.energyPrice)))
-    setFlatFee(centsAsInput(version.flatFeeCents))
-  }
 
   return (
     <>
@@ -234,6 +199,11 @@ function PriceVersions({
         title={t('tariffs.priceVersions')}
         intro={t('tariffs.priceHint')}
         empty={t('tariffs.noPriceVersions')}
+        action={
+          <Button size="sm" onClick={() => setAdding(true)}>
+            <Plus /> {t('tariffs.add')}
+          </Button>
+        }
         columns={[
           { label: t('tariffs.validFrom') },
           { label: t('tariffs.energyPrice', { kind, currency }), align: 'right' },
@@ -246,14 +216,17 @@ function PriceVersions({
             format.day(version.validFrom),
             format.price(version.energyPrice),
             version.flatFeeCents > 0 ? format.money(version.flatFeeCents) : t('tariffs.noFlatFee'),
-            version.locked ? t('tariffs.locked') : '–',
+            <span key="status">
+              <ValidityState of={version} among={versions} />
+              {version.locked && ` · ${t('tariffs.locked')}`}
+            </span>,
           ],
           menu: version.locked
             ? undefined
             : {
                 of: format.day(version.validFrom),
                 items: [
-                  { label: t('common.edit'), onSelect: () => edit(version) },
+                  { label: t('common.edit'), onSelect: () => setChanging(version) },
                   {
                     label: t('common.delete'),
                     destructive: true,
@@ -264,10 +237,7 @@ function PriceVersions({
                           price: format.price(version.energyPrice),
                           day: format.day(version.validFrom),
                         }),
-                        act: async () => {
-                          await remove.mutateAsync({ id: version.id })
-                          if (editing === version.id) reset()
-                        },
+                        act: () => remove.mutateAsync({ id: version.id }),
                       }),
                   },
                 ],
@@ -279,78 +249,99 @@ function PriceVersions({
           )
         }
       />
-      {deletion.dialog}
-
-      <Card title={editing ? t('tariffs.editPriceVersion') : t('tariffs.add')}>
-        <form
-          className="grid gap-4 sm:grid-cols-3"
-          onSubmit={(event) => {
-            event.preventDefault()
-            const prices = {
-              validFrom,
-              // A German decimal comma is as welcome as a decimal point.
-              energyPrice: energyPrice.trim().replace(',', '.'),
-              // The pattern of the field has already refused anything else.
-              flatFeeCents: parseCents(flatFee) ?? 0,
-            }
-            if (editing) update.mutate({ id: editing, ...prices })
-            else create.mutate({ tariffId, ...prices })
+      {(adding || changing) && (
+        <PriceVersionDialog
+          tariffId={tariffId}
+          kind={kind}
+          version={changing}
+          onClose={() => {
+            setAdding(false)
+            setChanging(undefined)
           }}
-        >
-          <Field label={t('tariffs.validFrom')}>
-            {(id) => (
-              <Input
-                id={id}
-                type="date"
-                required
-                value={validFrom}
-                onChange={(event) => setValidFrom(event.target.value)}
-              />
-            )}
-          </Field>
-          <Field
-            label={t('tariffs.energyPrice', { kind, currency })}
-            hint={t('tariffs.energyPriceHint')}
-          >
-            {(id) => (
-              <Input
-                id={id}
-                required
-                inputMode="decimal"
-                pattern="\d{1,6}([.,]\d{1,4})?"
-                value={energyPrice}
-                onChange={(event) => setEnergyPrice(event.target.value)}
-              />
-            )}
-          </Field>
-          <Field label={t('tariffs.flatFee', { kind, currency })} hint={t('tariffs.flatFeeHint')}>
-            {(id) => (
-              <Input
-                id={id}
-                inputMode="decimal"
-                pattern="\d{1,6}([.,]\d{1,2})?"
-                value={flatFee}
-                onChange={(event) => setFlatFee(event.target.value)}
-              />
-            )}
-          </Field>
-          <div className="flex flex-wrap gap-3 sm:col-span-3">
-            <Button type="submit" disabled={create.isPending || update.isPending}>
-              {editing ? t('common.save') : t('tariffs.add')}
-            </Button>
-            {editing && (
-              <Button type="button" variant="outline" onClick={reset}>
-                {t('common.cancel')}
-              </Button>
-            )}
-          </div>
-          {failure && (
-            <div className="sm:col-span-3">
-              <Notice tone="error">{failureText(failure)}</Notice>
-            </div>
-          )}
-        </form>
-      </Card>
+        />
+      )}
+      {deletion.dialog}
     </>
+  )
+}
+
+/** Adds a Price Version, or changes one that is not locked. */
+function PriceVersionDialog({
+  tariffId,
+  kind,
+  version,
+  onClose,
+}: {
+  tariffId: string
+  /** The Price Kind of the Tariff, as the labels state it. */
+  kind: string
+  version?: PriceVersion
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const currency = useCurrency()
+  const [validFrom, setValidFrom] = useState(version?.validFrom ?? '')
+  const [energyPrice, setEnergyPrice] = useState(version ? String(Number(version.energyPrice)) : '')
+  const [flatFee, setFlatFee] = useState(version ? centsAsInput(version.flatFeeCents) : '')
+  const create = useMutation(api.priceVersions.create.mutationOptions({ onSuccess: onClose }))
+  const update = useMutation(api.priceVersions.update.mutationOptions({ onSuccess: onClose }))
+  const save = version ? update : create
+  return (
+    <FormDialog
+      title={version ? t('tariffs.editPriceVersion') : t('tariffs.add')}
+      submitLabel={t('tariffs.savePriceVersion')}
+      pending={save.isPending}
+      error={save.error}
+      onClose={onClose}
+      onSubmit={() => {
+        const prices = {
+          validFrom,
+          // A German decimal comma is as welcome as a decimal point.
+          energyPrice: energyPrice.trim().replace(',', '.'),
+          // The pattern of the field has already refused anything else.
+          flatFeeCents: parseCents(flatFee) ?? 0,
+        }
+        if (version) update.mutate({ id: version.id, ...prices })
+        else create.mutate({ tariffId, ...prices })
+      }}
+    >
+      <Field label={t('tariffs.validFrom')} className="sm:col-span-2">
+        {(id) => (
+          <Input
+            id={id}
+            type="date"
+            required
+            value={validFrom}
+            onChange={(event) => setValidFrom(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field
+        label={t('tariffs.energyPrice', { kind, currency })}
+        hint={t('tariffs.energyPriceHint')}
+      >
+        {(id) => (
+          <Input
+            id={id}
+            required
+            inputMode="decimal"
+            pattern="\d{1,6}([.,]\d{1,4})?"
+            value={energyPrice}
+            onChange={(event) => setEnergyPrice(event.target.value)}
+          />
+        )}
+      </Field>
+      <Field label={t('tariffs.flatFee', { kind, currency })} hint={t('tariffs.flatFeeHint')}>
+        {(id) => (
+          <Input
+            id={id}
+            inputMode="decimal"
+            pattern="\d{1,6}([.,]\d{1,2})?"
+            value={flatFee}
+            onChange={(event) => setFlatFee(event.target.value)}
+          />
+        )}
+      </Field>
+    </FormDialog>
   )
 }

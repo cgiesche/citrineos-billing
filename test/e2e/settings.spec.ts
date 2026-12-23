@@ -14,8 +14,7 @@ const png =
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 
 /** The buttons that save: never more than one at a time. */
-const saves = (page: Page) =>
-  page.getByRole('button', { name: new RegExp(`${m.common.save}$`, 'i') })
+const saves = (page: Page) => page.getByRole('button', { name: /speichern$/i })
 
 test('each topic of the settings has its own address, which survives a reload', async ({
   page,

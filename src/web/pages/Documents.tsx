@@ -3,8 +3,8 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { BookkeepingExport } from '@/components/BookkeepingExport'
 import { DocumentList } from '@/components/DocumentList'
+import { FilterButtons } from '@/components/FilterButtons'
 import { PageHeader } from '@/components/PageHeader'
-import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import { type DocumentFilter, documentFilters } from '../../shared/documents.ts'
 
@@ -28,25 +28,15 @@ export function Documents() {
         title={t('nav.documents')}
         query={documents}
         filters={
-          // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form fieldset
-          <div
-            role="group"
-            aria-label={t('documents.filterLabel')}
-            className="flex flex-wrap gap-2"
-          >
-            {documentFilters.map((each) => (
-              <Button
-                key={each}
-                type="button"
-                size="sm"
-                variant={each === filter ? 'default' : 'outline'}
-                aria-pressed={each === filter}
-                onClick={() => setSearchParams(each === 'all' ? {} : { filter: each })}
-              >
-                {t(`documents.filters.${each}`)}
-              </Button>
-            ))}
-          </div>
+          <FilterButtons
+            label={t('documents.filterLabel')}
+            options={documentFilters.map((each) => ({
+              value: each,
+              label: t(`documents.filters.${each}`),
+            }))}
+            value={filter}
+            onChange={(next) => setSearchParams(next === 'all' ? {} : { filter: next })}
+          />
         }
         documents={documents.data ?? []}
         empty={t('documents.empty')}
