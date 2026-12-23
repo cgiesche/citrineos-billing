@@ -70,7 +70,7 @@ function PreCheckLine({ item }: { item: PreCheckItem }) {
               {customer.name}
             </Fix>
           ))}
-          {fix('/settings', t('run.fix.noCostBasisValue'))}
+          {fix('/settings/tax', t('run.fix.noCostBasisValue'))}
         </li>
       )
     case 'ofArchivedCustomer':
@@ -100,7 +100,7 @@ function PreCheckLine({ item }: { item: PreCheckItem }) {
       return (
         <li>
           {t('run.items.noIban', { count: item.drafts })}
-          {fix('/settings', t('run.fix.noIban'))}
+          {fix('/settings/company', t('run.fix.noIban'))}
         </li>
       )
     case 'taxRegimeSwitch':

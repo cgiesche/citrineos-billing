@@ -90,18 +90,21 @@ test('a User sets the retention horizon, purges an Invoice after its Retention P
     .then((all) => all[0] as { number: string })
 
   // Nothing has passed its Retention Period yet; the horizon is set in the settings.
-  await page.goto('/settings')
+  await page.goto('/settings/retention')
   await expect(page.getByText(m.retention.purge.empty)).toBeVisible()
-  const horizon = page.getByLabel(m.retention.horizon.years)
-  await expect(horizon).toHaveValue('3')
-  await horizon.fill('4')
   const horizonCard = page.locator('section', {
     has: page.getByRole('heading', { name: m.retention.horizon.title }),
   })
-  await horizonCard.getByRole('button', { name: m.common.save }).click()
-  await expect(horizonCard.getByText(m.common.saved)).toBeVisible()
+  const horizon = horizonCard.locator('dd').first()
+  await expect(horizon).toHaveText('3')
+  await horizonCard.getByRole('button', { name: m.retention.horizon.change }).click()
+  await page.getByRole('dialog').getByLabel(m.retention.horizon.years).fill('4')
+  await page.getByRole('dialog').getByRole('button', { name: m.retention.horizon.save }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(horizon).toHaveText('4')
 
   // The User list is read-only; the User who never acted can be deleted.
+  await page.goto('/settings/users')
   const users = page.locator('section', {
     has: page.getByRole('heading', { name: m.retention.users.title }),
   })
@@ -114,7 +117,7 @@ test('a User sets the retention horizon, purges an Invoice after its Retention P
   // Ten years on, the Retention Period of the Invoice has ended. The session has run out too.
   stack.advanceClock(10 * yearMs)
   await page.goto('/auth/login')
-  await page.goto('/settings')
+  await page.goto('/settings/retention')
   const purgeList = page.locator('section', {
     has: page.getByRole('heading', { name: m.retention.purge.title }),
   })

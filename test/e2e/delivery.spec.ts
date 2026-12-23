@@ -132,16 +132,14 @@ test('the settings page sends a test email to the logged-in User', async ({ page
   await expect(page.getByRole('navigation')).toBeVisible()
   await apiOf(page).mutate('operator.save', operatorMasterData())
 
-  await page.goto('/settings')
-  const email = page
-    .locator('section')
-    .filter({ has: page.getByRole('heading', { name: m.delivery.settings.title, exact: true }) })
-  await email.getByLabel(m.delivery.settings.bcc).fill('archiv@example.test')
-  await email.getByRole('button', { name: m.common.save, exact: true }).click()
-  await expect(email.getByText(m.common.saved)).toBeVisible()
+  await page.goto('/settings/email')
+  await page.getByRole('button', { name: m.common.edit }).click()
+  await page.getByLabel(m.delivery.settings.bcc).fill('archiv@example.test')
+  await page.getByRole('button', { name: m.delivery.settings.save }).click()
+  await expect(page.getByText('archiv@example.test')).toBeVisible()
 
-  await email.getByRole('button', { name: m.delivery.settings.test, exact: true }).click()
+  await page.getByRole('button', { name: m.delivery.settings.test, exact: true }).click()
 
-  await expect(email.getByRole('status')).toContainText(erika.email)
+  await expect(page.getByRole('main').getByRole('status')).toContainText(erika.email)
   expect(stack.smtp.received.at(-1)?.envelope.to).toEqual([erika.email, 'archiv@example.test'])
 })
