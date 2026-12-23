@@ -1,32 +1,54 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* Plain shadcn/ui defaults on the neutral palette. Colour only carries meaning. */
+/*
+ * The petrol palette (spec section 14). Petrol marks what can be acted on and
+ * where the User is; other colours only carry meaning. Text has at least 7:1
+ * against its background and the borders of form controls at least 3:1, which
+ * the end-to-end tests measure.
+ */
 :root {
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
+  --page: #edf1f5;
+  --background: #ffffff;
+  --foreground: #14202b;
+  --card: #ffffff;
+  --card-foreground: #14202b;
+  --popover: #ffffff;
+  --popover-foreground: #14202b;
+  --primary: #09535c;
+  --primary-foreground: #ffffff;
+  --secondary: #e8edf3;
+  --secondary-foreground: #14202b;
+  --muted: #eef2f6;
+  --muted-foreground: #394653;
+  --accent: #e8edf3;
+  --accent-foreground: #14202b;
+  /* What is chosen: a tab, a Draft in the list. */
+  --selected: #dbeef0;
+  --table-header: #e3e9ef;
+  --destructive: #a3121d;
+  --border: #c5ced8;
+  --input: #76838f;
+  --ring: #09535c;
+}
+
+/* The dark sidebar and the top bar of a phone: the same names, other values. */
+.dark-surface {
+  --background: #0c2c32;
+  --foreground: #ffffff;
+  --primary: #dbeef0;
+  --primary-foreground: #0c2c32;
+  --muted-foreground: #d3e0e3;
+  --accent: #17505a;
+  --accent-foreground: #ffffff;
+  --selected: #17505a;
+  --destructive: #ffc9c9;
+  --border: #3b656d;
+  --input: #8fb0b6;
+  --ring: #ffffff;
+  background: var(--background);
+  color: var(--foreground);
 }
 
 @theme inline {
@@ -34,6 +56,9 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --color-page: var(--page);
+  --color-selected: var(--selected);
+  --color-table-header: var(--table-header);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -52,18 +77,24 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-page text-foreground;
+  }
+  a {
+    color: var(--primary);
+  }
+  ::placeholder {
+    color: var(--muted-foreground);
+    opacity: 1;
+  }
+  button:not(:disabled),
+  select:not(:disabled) {
+    cursor: pointer;
   }
 }

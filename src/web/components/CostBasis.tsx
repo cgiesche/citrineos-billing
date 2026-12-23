@@ -12,7 +12,7 @@ import { useFormat, useToday } from '@/lib/format'
 import { useFailureText } from '@/lib/refusal'
 
 const control =
-  'w-full min-w-0 rounded-md border bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50'
+  'w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
 
 /**
  * The Cost Basis methods the instance offers, each with its name in the
@@ -189,7 +189,7 @@ export function CostBasisSummary({ costBasis }: { costBasis: CostBasisView }) {
     <span>
       {nameOf(method)}
       {price !== null && ` (${t('costBasis.perKwh', { price: format.price(price) })})`}
-      {!valued && <span className="text-amber-700"> – {t('costBasis.noValue')}</span>}
+      {!valued && <span className="font-medium text-amber-900"> – {t('costBasis.noValue')}</span>}
     </span>
   )
 }
@@ -271,14 +271,11 @@ export function CostBasisDialog({
       title={t('costBasis.dialogTitle', { label: assignment.authorization.label })}
       onClose={onClose}
     >
-      <h3 className="mb-2 text-sm font-semibold">{t('costBasis.methodsTitle')}</h3>
       <DataTable
+        level={3}
+        title={t('costBasis.methodsTitle')}
         empty={t('common.none')}
-        columns={[
-          { label: t('costBasis.validFrom') },
-          { label: t('costBasis.method') },
-          { label: '' },
-        ]}
+        columns={[{ label: t('costBasis.validFrom') }, { label: t('costBasis.method') }]}
         rows={costBasis.methods.map((entry) => ({
           key: entry.validFrom,
           cells: [
@@ -286,36 +283,35 @@ export function CostBasisDialog({
               ? t('costBasis.fromStart', { day: format.day(entry.validFrom) })
               : format.day(entry.validFrom),
             nameOf(entry.method),
-            <span key="actions" className="inline-flex gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={pending}
-                onClick={() => {
+          ],
+          menu: {
+            of: format.day(entry.validFrom),
+            items: [
+              {
+                label: t('common.edit'),
+                disabled: pending,
+                onSelect: () => {
                   setMethodFrom(entry.validFrom)
                   setMethod(entry.method)
-                }}
-              >
-                {t('common.edit')}
-              </Button>
-              {!entry.fromStart && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pending}
-                  onClick={() =>
-                    removeChange.mutate({ id: assignment.id, validFrom: entry.validFrom })
-                  }
-                >
-                  {t('common.delete')}
-                </Button>
-              )}
-            </span>,
-          ],
+                },
+              },
+              ...(entry.fromStart
+                ? []
+                : [
+                    {
+                      label: t('common.delete'),
+                      destructive: true,
+                      disabled: pending,
+                      onSelect: () =>
+                        removeChange.mutate({ id: assignment.id, validFrom: entry.validFrom }),
+                    },
+                  ]),
+            ],
+          },
         }))}
       />
       <form
-        className="mt-3 grid gap-4 sm:grid-cols-2"
+        className="mb-6 grid gap-4 sm:grid-cols-2"
         onSubmit={(event) => {
           event.preventDefault()
           setMethodOf.mutate({ id: assignment.id, validFrom: methodFrom, method })
@@ -368,48 +364,42 @@ export function CostBasisDialog({
 
       {usesHouseholdPrice && (
         <>
-          <h3 className="mb-1 mt-6 text-sm font-semibold">{t('costBasis.householdPrices')}</h3>
-          <p className="mb-2 text-xs text-muted-foreground">{t('costBasis.householdPriceHint')}</p>
           <DataTable
+            level={3}
+            title={t('costBasis.householdPrices')}
+            intro={t('costBasis.householdPriceHint')}
             empty={t('costBasis.noHouseholdPrice')}
             columns={[
               { label: t('costBasis.validFrom') },
               { label: t('costBasis.householdPrice'), align: 'right' },
-              { label: '' },
             ]}
             rows={costBasis.householdPrices.map((entry) => ({
               key: entry.validFrom,
-              cells: [
-                format.day(entry.validFrom),
-                format.price(entry.price),
-                <span key="actions" className="inline-flex gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={pending}
-                    onClick={() => {
+              cells: [format.day(entry.validFrom), format.price(entry.price)],
+              menu: {
+                of: format.day(entry.validFrom),
+                items: [
+                  {
+                    label: t('common.edit'),
+                    disabled: pending,
+                    onSelect: () => {
                       setPriceFrom(entry.validFrom)
                       setPrice(String(Number(entry.price)))
-                    }}
-                  >
-                    {t('common.edit')}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={pending}
-                    onClick={() =>
-                      removePrice.mutate({ id: assignment.id, validFrom: entry.validFrom })
-                    }
-                  >
-                    {t('common.delete')}
-                  </Button>
-                </span>,
-              ],
+                    },
+                  },
+                  {
+                    label: t('common.delete'),
+                    destructive: true,
+                    disabled: pending,
+                    onSelect: () =>
+                      removePrice.mutate({ id: assignment.id, validFrom: entry.validFrom }),
+                  },
+                ],
+              },
             }))}
           />
           <form
-            className="mt-3 grid gap-4 sm:grid-cols-2"
+            className="mb-6 grid gap-4 sm:grid-cols-2"
             onSubmit={(event) => {
               event.preventDefault()
               setPriceOf.mutate({ id: assignment.id, validFrom: priceFrom, price: asPrice(price) })
@@ -451,7 +441,9 @@ export function CostBasisDialog({
         </>
       )}
 
-      <h3 className="mb-2 mt-6 text-sm font-semibold">{t('costBasis.detailsTitle')}</h3>
+      <h3 className="mb-3 border-t pt-4 text-base font-semibold tracking-tight">
+        {t('costBasis.detailsTitle')}
+      </h3>
       <form
         className="grid gap-4 sm:grid-cols-2"
         onSubmit={(event) => {

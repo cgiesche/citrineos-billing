@@ -5,7 +5,7 @@ import { useNavigate, useParams } from 'react-router'
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
 import { Field } from '@/components/Field'
-import { PageTitle } from '@/components/PageTitle'
+import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
@@ -46,12 +46,17 @@ export function TariffDetail() {
 
   return (
     <>
-      <PageTitle>{data.name}</PageTitle>
-      <p className="-mt-3 mb-5 text-sm text-muted-foreground">
-        {t('tariffs.priceKind')}: {t(`tariffs.priceKinds.${data.priceKind}`)}
-        {(data.isDefault || data.archived) &&
-          ` · ${data.isDefault ? t('tariffs.default') : t('tariffs.archived')}`}
-      </p>
+      <PageHeader
+        title={data.name}
+        back={{ to: '/tariffs', label: t('nav.tariffs') }}
+        details={
+          <>
+            {t('tariffs.priceKind')}: {t(`tariffs.priceKinds.${data.priceKind}`)}
+            {(data.isDefault || data.archived) &&
+              ` · ${data.isDefault ? t('tariffs.default') : t('tariffs.archived')}`}
+          </>
+        }
+      />
 
       <Card title={t('tariffs.rename')}>
         <NameForm
@@ -214,14 +219,16 @@ function PriceVersions({
   }
 
   return (
-    <Card title={t('tariffs.priceVersions')} intro={t('tariffs.priceHint')}>
+    <>
       <DataTable
+        title={t('tariffs.priceVersions')}
+        intro={t('tariffs.priceHint')}
         empty={t('tariffs.noPriceVersions')}
         columns={[
           { label: t('tariffs.validFrom') },
           { label: t('tariffs.energyPrice', { kind, currency }), align: 'right' },
           { label: t('tariffs.flatFee', { kind, currency }), align: 'right' },
-          { label: '' },
+          { label: t('tariffs.status') },
         ]}
         rows={versions.map((version) => ({
           key: version.id,
@@ -229,111 +236,105 @@ function PriceVersions({
             format.day(version.validFrom),
             format.price(version.energyPrice),
             version.flatFeeCents > 0 ? format.money(version.flatFeeCents) : t('tariffs.noFlatFee'),
-            version.locked ? (
-              <span key="locked" className="text-xs text-muted-foreground">
-                {t('tariffs.locked')}
-              </span>
-            ) : (
-              <span key="actions" className="inline-flex flex-wrap justify-end gap-2">
-                <Button variant="outline" size="sm" onClick={() => edit(version)}>
-                  {t('common.edit')}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={remove.isPending}
-                  onClick={() => {
-                    if (editing === version.id) reset()
-                    remove.mutate({ id: version.id })
-                  }}
-                >
-                  {t('common.delete')}
-                </Button>
-              </span>
-            ),
+            version.locked ? t('tariffs.locked') : '–',
           ],
+          menu: version.locked
+            ? undefined
+            : {
+                of: format.day(version.validFrom),
+                items: [
+                  { label: t('common.edit'), onSelect: () => edit(version) },
+                  {
+                    label: t('common.delete'),
+                    destructive: true,
+                    disabled: remove.isPending,
+                    onSelect: () => {
+                      if (editing === version.id) reset()
+                      remove.mutate({ id: version.id })
+                    },
+                  },
+                ],
+              },
         }))}
-      />
-      {remove.isError && (
-        <div className="mt-3">
-          <Notice tone="error">{failureText(remove.error)}</Notice>
-        </div>
-      )}
-      {versions.some((version) => version.locked) && (
-        <p className="mt-4 text-xs text-muted-foreground">{t('tariffs.lockedHint')}</p>
-      )}
-
-      <h3 className="mb-3 mt-6 text-sm font-semibold">
-        {editing ? t('tariffs.editPriceVersion') : t('tariffs.add')}
-      </h3>
-      <form
-        className="grid gap-4 sm:grid-cols-3"
-        onSubmit={(event) => {
-          event.preventDefault()
-          const prices = {
-            validFrom,
-            // A German decimal comma is as welcome as a decimal point.
-            energyPrice: energyPrice.trim().replace(',', '.'),
-            // The pattern of the field has already refused anything else.
-            flatFeeCents: parseCents(flatFee) ?? 0,
-          }
-          if (editing) update.mutate({ id: editing, ...prices })
-          else create.mutate({ tariffId, ...prices })
-        }}
+        footer={
+          versions.some((version) => version.locked) && (
+            <p className="text-xs text-muted-foreground">{t('tariffs.lockedHint')}</p>
+          )
+        }
       >
-        <Field label={t('tariffs.validFrom')}>
-          {(id) => (
-            <Input
-              id={id}
-              type="date"
-              required
-              value={validFrom}
-              onChange={(event) => setValidFrom(event.target.value)}
-            />
-          )}
-        </Field>
-        <Field
-          label={t('tariffs.energyPrice', { kind, currency })}
-          hint={t('tariffs.energyPriceHint')}
+        {remove.isError && <Notice tone="error">{failureText(remove.error)}</Notice>}
+      </DataTable>
+
+      <Card title={editing ? t('tariffs.editPriceVersion') : t('tariffs.add')}>
+        <form
+          className="grid gap-4 sm:grid-cols-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const prices = {
+              validFrom,
+              // A German decimal comma is as welcome as a decimal point.
+              energyPrice: energyPrice.trim().replace(',', '.'),
+              // The pattern of the field has already refused anything else.
+              flatFeeCents: parseCents(flatFee) ?? 0,
+            }
+            if (editing) update.mutate({ id: editing, ...prices })
+            else create.mutate({ tariffId, ...prices })
+          }}
         >
-          {(id) => (
-            <Input
-              id={id}
-              required
-              inputMode="decimal"
-              pattern="\d{1,6}([.,]\d{1,4})?"
-              value={energyPrice}
-              onChange={(event) => setEnergyPrice(event.target.value)}
-            />
-          )}
-        </Field>
-        <Field label={t('tariffs.flatFee', { kind, currency })} hint={t('tariffs.flatFeeHint')}>
-          {(id) => (
-            <Input
-              id={id}
-              inputMode="decimal"
-              pattern="\d{1,6}([.,]\d{1,2})?"
-              value={flatFee}
-              onChange={(event) => setFlatFee(event.target.value)}
-            />
-          )}
-        </Field>
-        <div className="flex flex-wrap gap-3 sm:col-span-3">
-          <Button type="submit" disabled={create.isPending || update.isPending}>
-            {editing ? t('common.save') : t('tariffs.add')}
-          </Button>
-          {editing && (
-            <Button type="button" variant="outline" onClick={reset}>
-              {t('common.cancel')}
+          <Field label={t('tariffs.validFrom')}>
+            {(id) => (
+              <Input
+                id={id}
+                type="date"
+                required
+                value={validFrom}
+                onChange={(event) => setValidFrom(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field
+            label={t('tariffs.energyPrice', { kind, currency })}
+            hint={t('tariffs.energyPriceHint')}
+          >
+            {(id) => (
+              <Input
+                id={id}
+                required
+                inputMode="decimal"
+                pattern="\d{1,6}([.,]\d{1,4})?"
+                value={energyPrice}
+                onChange={(event) => setEnergyPrice(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field label={t('tariffs.flatFee', { kind, currency })} hint={t('tariffs.flatFeeHint')}>
+            {(id) => (
+              <Input
+                id={id}
+                inputMode="decimal"
+                pattern="\d{1,6}([.,]\d{1,2})?"
+                value={flatFee}
+                onChange={(event) => setFlatFee(event.target.value)}
+              />
+            )}
+          </Field>
+          <div className="flex flex-wrap gap-3 sm:col-span-3">
+            <Button type="submit" disabled={create.isPending || update.isPending}>
+              {editing ? t('common.save') : t('tariffs.add')}
             </Button>
-          )}
-        </div>
-        {failure && (
-          <div className="sm:col-span-3">
-            <Notice tone="error">{failureText(failure)}</Notice>
+            {editing && (
+              <Button type="button" variant="outline" onClick={reset}>
+                {t('common.cancel')}
+              </Button>
+            )}
           </div>
-        )}
-      </form>
-    </Card>
+          {failure && (
+            <div className="sm:col-span-3">
+              <Notice tone="error">{failureText(failure)}</Notice>
+            </div>
+          )}
+        </form>
+      </Card>
+    </>
   )
 }

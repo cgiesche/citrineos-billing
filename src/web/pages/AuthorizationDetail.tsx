@@ -5,7 +5,7 @@ import { Link, useParams } from 'react-router'
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
 import { Field } from '@/components/Field'
-import { PageTitle } from '@/components/PageTitle'
+import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
@@ -26,13 +26,11 @@ export function AuthorizationDetail() {
 
   return (
     <>
-      <PageTitle>{data.label}</PageTitle>
-      <p className="mb-5 text-sm">
-        <span className="text-muted-foreground">{t('authorizations.token')}: </span>
-        <span className="font-medium">{data.tokenValue}</span>
-        <span className="text-muted-foreground"> · {t('authorizations.status')}: </span>
-        <span className="font-medium">{data.status ?? '–'}</span>
-      </p>
+      <PageHeader
+        title={data.label}
+        back={{ to: '/authorizations', label: t('nav.authorizations') }}
+        details={`${t('authorizations.token')}: ${data.tokenValue} · ${t('authorizations.status')}: ${data.status ?? '–'}`}
+      />
       <LabelForm
         // A reset or a sync changes what the field starts from.
         key={`${data.id}:${data.operatorLabel ?? ''}`}
@@ -154,14 +152,15 @@ function Entries({ authorizationId, entries }: { authorizationId: string; entrie
   }
 
   return (
-    <Card title={t('authorizations.entries')} intro={t('authorizations.entriesIntro')}>
+    <>
       <DataTable
+        title={t('authorizations.entries')}
+        intro={t('authorizations.entriesIntro')}
         empty={t('authorizations.noEntries')}
         columns={[
           { label: t('authorizations.kind') },
           { label: t('authorizations.customer') },
           { label: t('authorizations.period') },
-          { label: '' },
         ]}
         rows={entries.map((entry) => ({
           key: entry.id,
@@ -175,83 +174,86 @@ function Entries({ authorizationId, entries }: { authorizationId: string; entrie
               '–'
             ),
             periodText(entry),
-            entry.kind === 'exemption' ? (
-              <span key="actions" className="inline-flex gap-2">
-                <Button variant="outline" size="sm" disabled={pending} onClick={() => edit(entry)}>
-                  {t('exemptions.change')}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={pending}
-                  onClick={() => {
-                    create.reset()
-                    update.reset()
-                    remove.mutate({ id: entry.id })
-                  }}
-                >
-                  {t('common.delete')}
-                </Button>
-              </span>
-            ) : (
-              ''
-            ),
           ],
+          menu:
+            entry.kind === 'exemption'
+              ? {
+                  of: periodText(entry),
+                  items: [
+                    {
+                      label: t('exemptions.change'),
+                      disabled: pending,
+                      onSelect: () => edit(entry),
+                    },
+                    {
+                      label: t('common.delete'),
+                      destructive: true,
+                      disabled: pending,
+                      onSelect: () => {
+                        create.reset()
+                        update.reset()
+                        remove.mutate({ id: entry.id })
+                      },
+                    },
+                  ],
+                }
+              : undefined,
         }))}
       />
 
-      <h3 className="mb-1 mt-6 text-sm font-semibold">
-        {editing ? t('exemptions.edit') : t('exemptions.add')}
-      </h3>
-      <p className="mb-3 text-sm text-muted-foreground">{t('exemptions.intro')}</p>
-      <form
-        className="grid gap-4 sm:grid-cols-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          remove.reset()
-          const period = { validFrom, validTo: validTo || null }
-          if (editing) update.mutate({ id: editing, ...period })
-          else create.mutate({ authorizationId, ...period })
-        }}
+      <Card
+        title={editing ? t('exemptions.edit') : t('exemptions.add')}
+        intro={t('exemptions.intro')}
       >
-        <Field label={t('exemptions.validFrom')}>
-          {(id) => (
-            <Input
-              id={id}
-              type="date"
-              required
-              value={validFrom}
-              onChange={(event) => setValidFrom(event.target.value)}
-            />
-          )}
-        </Field>
-        <Field label={t('exemptions.validTo')}>
-          {(id) => (
-            <Input
-              id={id}
-              type="date"
-              value={validTo}
-              min={validFrom || undefined}
-              onChange={(event) => setValidTo(event.target.value)}
-            />
-          )}
-        </Field>
-        <div className="flex gap-2 sm:col-span-2">
-          <Button type="submit" disabled={pending}>
-            {editing ? t('common.save') : t('exemptions.add')}
-          </Button>
-          {editing && (
-            <Button type="button" variant="outline" disabled={pending} onClick={reset}>
-              {t('common.cancel')}
+        <form
+          className="grid gap-4 sm:grid-cols-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            remove.reset()
+            const period = { validFrom, validTo: validTo || null }
+            if (editing) update.mutate({ id: editing, ...period })
+            else create.mutate({ authorizationId, ...period })
+          }}
+        >
+          <Field label={t('exemptions.validFrom')}>
+            {(id) => (
+              <Input
+                id={id}
+                type="date"
+                required
+                value={validFrom}
+                onChange={(event) => setValidFrom(event.target.value)}
+              />
+            )}
+          </Field>
+          <Field label={t('exemptions.validTo')}>
+            {(id) => (
+              <Input
+                id={id}
+                type="date"
+                value={validTo}
+                min={validFrom || undefined}
+                onChange={(event) => setValidTo(event.target.value)}
+              />
+            )}
+          </Field>
+          <div className="flex gap-2 sm:col-span-2">
+            <Button type="submit" disabled={pending}>
+              {editing ? t('common.save') : t('exemptions.add')}
             </Button>
-          )}
-        </div>
-        {failure && (
-          <div className="sm:col-span-2">
-            <Notice tone="error">{failureText(failure)}</Notice>
+            {editing && (
+              <Button type="button" variant="outline" disabled={pending} onClick={reset}>
+                {t('common.cancel')}
+              </Button>
+            )}
           </div>
-        )}
-      </form>
-    </Card>
+          {failure && (
+            <div className="sm:col-span-2">
+              <Notice tone="error">{failureText(failure)}</Notice>
+            </div>
+          )}
+        </form>
+      </Card>
+    </>
   )
 }

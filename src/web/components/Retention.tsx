@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Card, Notice } from '@/components/Card'
 import { type Column, DataTable } from '@/components/DataTable'
-import { Dialog } from '@/components/Dialog'
+import { ConfirmDialog, DialogText } from '@/components/Dialog'
 import { Field } from '@/components/Field'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -110,11 +110,24 @@ export function PurgeListCard() {
   )
 
   const data = list.data
-  if (!data) {
+  const outcome = (
+    <>
+      {purge.isSuccess && <Notice tone="success">{t('retention.purge.done', purge.data)}</Notice>}
+      {purge.isError && <Notice tone="error">{failureText(purge.error)}</Notice>}
+    </>
+  )
+  if (!data || groups.every((group) => data[group].length === 0)) {
     return (
-      <Card title={t('retention.purge.title')} intro={t('retention.purge.intro')}>
-        <p className="text-sm text-muted-foreground">{t('app.loading')}</p>
-      </Card>
+      <DataTable
+        title={t('retention.purge.title')}
+        intro={t('retention.purge.intro')}
+        query={list}
+        columns={[]}
+        rows={[]}
+        empty={t('retention.purge.empty')}
+      >
+        {outcome}
+      </DataTable>
     )
   }
   // What is selected and still on the list: a reloaded list may have lost an entry.
@@ -125,7 +138,6 @@ export function PurgeListCard() {
     }),
   ) as Selection
   const count = groups.reduce((sum, group) => sum + selected[group].length, 0)
-  const total = groups.reduce((sum, group) => sum + data[group].length, 0)
   const toggle = (group: Group, id: string) =>
     setSelection({
       ...selected,
@@ -149,160 +161,140 @@ export function PurgeListCard() {
     rows: { key: string; cells: React.ReactNode[] }[],
   ) =>
     rows.length > 0 && (
-      <section key={group}>
-        <h3 className="mb-2 text-sm font-medium">{t(`retention.purge.${group}`)}</h3>
-        <DataTable columns={[select, ...columns]} rows={rows} empty="" />
-      </section>
+      <DataTable
+        key={group}
+        level={3}
+        title={t(`retention.purge.${group}`)}
+        columns={[select, ...columns]}
+        rows={rows}
+        empty=""
+      />
     )
 
   return (
     <Card title={t('retention.purge.title')} intro={t('retention.purge.intro')}>
-      {purge.isSuccess && (
-        <div className="mb-4">
-          <Notice tone="success">{t('retention.purge.done', purge.data)}</Notice>
-        </div>
+      <div className="mb-4 space-y-3 empty:hidden">{outcome}</div>
+      <div className="mb-4 flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() =>
+            setSelection(
+              Object.fromEntries(
+                groups.map((group) => [group, data[group].map((entry) => entry.id)]),
+              ) as Selection,
+            )
+          }
+        >
+          {t('retention.purge.selectAll')}
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => setSelection(nothing)}>
+          {t('retention.purge.selectNone')}
+        </Button>
+      </div>
+      {table(
+        'documents',
+        [
+          { label: t('retention.purge.number') },
+          { label: t('retention.purge.kind') },
+          { label: t('retention.purge.issuedOn') },
+          { label: t('retention.purge.retainedUntil') },
+          { label: t('retention.purge.customer') },
+        ],
+        data.documents.map((document) => ({
+          key: document.id,
+          cells: [
+            box('documents', document.id, document.number),
+            <>
+              {document.number}
+              {document.together.length > 0 && (
+                <span className="block text-xs text-muted-foreground">
+                  {t('retention.purge.together', {
+                    numbers: document.together.map((other) => other.number).join(', '),
+                  })}
+                </span>
+              )}
+            </>,
+            t(`retention.purge.kinds.${document.kind}`, { cancellationInvoice }),
+            format.day(document.issuedOn),
+            format.day(document.retainedUntil),
+            `${document.customerNumber} · ${document.customerName}`,
+          ],
+        })),
       )}
-      {purge.isError && (
-        <div className="mb-4">
-          <Notice tone="error">{failureText(purge.error)}</Notice>
-        </div>
+      {table(
+        'transactions',
+        [
+          { label: t('retention.purge.started') },
+          { label: t('retention.purge.station') },
+          { label: t('retention.purge.authorization') },
+          { label: t('retention.purge.condition') },
+        ],
+        data.transactions.map((transaction) => ({
+          key: transaction.id,
+          cells: [
+            box('transactions', transaction.id, format.time(transaction.startedAt)),
+            format.time(transaction.startedAt),
+            transaction.stationName ?? '–',
+            transaction.label ?? transaction.rawToken ?? '–',
+            t(`transactions.conditions.${transaction.condition}`),
+          ],
+        })),
       )}
-      {total === 0 ? (
-        <p className="text-sm text-muted-foreground">{t('retention.purge.empty')}</p>
-      ) : (
-        <div className="space-y-6">
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() =>
-                setSelection(
-                  Object.fromEntries(
-                    groups.map((group) => [group, data[group].map((entry) => entry.id)]),
-                  ) as Selection,
-                )
-              }
-            >
-              {t('retention.purge.selectAll')}
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setSelection(nothing)}>
-              {t('retention.purge.selectNone')}
-            </Button>
-          </div>
-          {table(
-            'documents',
-            [
-              { label: t('retention.purge.number') },
-              { label: t('retention.purge.kind') },
-              { label: t('retention.purge.issuedOn') },
-              { label: t('retention.purge.retainedUntil') },
-              { label: t('retention.purge.customer') },
-            ],
-            data.documents.map((document) => ({
-              key: document.id,
-              cells: [
-                box('documents', document.id, document.number),
-                <>
-                  {document.number}
-                  {document.together.length > 0 && (
-                    <span className="block text-xs text-muted-foreground">
-                      {t('retention.purge.together', {
-                        numbers: document.together.map((other) => other.number).join(', '),
-                      })}
-                    </span>
-                  )}
-                </>,
-                t(`retention.purge.kinds.${document.kind}`, { cancellationInvoice }),
-                format.day(document.issuedOn),
-                format.day(document.retainedUntil),
-                `${document.customerNumber} · ${document.customerName}`,
-              ],
-            })),
-          )}
-          {table(
-            'transactions',
-            [
-              { label: t('retention.purge.started') },
-              { label: t('retention.purge.station') },
-              { label: t('retention.purge.authorization') },
-              { label: t('retention.purge.condition') },
-            ],
-            data.transactions.map((transaction) => ({
-              key: transaction.id,
-              cells: [
-                box('transactions', transaction.id, format.time(transaction.startedAt)),
-                format.time(transaction.startedAt),
-                transaction.stationName ?? '–',
-                transaction.label ?? transaction.rawToken ?? '–',
-                t(`transactions.conditions.${transaction.condition}`),
-              ],
-            })),
-          )}
-          {table(
-            'assignments',
-            [
-              { label: t('retention.purge.customer') },
-              { label: t('retention.purge.authorization') },
-              { label: t('retention.purge.period') },
-            ],
-            data.assignments.map((assignment) => ({
-              key: assignment.id,
-              cells: [
-                box(
-                  'assignments',
-                  assignment.id,
-                  `${assignment.customerName}, ${periodText(assignment)}`,
-                ),
-                assignment.customerName,
-                assignment.label,
-                periodText(assignment),
-              ],
-            })),
-          )}
-          {table(
-            'exemptions',
-            [{ label: t('retention.purge.authorization') }, { label: t('retention.purge.period') }],
-            data.exemptions.map((exemption) => ({
-              key: exemption.id,
-              cells: [
-                box('exemptions', exemption.id, `${exemption.label}, ${periodText(exemption)}`),
-                exemption.label,
-                periodText(exemption),
-              ],
-            })),
-          )}
-          <Button variant="destructive" disabled={count === 0} onClick={() => setConfirming(true)}>
-            {t('retention.purge.purge', { count })}
-          </Button>
-        </div>
+      {table(
+        'assignments',
+        [
+          { label: t('retention.purge.customer') },
+          { label: t('retention.purge.authorization') },
+          { label: t('retention.purge.period') },
+        ],
+        data.assignments.map((assignment) => ({
+          key: assignment.id,
+          cells: [
+            box(
+              'assignments',
+              assignment.id,
+              `${assignment.customerName}, ${periodText(assignment)}`,
+            ),
+            assignment.customerName,
+            assignment.label,
+            periodText(assignment),
+          ],
+        })),
       )}
+      {table(
+        'exemptions',
+        [{ label: t('retention.purge.authorization') }, { label: t('retention.purge.period') }],
+        data.exemptions.map((exemption) => ({
+          key: exemption.id,
+          cells: [
+            box('exemptions', exemption.id, `${exemption.label}, ${periodText(exemption)}`),
+            exemption.label,
+            periodText(exemption),
+          ],
+        })),
+      )}
+      <Button variant="destructive" disabled={count === 0} onClick={() => setConfirming(true)}>
+        {t('retention.purge.purge', { count })}
+      </Button>
       {confirming && (
-        <Dialog title={t('retention.purge.confirmTitle')} onClose={() => setConfirming(false)}>
-          <p className="mb-4 text-sm text-muted-foreground">
+        <ConfirmDialog
+          title={t('retention.purge.confirmTitle')}
+          submitLabel={t('retention.purge.confirmButton')}
+          destructive
+          pending={purge.isPending}
+          onClose={() => setConfirming(false)}
+          onConfirm={() => purge.mutate(selected)}
+        >
+          <DialogText>
             {t('retention.purge.confirm', {
               documents: selected.documents.length,
               transactions: selected.transactions.length,
               assignments: selected.assignments.length,
               exemptions: selected.exemptions.length,
             })}
-          </p>
-          <div className="flex gap-2">
-            <Button
-              variant="destructive"
-              disabled={purge.isPending}
-              onClick={() => purge.mutate(selected)}
-            >
-              {t('retention.purge.confirmButton')}
-            </Button>
-            <Button
-              variant="outline"
-              disabled={purge.isPending}
-              onClick={() => setConfirming(false)}
-            >
-              {t('common.cancel')}
-            </Button>
-          </div>
-        </Dialog>
+          </DialogText>
+        </ConfirmDialog>
       )}
     </Card>
   )
@@ -319,69 +311,60 @@ export function UserListCard() {
     api.users.delete.mutationOptions({ onSettled: () => setDeleting(undefined) }),
   )
   return (
-    <Card title={t('retention.users.title')} intro={t('retention.users.intro')}>
-      {remove.isError && (
-        <div className="mb-4">
-          <Notice tone="error">{failureText(remove.error)}</Notice>
-        </div>
-      )}
-      {users.data ? (
-        <DataTable
-          columns={[
-            { label: t('retention.users.name') },
-            { label: t('retention.users.email') },
-            { label: t('retention.users.firstLogin') },
-            { label: t('retention.users.lastLogin') },
-            { label: '' },
-          ]}
-          rows={users.data.map((user) => ({
-            key: user.id,
-            cells: [
-              user.displayName,
-              user.email ?? '–',
-              format.time(user.firstLoginAt),
-              format.time(user.lastLoginAt),
-              user.deletable ? (
-                <Button
-                  key="delete"
-                  variant="outline"
-                  size="sm"
-                  aria-label={`${t('retention.users.delete')}: ${user.displayName}`}
-                  onClick={() => setDeleting(user)}
-                >
-                  {t('retention.users.delete')}
-                </Button>
-              ) : (
-                <span key="named" className="text-xs text-muted-foreground">
-                  {t('retention.users.named')}
-                </span>
-              ),
-            ],
-          }))}
-          empty={t('common.none')}
-        />
-      ) : (
-        <p className="text-sm text-muted-foreground">{t('app.loading')}</p>
-      )}
+    <>
+      <DataTable
+        title={t('retention.users.title')}
+        intro={t('retention.users.intro')}
+        query={users}
+        columns={[
+          { label: t('retention.users.name') },
+          { label: t('retention.users.email') },
+          { label: t('retention.users.firstLogin') },
+          { label: t('retention.users.lastLogin') },
+          { label: '' },
+        ]}
+        rows={(users.data ?? []).map((user) => ({
+          key: user.id,
+          cells: [
+            user.displayName,
+            user.email ?? '–',
+            format.time(user.firstLoginAt),
+            format.time(user.lastLoginAt),
+            user.deletable ? (
+              <Button
+                key="delete"
+                variant="outline"
+                size="sm"
+                aria-label={`${t('retention.users.delete')}: ${user.displayName}`}
+                onClick={() => setDeleting(user)}
+              >
+                {t('retention.users.delete')}
+              </Button>
+            ) : (
+              <span key="named" className="text-xs text-muted-foreground">
+                {t('retention.users.named')}
+              </span>
+            ),
+          ],
+        }))}
+        empty={t('common.none')}
+      >
+        {remove.isError && <Notice tone="error">{failureText(remove.error)}</Notice>}
+      </DataTable>
       {deleting && (
-        <Dialog title={t('retention.users.deleteTitle')} onClose={() => setDeleting(undefined)}>
-          <p className="mb-4 text-sm text-muted-foreground">
+        <ConfirmDialog
+          title={t('retention.users.deleteTitle')}
+          submitLabel={t('retention.users.delete')}
+          destructive
+          pending={remove.isPending}
+          onClose={() => setDeleting(undefined)}
+          onConfirm={() => remove.mutate({ id: deleting.id })}
+        >
+          <DialogText>
             {t('retention.users.deleteConfirm', { name: deleting.displayName })}
-          </p>
-          <div className="flex gap-2">
-            <Button disabled={remove.isPending} onClick={() => remove.mutate({ id: deleting.id })}>
-              {t('retention.users.delete')}
-            </Button>
-            <Button
-              variant="outline"
-              disabled={remove.isPending}
-              onClick={() => setDeleting(undefined)}
-            >
-              {t('common.cancel')}
-            </Button>
-          </div>
-        </Dialog>
+          </DialogText>
+        </ConfirmDialog>
       )}
-    </Card>
+    </>
   )
 }

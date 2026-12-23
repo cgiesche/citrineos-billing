@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { DataTable } from '@/components/DataTable'
+import { Badge } from '@/components/Badge'
+import { DataTable, type DataTableProps } from '@/components/DataTable'
 import { DiscrepancyBadge } from '@/components/Discrepancies'
 import { useFormat } from '@/lib/format'
 
@@ -31,16 +32,15 @@ export type ChargingReceiptSummary = {
  */
 export function ChargingReceiptList({
   receipts,
-  empty,
+  ...table
 }: {
   receipts: ChargingReceiptSummary[]
-  empty: string
-}) {
+} & Omit<DataTableProps, 'columns' | 'rows'>) {
   const { t } = useTranslation()
   const format = useFormat()
   return (
     <DataTable
-      empty={empty}
+      {...table}
       columns={[
         { label: t('chargingReceipts.number') },
         { label: t('chargingReceipts.date') },
@@ -58,9 +58,9 @@ export function ChargingReceiptList({
             <span key="draft">
               {t('invoices.draft')}
               {receipt.blockedLine && (
-                <span className="ml-2 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900">
+                <Badge tone="warning" className="ml-2">
                   {t('invoices.blockedLine')}
-                </span>
+                </Badge>
               )}
             </span>
           ) : (
@@ -69,9 +69,7 @@ export function ChargingReceiptList({
                 {receipt.number}
               </Link>
               {receipt.state === 'withdrawn' && (
-                <span className="ml-2 rounded-md border px-1.5 py-0.5 text-xs font-medium">
-                  {t('chargingReceipts.withdrawn')}
-                </span>
+                <Badge className="ml-2">{t('chargingReceipts.withdrawn')}</Badge>
               )}
               <DiscrepancyBadge count={receipt.openDiscrepancies} />
             </span>

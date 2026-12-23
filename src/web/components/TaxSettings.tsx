@@ -282,7 +282,7 @@ function ReferenceValueSeries({ series }: { series: Series }) {
                             `${shipped.value === null ? t('settings.referenceValues.noneShipped') : written(shipped.value)} ${dated(shipped.validFrom, 'shipped')}`,
                         )
                         .join(' · ')}{' '}
-                      <span className={cn(override.differs && 'font-medium text-amber-700')}>
+                      <span className={cn(override.differs && 'font-medium text-amber-900')}>
                         (
                         {override.differs
                           ? t('settings.referenceValues.differs')

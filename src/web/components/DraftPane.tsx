@@ -202,75 +202,73 @@ export function DraftPane({ id }: { id: string }) {
         </Button>
       </Card>
 
-      <Card title={t('invoices.lines')}>
-        <div className="overflow-x-auto">
-          <DataTable
-            empty={t('common.none')}
-            columns={[
-              { label: t('transactions.start') },
-              { label: t('transactions.end') },
-              { label: t('transactions.station') },
-              { label: t('transactions.authorization') },
-              { label: t('transactions.meterStart'), align: 'right' },
-              { label: t('transactions.meterStop'), align: 'right' },
-              { label: t('transactions.quantity'), align: 'right' },
+      <DataTable
+        title={t('invoices.lines')}
+        footer={<InvoiceTotals totals={data.totals} priceKind={data.priceKind} />}
+        empty={t('common.none')}
+        columns={[
+          { label: t('transactions.start') },
+          { label: t('transactions.end') },
+          { label: t('transactions.station') },
+          { label: t('transactions.authorization') },
+          { label: t('transactions.meterStart'), align: 'right' },
+          { label: t('transactions.meterStop'), align: 'right' },
+          { label: t('transactions.quantity'), align: 'right' },
+          {
+            label: labels.unitPrice,
+            align: 'right',
+          },
+          ...(withFlatFee
+            ? [
+                {
+                  label: labels.flatFee,
+                  align: 'right' as const,
+                },
+              ]
+            : []),
+          {
+            label: labels.amount,
+            align: 'right',
+          },
+        ]}
+        rows={data.lines.map((line) => ({
+          key: line.transactionId,
+          muted: line.amountCents === null,
+          cells: [
+            format.time(line.startedAt),
+            line.endedAt ? format.time(line.endedAt) : '–',
+            <StationOfLine key="station" line={line} />,
+            line.label,
+            line.meterStartWh === null ? '–' : format.reading(line.meterStartWh),
+            line.meterStopWh === null ? '–' : format.reading(line.meterStopWh),
+            line.quantity === null ? '–' : format.kwh(line.quantity),
+            line.unitPrice === null ? '–' : format.price(line.unitPrice),
+            ...(withFlatFee ? [line.flatFeeCents ? format.money(line.flatFeeCents) : '–'] : []),
+            line.amountCents === null ? (
+              <span key="blocked" className="block max-w-xs text-xs font-medium text-amber-900">
+                {line.blockedBy?.reason === 'held'
+                  ? t('invoices.blockedHeld', {
+                      reason: t(`transactions.holdReasons.${line.blockedBy.hold}`),
+                    })
+                  : t('invoices.blockedNoPrice')}
+              </span>
+            ) : (
+              format.money(line.amountCents)
+            ),
+          ],
+          menu: {
+            of: format.time(line.startedAt),
+            items: [
               {
-                label: labels.unitPrice,
-                align: 'right',
+                label: t('invoices.removeLine'),
+                destructive: true,
+                disabled: removeLine.isPending,
+                onSelect: () => removeLine.mutate({ id, transactionId: line.transactionId }),
               },
-              ...(withFlatFee
-                ? [
-                    {
-                      label: labels.flatFee,
-                      align: 'right' as const,
-                    },
-                  ]
-                : []),
-              {
-                label: labels.amount,
-                align: 'right',
-              },
-              { label: '' },
-            ]}
-            rows={data.lines.map((line) => ({
-              key: line.transactionId,
-              muted: line.amountCents === null,
-              cells: [
-                format.time(line.startedAt),
-                line.endedAt ? format.time(line.endedAt) : '–',
-                <StationOfLine key="station" line={line} />,
-                line.label,
-                line.meterStartWh === null ? '–' : format.reading(line.meterStartWh),
-                line.meterStopWh === null ? '–' : format.reading(line.meterStopWh),
-                line.quantity === null ? '–' : format.kwh(line.quantity),
-                line.unitPrice === null ? '–' : format.price(line.unitPrice),
-                ...(withFlatFee ? [line.flatFeeCents ? format.money(line.flatFeeCents) : '–'] : []),
-                line.amountCents === null ? (
-                  <span key="blocked" className="block max-w-xs text-xs font-medium text-amber-900">
-                    {line.blockedBy?.reason === 'held'
-                      ? t('invoices.blockedHeld', {
-                          reason: t(`transactions.holdReasons.${line.blockedBy.hold}`),
-                        })
-                      : t('invoices.blockedNoPrice')}
-                  </span>
-                ) : (
-                  format.money(line.amountCents)
-                ),
-                <Button
-                  key="remove"
-                  variant="outline"
-                  size="sm"
-                  disabled={removeLine.isPending}
-                  onClick={() => removeLine.mutate({ id, transactionId: line.transactionId })}
-                >
-                  {t('invoices.removeLine')}
-                </Button>,
-              ],
-            }))}
-          />
-        </div>
-        <InvoiceTotals totals={data.totals} priceKind={data.priceKind} />
-      </Card>
+            ],
+          },
+        }))}
+      />
     </>
   )
 }

@@ -60,7 +60,7 @@ export function InvoiceTotals({ totals, priceKind }: { totals: Totals; priceKind
     </>
   )
   return (
-    <dl className="ml-auto mt-4 grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm">
+    <dl className="ml-auto grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm">
       {priceKind === 'net' ? (
         <>
           <dt>{t('invoices.netSum')}</dt>

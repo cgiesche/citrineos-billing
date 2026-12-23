@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { LogoutButton } from '@/components/LogoutButton'
-import { PageTitle } from '@/components/PageTitle'
+import { PageHeader } from '@/components/PageHeader'
 import { SyncStatus } from '@/components/SyncStatus'
 import { secondaryEntries } from '@/layout/navigation'
 import { api } from '@/lib/api'
@@ -14,7 +14,7 @@ export function More() {
   const me = useQuery(api.session.me.queryOptions())
   return (
     <>
-      <PageTitle>{t('nav.more')}</PageTitle>
+      <PageHeader title={t('nav.more')} />
       <ul className="divide-y rounded-lg border bg-background">
         {secondaryEntries.map((entry) => (
           <li key={entry.path}>

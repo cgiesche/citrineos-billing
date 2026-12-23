@@ -7,7 +7,7 @@ import { type BillingMode, BillingModeField } from '@/components/BillingModeFiel
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
 import { Field } from '@/components/Field'
-import { PageTitle } from '@/components/PageTitle'
+import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
@@ -227,58 +227,61 @@ export function Customers() {
 
   return (
     <>
-      <PageTitle>{t('nav.customers')}</PageTitle>
-      <Card>
-        <div className="mb-4 max-w-sm">
-          <Field label={t('common.search')}>
-            {(id) => (
-              <Input
-                id={id}
-                type="search"
-                placeholder={t('customers.search')}
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
+      <PageHeader title={t('nav.customers')} />
+      <DataTable
+        title={t('nav.customers')}
+        query={customers}
+        filters={
+          <>
+            <Field label={t('common.search')} className="w-full max-w-sm">
+              {(id) => (
+                <Input
+                  id={id}
+                  type="search"
+                  placeholder={t('customers.search')}
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              )}
+            </Field>
+            <label className="flex items-center gap-2 py-2 text-sm">
+              <input
+                type="checkbox"
+                checked={archived}
+                onChange={(event) => setArchived(event.target.checked)}
               />
-            )}
-          </Field>
-          <label className="mt-3 flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={archived}
-              onChange={(event) => setArchived(event.target.checked)}
-            />
-            {t('customers.showArchived')}
-          </label>
-        </div>
-        <DataTable
-          empty={
-            customers.isPending
-              ? t('app.loading')
-              : searching
-                ? t('customers.noMatch')
-                : archived
-                  ? t('customers.emptyArchived')
-                  : t('customers.empty')
+              {t('customers.showArchived')}
+            </label>
+          </>
+        }
+        narrowed={
+          searching && {
+            empty: t('customers.noMatch'),
+            onReset: () => {
+              setSearch('')
+              setArchived(false)
+            },
           }
-          columns={[
-            { label: t('customers.customerNumber') },
-            { label: t('customers.name') },
-            { label: t('customers.kind') },
-            { label: t('customers.city') },
-          ]}
-          rows={(customers.data ?? []).map((customer) => ({
-            key: customer.id,
-            cells: [
-              customer.customerNumber,
-              <Link key="name" to={`/customers/${customer.id}`} className="font-medium underline">
-                {customer.name}
-              </Link>,
-              t(`customers.kinds.${customer.kind}`),
-              customer.city || '–',
-            ],
-          }))}
-        />
-      </Card>
+        }
+        empty={archived ? t('customers.emptyArchived') : t('customers.empty')}
+        columns={[
+          { label: t('customers.customerNumber') },
+          { label: t('customers.name') },
+          { label: t('customers.kind') },
+          { label: t('customers.city') },
+        ]}
+        rows={(customers.data ?? []).map((customer) => ({
+          key: customer.id,
+          cells: [
+            customer.customerNumber,
+            <Link key="name" to={`/customers/${customer.id}`} className="font-medium underline">
+              {customer.name}
+            </Link>,
+            t(`customers.kinds.${customer.kind}`),
+            customer.city || '–',
+          ],
+        }))}
+      />
       <Card title={t('customers.new')}>
         <CustomerForm
           submitLabel={t('customers.create')}

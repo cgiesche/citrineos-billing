@@ -1,6 +1,6 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { DataTable } from '@/components/DataTable'
+import { DataTable, type DataTableProps } from '@/components/DataTable'
 import { DiscrepancyBadge } from '@/components/Discrepancies'
 import { useFormat } from '@/lib/format'
 import { useCancellationInvoiceName } from '@/lib/jurisdiction'
@@ -40,11 +40,10 @@ function placesOf(document: Pick<DocumentSummary, 'type' | 'id'>) {
  */
 export function DocumentList({
   documents,
-  empty,
+  ...table
 }: {
   documents: DocumentSummary[]
-  empty: string
-}) {
+} & Omit<DataTableProps, 'columns' | 'rows'>) {
   const { t } = useTranslation()
   const format = useFormat()
   const cancellationInvoice = useCancellationInvoiceName()
@@ -56,7 +55,7 @@ export function DocumentList({
   }
   return (
     <DataTable
-      empty={empty}
+      {...table}
       columns={[
         { label: t('documents.number') },
         { label: t('documents.type') },

@@ -62,6 +62,12 @@ export const de = {
     periodFrom: 'Von',
     periodTo: 'Bis',
   },
+  table: {
+    failed: 'Die Liste konnte nicht geladen werden.',
+    retry: 'Erneut versuchen',
+    reset: 'Suche und Filter zurücksetzen',
+    actions: 'Aktionen',
+  },
   address: {
     street: 'Straße und Hausnummer',
     postalCode: 'Postleitzahl',

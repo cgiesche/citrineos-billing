@@ -15,7 +15,7 @@ function Standalone({
 }) {
   const { t } = useTranslation()
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-muted/40 p-6">
+    <div className="flex min-h-screen flex-col items-center justify-center gap-6 bg-page p-6">
       <main className="w-full max-w-md rounded-lg border bg-background p-8">
         <div className="mb-6 text-sm font-bold tracking-tight">{t('app.name')}</div>
         <h1 className="text-xl font-semibold tracking-tight">{title}</h1>

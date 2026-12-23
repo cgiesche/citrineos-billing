@@ -28,8 +28,8 @@ export function Shell() {
   }
 
   return (
-    <div className="min-h-screen bg-muted/40">
-      <aside className="fixed inset-y-0 hidden w-60 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
+    <div className="min-h-screen bg-page">
+      <aside className="dark-surface fixed inset-y-0 hidden w-60 flex-col md:flex">
         <div className="px-5 py-5 text-sm font-bold tracking-tight">{t('app.name')}</div>
         <nav aria-label={t('nav.label')} className="flex-1 space-y-1 overflow-y-auto px-3">
           {allEntries.map((entry) => (
@@ -41,8 +41,8 @@ export function Shell() {
                 cn(
                   'flex items-center gap-2.5 rounded-md px-3 py-2 text-sm font-medium',
                   isActive
-                    ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-                    : 'text-muted-foreground hover:bg-sidebar-accent/60',
+                    ? 'bg-selected text-foreground'
+                    : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
                 )
               }
             >
@@ -50,7 +50,7 @@ export function Shell() {
             </NavLink>
           ))}
         </nav>
-        <div className="space-y-3 border-t border-sidebar-border p-4">
+        <div className="space-y-3 border-t p-4">
           <SyncStatus />
           <div className="flex items-center gap-2">
             <div className="min-w-0 flex-1 text-xs">
@@ -65,7 +65,7 @@ export function Shell() {
         </div>
       </aside>
 
-      <header className="sticky top-0 z-10 flex items-center justify-between border-b bg-background px-4 py-3 md:hidden">
+      <header className="dark-surface sticky top-0 z-10 flex items-center justify-between px-4 py-3 md:hidden">
         <span className="text-sm font-bold">{t('app.name')}</span>
         <LanguageSwitch />
       </header>
@@ -79,7 +79,7 @@ export function Shell() {
 
       <nav
         aria-label={t('nav.label')}
-        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t bg-background md:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 grid grid-cols-5 border-t border-input bg-background md:hidden"
       >
         {[...primaryEntries, { path: '/more', label: 'more' as const, icon: Ellipsis }].map(
           (entry) => (
@@ -90,7 +90,7 @@ export function Shell() {
               className={({ isActive }) =>
                 cn(
                   'flex min-w-0 flex-col items-center gap-0.5 px-1 py-2 text-[11px]',
-                  isActive ? 'font-semibold text-foreground' : 'text-muted-foreground',
+                  isActive ? 'font-semibold text-primary' : 'text-muted-foreground',
                 )
               }
             >

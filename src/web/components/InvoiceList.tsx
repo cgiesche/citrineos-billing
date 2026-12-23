@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { DataTable } from '@/components/DataTable'
+import { Badge } from '@/components/Badge'
+import { DataTable, type DataTableProps } from '@/components/DataTable'
 import { DiscrepancyBadge } from '@/components/Discrepancies'
 import { useFormat } from '@/lib/format'
 import { useCancellationInvoiceName } from '@/lib/jurisdiction'
@@ -46,13 +47,16 @@ export function useInvoiceStatusText() {
  * Drafts, issued Invoices and Cancellation Invoices as one table: a Draft
  * leads to its review, an issued document to its page and to its PDF.
  */
-export function InvoiceList({ invoices, empty }: { invoices: InvoiceSummary[]; empty: string }) {
+export function InvoiceList({
+  invoices,
+  ...table
+}: { invoices: InvoiceSummary[] } & Omit<DataTableProps, 'columns' | 'rows'>) {
   const { t } = useTranslation()
   const format = useFormat()
   const statusText = useInvoiceStatusText()
   return (
     <DataTable
-      empty={empty}
+      {...table}
       columns={[
         { label: t('invoices.number') },
         { label: t('invoices.invoiceDate') },
@@ -70,14 +74,12 @@ export function InvoiceList({ invoices, empty }: { invoices: InvoiceSummary[]; e
             <span key="draft">
               {t('invoices.draft')}
               {invoice.priceKind && (
-                <span className="ml-2 rounded-md border px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
-                  {t(`invoices.priceKinds.${invoice.priceKind}`)}
-                </span>
+                <Badge className="ml-2">{t(`invoices.priceKinds.${invoice.priceKind}`)}</Badge>
               )}
               {invoice.blockedLine && (
-                <span className="ml-2 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900">
+                <Badge tone="warning" className="ml-2">
                   {t('invoices.blockedLine')}
-                </span>
+                </Badge>
               )}
             </span>
           ) : (

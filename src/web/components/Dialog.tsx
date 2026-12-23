@@ -1,4 +1,8 @@
 import { useEffect, useId, useRef } from 'react'
+import { useTranslation } from 'react-i18next'
+import { Notice } from '@/components/Card'
+import { Button } from '@/components/ui/button'
+import { useFailureText } from '@/lib/refusal'
 
 /**
  * A modal dialog over the page, shown for as long as it is rendered. Escape
@@ -24,12 +28,95 @@ export function Dialog({
       ref={ref}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="m-auto w-[calc(100%-2rem)] max-w-xl rounded-lg border bg-background p-5 text-foreground backdrop:bg-black/40"
+      className="m-auto w-[calc(100%-2rem)] max-w-xl rounded-lg border border-input bg-background text-foreground shadow-2xl backdrop:bg-black/50"
     >
-      <h2 id={titleId} className="mb-4 text-base font-semibold tracking-tight">
+      <h2 id={titleId} className="border-b px-5 py-3 text-base font-semibold tracking-tight">
         {title}
       </h2>
-      {children}
+      <div className="p-5">{children}</div>
     </dialog>
+  )
+}
+
+type ActProps = {
+  title: string
+  /** Names the act, on the button that does it. */
+  submitLabel: string
+  destructive?: boolean
+  pending: boolean
+  /** There is nothing to submit yet. */
+  disabled?: boolean
+  error?: unknown
+  /** For a dialog that stays open after the act; without it the button says Cancel. */
+  closeLabel?: string
+  onClose: () => void
+  children: React.ReactNode
+}
+
+/**
+ * A dialog that holds one form: its fields as children, then what went wrong,
+ * then Cancel and the one button that submits.
+ */
+export function FormDialog({
+  title,
+  submitLabel,
+  destructive,
+  pending,
+  disabled,
+  error,
+  closeLabel,
+  onClose,
+  onSubmit,
+  children,
+}: ActProps & { onSubmit: () => void }) {
+  const { t } = useTranslation()
+  const failureText = useFailureText()
+  return (
+    <Dialog title={title} onClose={onClose}>
+      <form
+        className="grid gap-4 sm:grid-cols-2"
+        onSubmit={(event) => {
+          event.preventDefault()
+          onSubmit()
+        }}
+      >
+        {children}
+        {error ? (
+          <div className="sm:col-span-2">
+            <Notice tone="error">{failureText(error)}</Notice>
+          </div>
+        ) : null}
+        <div className="-mx-5 -mb-5 mt-1 flex flex-wrap justify-end gap-2 border-t bg-muted px-5 py-3 sm:col-span-2">
+          <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
+            {closeLabel ?? t('common.cancel')}
+          </Button>
+          <Button
+            type="submit"
+            variant={destructive ? 'destructive' : 'default'}
+            disabled={pending || disabled}
+          >
+            {submitLabel}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+/** The text above the fields of a `FormDialog`, or all a `ConfirmDialog` says. */
+export function DialogText({ children }: { children: React.ReactNode }) {
+  return <p className="text-sm text-muted-foreground sm:col-span-2">{children}</p>
+}
+
+/** Asks once more before an act. The focus starts on Cancel. */
+export function ConfirmDialog({
+  onConfirm,
+  children,
+  ...act
+}: ActProps & { onConfirm: () => void }) {
+  return (
+    <FormDialog {...act} onSubmit={onConfirm}>
+      {children}
+    </FormDialog>
   )
 }
