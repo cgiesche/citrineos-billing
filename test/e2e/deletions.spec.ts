@@ -1,7 +1,14 @@
 import type { Locator } from '@playwright/test'
 import { de } from '../../src/shared/i18n/de.ts'
 import { expect, test } from './stack.ts'
-import { assignedCustomer, card, chooseInHeader, chooseInMenu, logIn } from './steps.ts'
+import {
+  assignedCustomer,
+  card,
+  chooseInHeader,
+  chooseInMenu,
+  customerName,
+  logIn,
+} from './steps.ts'
 
 // The browser asks for German (playwright.config.ts).
 const m = de
@@ -76,12 +83,13 @@ test('a Draft is deleted only after confirmation, also with its last line', asyn
   })
   await page.goto(`/invoicing-run/${draft.id}`)
   const dialog = page.getByRole('dialog', { name: m.invoices.deleteDraft })
-  await page.getByRole('button', { name: new RegExp(`^${m.table.actions}: `) }).click()
+  await page.getByRole('cell').getByRole('button', { name: m.table.actions }).click()
   await page.getByRole('menuitem', { name: m.invoices.removeLine }).click()
   await expect(dialog).toContainText('der einzige Ladevorgang des Entwurfs')
   await dialog.getByRole('button', { name: m.common.cancel }).click()
 
-  await page.getByRole('button', { name: m.invoices.deleteDraft }).click()
+  const draftTitle = m.invoices.draftOf.replace('{{name}}', customerName)
+  await chooseInHeader(page, draftTitle, m.invoices.deleteDraft)
   await dialog.getByRole('button', { name: m.invoices.deleteDraft }).click()
   await expect(page.getByText(m.invoices.noDrafts)).toBeVisible()
 
@@ -90,7 +98,7 @@ test('a Draft is deleted only after confirmation, also with its last line', asyn
     period: { from: day, to: day },
   })
   await page.goto(`/invoicing-run/${second.id}`)
-  await page.getByRole('button', { name: new RegExp(`^${m.table.actions}: `) }).click()
+  await page.getByRole('cell').getByRole('button', { name: m.table.actions }).click()
   await page.getByRole('menuitem', { name: m.invoices.removeLine }).click()
   await dialog.getByRole('button', { name: m.invoices.deleteDraft }).click()
   await expect(page.getByText(m.invoices.noDrafts)).toBeVisible()

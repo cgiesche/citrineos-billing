@@ -94,7 +94,10 @@ test('a User assigns an Authorization, runs the invoicing, reviews a Draft, issu
 
   // Issue it: asked once more, then the Draft is gone from the review.
   await page.getByRole('button', { name: m.invoices.issue, exact: true }).click()
-  await page.getByRole('button', { name: m.invoices.issueNow, exact: true }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: m.invoices.issueNow, exact: true })
+    .click()
   await expect(page.getByText(m.invoices.noDrafts)).toBeVisible()
 
   // Open the PDF of the issued Invoice from the documents.
@@ -119,6 +122,17 @@ test('a User assigns an Authorization, runs the invoicing, reviews a Draft, issu
   expect(text).toContain(number)
   expect(text).toContain(customerName)
   expect(text).toContain(card)
+
+  // Once the money is there, the User marks the Invoice paid.
+  await row.getByRole('link', { name: number, exact: true }).click()
+  await page.getByRole('button', { name: m.invoices.payment.markPaid, exact: true }).click()
+  const paying = page.getByRole('dialog', { name: m.invoices.payment.markPaid })
+  await paying.getByLabel(m.invoices.payment.note).fill('Überweisung')
+  await paying.getByRole('button', { name: m.invoices.payment.markPaid }).click()
+  await expect(paying).toHaveCount(0)
+  await expect(page.getByText('Überweisung', { exact: true })).toBeVisible()
+  await navigate(page, m.nav.documents)
+  await expect(row).toContainText(m.invoices.status.paid)
 })
 
 test('a User runs the invoicing for a receipt-only Assignment, reviews the Charging Receipt Draft in the pane and issues it', async ({
@@ -185,7 +199,10 @@ test('a User runs the invoicing for a receipt-only Assignment, reviews the Charg
 
   // Issue it: asked once more, then the Draft is gone from the review.
   await page.getByRole('button', { name: m.invoices.issue, exact: true }).click()
-  await page.getByRole('button', { name: m.invoices.issueNow, exact: true }).click()
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: m.invoices.issueNow, exact: true })
+    .click()
   await expect(page.getByText(m.invoices.noDrafts)).toBeVisible()
   const receipts =
     await api.query<{ state: string; number: string | null }[]>('chargingReceipts.list')

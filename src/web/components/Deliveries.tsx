@@ -92,104 +92,22 @@ function SendDialog({
 }
 
 /**
- * The Deliveries of an issued document (spec section 8): the explicit
- * "Download", sending by email where the instance has SMTP settings, and
- * every attempt with what the mail server said. An emailed document is
- * "handed to the mail server", never "delivered".
+ * Sends an issued document by email, from the head of its page. It is the act
+ * that stands out while the document is not yet sent. There is none on an
+ * instance without SMTP settings, nor for a document that is not emailed.
  */
-export function Deliveries({
-  document,
-  number,
-  pdfPath,
-}: {
-  document: IssuedDocument
-  number: string
-  /** Where the stored PDF is served. */
-  pdfPath: string
-}) {
+export function SendAct({ document, number }: { document: IssuedDocument; number: string }) {
   const { t } = useTranslation()
-  const format = useFormat()
   const email = useQuery(api.deliveries.email.queryOptions())
-  const deliveries = useQuery(api.deliveries.of.queryOptions(document))
+  const { data } = useQuery(api.deliveries.of.queryOptions(document))
   const [sending, setSending] = useState(false)
-  const data = deliveries.data
-
+  if (!email.data || !data || data.emailBlockedBy !== null) return null
   return (
     <>
-      <DataTable
-        title={t('delivery.title')}
-        intro={t('delivery.intro')}
-        query={deliveries}
-        action={
-          <>
-            {data?.notYetSent && <Badge tone="warning">{t('delivery.notYetSent')}</Badge>}
-            <Button asChild variant="outline">
-              <a
-                href={`${pdfPath}?download`}
-                // The download is recorded by the time the browser has the file.
-                onClick={() => setTimeout(() => queryClient.invalidateQueries(), 1500)}
-              >
-                {t('delivery.download')}
-              </a>
-            </Button>
-            {email.data && data && data.emailBlockedBy === null && (
-              <Button onClick={() => setSending(true)}>{t('delivery.send')}</Button>
-            )}
-          </>
-        }
-        empty={t('delivery.none')}
-        columns={[
-          { label: t('delivery.columns.time') },
-          { label: t('delivery.columns.user') },
-          { label: t('delivery.columns.channel') },
-          { label: t('delivery.columns.recipients') },
-          { label: t('delivery.columns.outcome') },
-        ]}
-        rows={(data?.deliveries ?? []).map((delivery) => ({
-          key: delivery.id,
-          cells: [
-            format.time(delivery.at),
-            delivery.by,
-            t(`delivery.channels.${delivery.channel}`),
-            delivery.recipients ? (
-              <>
-                {delivery.recipients.join(', ')}
-                {delivery.bcc && (
-                  <span className="block text-xs text-muted-foreground">
-                    {t('delivery.bcc', { address: delivery.bcc })}
-                  </span>
-                )}
-              </>
-            ) : (
-              '–'
-            ),
-            delivery.outcome ? (
-              <>
-                <span
-                  className={delivery.outcome === 'failed' ? 'font-medium text-destructive' : ''}
-                >
-                  {t(`delivery.outcomes.${delivery.outcome}`)}
-                </span>
-                <span className="block break-all text-xs text-muted-foreground">
-                  {delivery.serverResponse}
-                </span>
-                <span className="block break-all text-xs text-muted-foreground">
-                  {delivery.messageId}
-                </span>
-              </>
-            ) : (
-              '–'
-            ),
-          ],
-        }))}
-      >
-        {email.data && data?.emailBlockedBy && (
-          <p className="text-sm text-muted-foreground">
-            {t(`delivery.blocked.${data.emailBlockedBy}`)}
-          </p>
-        )}
-      </DataTable>
-      {sending && data && (
+      <Button variant={data.notYetSent ? 'default' : 'outline'} onClick={() => setSending(true)}>
+        {t('delivery.send')}
+      </Button>
+      {sending && (
         <SendDialog
           document={document}
           number={number}
@@ -198,5 +116,96 @@ export function Deliveries({
         />
       )}
     </>
+  )
+}
+
+/**
+ * The Deliveries of an issued document (spec section 8): the explicit
+ * "Download" and every attempt with what the mail server said. An emailed document is
+ * "handed to the mail server", never "delivered".
+ */
+export function Deliveries({
+  document,
+  pdfPath,
+}: {
+  document: IssuedDocument
+  /** Where the stored PDF is served. */
+  pdfPath: string
+}) {
+  const { t } = useTranslation()
+  const format = useFormat()
+  const email = useQuery(api.deliveries.email.queryOptions())
+  const deliveries = useQuery(api.deliveries.of.queryOptions(document))
+  const data = deliveries.data
+
+  return (
+    <DataTable
+      title={t('delivery.title')}
+      intro={t('delivery.intro')}
+      query={deliveries}
+      action={
+        <>
+          {data?.notYetSent && <Badge tone="warning">{t('delivery.notYetSent')}</Badge>}
+          <Button asChild variant="outline">
+            <a
+              href={`${pdfPath}?download`}
+              // The download is recorded by the time the browser has the file.
+              onClick={() => setTimeout(() => queryClient.invalidateQueries(), 1500)}
+            >
+              {t('delivery.download')}
+            </a>
+          </Button>
+        </>
+      }
+      empty={t('delivery.none')}
+      columns={[
+        { label: t('delivery.columns.time') },
+        { label: t('delivery.columns.user') },
+        { label: t('delivery.columns.channel') },
+        { label: t('delivery.columns.recipients') },
+        { label: t('delivery.columns.outcome') },
+      ]}
+      rows={(data?.deliveries ?? []).map((delivery) => ({
+        key: delivery.id,
+        cells: [
+          format.time(delivery.at),
+          delivery.by,
+          t(`delivery.channels.${delivery.channel}`),
+          delivery.recipients ? (
+            <>
+              {delivery.recipients.join(', ')}
+              {delivery.bcc && (
+                <span className="block text-xs text-muted-foreground">
+                  {t('delivery.bcc', { address: delivery.bcc })}
+                </span>
+              )}
+            </>
+          ) : (
+            '–'
+          ),
+          delivery.outcome ? (
+            <>
+              <span className={delivery.outcome === 'failed' ? 'font-medium text-destructive' : ''}>
+                {t(`delivery.outcomes.${delivery.outcome}`)}
+              </span>
+              <span className="block break-all text-xs text-muted-foreground">
+                {delivery.serverResponse}
+              </span>
+              <span className="block break-all text-xs text-muted-foreground">
+                {delivery.messageId}
+              </span>
+            </>
+          ) : (
+            '–'
+          ),
+        ],
+      }))}
+    >
+      {email.data && data?.emailBlockedBy && (
+        <p className="text-sm text-muted-foreground">
+          {t(`delivery.blocked.${data.emailBlockedBy}`)}
+        </p>
+      )}
+    </DataTable>
   )
 }

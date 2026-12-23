@@ -1,10 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useLocation, useNavigate } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
+import { DraftActs, type Pane } from '@/components/DraftActs'
 import { InvoiceTotals, priceLabels } from '@/components/InvoiceTotals'
+import { PageHeader } from '@/components/PageHeader'
 import { SettingsLink } from '@/components/SettingsLink'
 import { StationOfLine } from '@/components/StationOfLine'
 import { Button } from '@/components/ui/button'
@@ -15,29 +16,23 @@ import { rememberIssued } from '@/lib/just-issued'
 import { useFailureText } from '@/lib/refusal'
 
 /**
- * The review of a Draft, the pane beside the list of Drafts: the preview with
- * its actions, Issue and delete, what is missing, and its lines and totals as
- * of now. A line can be removed and the Draft refreshed; nothing on it can be
+ * The review of a Draft, the pane beside the list of Drafts: Issue and delete
+ * in its head, what is missing, the preview, and its lines and totals as of
+ * now. A line can be removed and the Draft refreshed; nothing on it can be
  * edited, and there is no free-text line (spec sections 5.1 and 7.2).
  */
-export function DraftPane({ id }: { id: string }) {
+export function DraftPane({ id, list, onIssued }: Pane) {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage === 'de' ? 'de' : 'en'
   const session = useQuery(api.session.me.queryOptions())
   const format = useFormat()
   const navigate = useNavigate()
-  // The list of Drafts, with the period of a started run still in the address.
-  const list = `/invoicing-run${useLocation().search}`
   const failureText = useFailureText()
   const invoice = useQuery(api.invoices.get.queryOptions({ id }, { retry: false }))
-  const [confirming, setConfirming] = useState(false)
   const issue = useMutation(
     api.invoices.issue.mutationOptions({
-      onSuccess: () => {
-        // "Send all" of the Invoicing run covers it.
-        rememberIssued([{ kind: 'invoice', id }])
-        navigate(list)
-      },
+      // "Send all" of the Invoicing run covers it.
+      onSuccess: () => rememberIssued([{ kind: 'invoice', id }]),
     }),
   )
   const remove = useMutation(
@@ -58,7 +53,8 @@ export function DraftPane({ id }: { id: string }) {
   if (invoice.isError) return <Notice tone="warning">{t('refusals.notFound')}</Notice>
   if (!invoice.data) return <p className="text-sm text-muted-foreground">{t('app.loading')}</p>
   const { data } = invoice
-  if (data.state !== 'draft') {
+  // While it is being issued, the pane stays as it is until the next one opens.
+  if (data.state !== 'draft' && !issue.isPending) {
     return (
       <>
         <h2 className="mb-3 text-lg font-semibold tracking-tight">{data.number}</h2>
@@ -88,24 +84,45 @@ export function DraftPane({ id }: { id: string }) {
     .map(({ label }) => label[language])
     .join(' / ')
   const labels = priceLabels(t, data.priceKind)
+  const title = t('invoices.draftOf', { name: data.customer.name })
 
   return (
     <>
-      <h2 className="text-lg font-semibold tracking-tight">
-        {t('invoices.draftOf', { name: data.customer.name })}
-      </h2>
-      <p className="mb-5 mt-1 text-sm text-muted-foreground">
-        {t('customers.customerNumber')} {data.customer.customerNumber} ·{' '}
-        {data.customer.customerReference && (
+      <PageHeader
+        level={2}
+        title={title}
+        details={
           <>
-            {t('customers.customerReference')} {data.customer.customerReference} ·{' '}
+            {t('customers.customerNumber')} {data.customer.customerNumber} ·{' '}
+            {data.customer.customerReference && (
+              <>
+                {t('customers.customerReference')} {data.customer.customerReference} ·{' '}
+              </>
+            )}
+            {t('invoices.billingPeriod')} {format.day(data.period.from)} –{' '}
+            {format.day(data.period.to)} · {t('invoices.taxRegime')} {data.taxRegime.name[language]}
+            {data.priceKind && <> · {t(`invoices.priceKinds.${data.priceKind}`)}</>} ·{' '}
+            {t('customers.documentLanguage')} {t(`language.${data.language}`)}
           </>
-        )}
-        {t('invoices.billingPeriod')} {format.day(data.period.from)} – {format.day(data.period.to)}{' '}
-        · {t('invoices.taxRegime')} {data.taxRegime.name[language]}
-        {data.priceKind && <> · {t(`invoices.priceKinds.${data.priceKind}`)}</>} ·{' '}
-        {t('customers.documentLanguage')} {t(`language.${data.language}`)}
-      </p>
+        }
+      >
+        <DraftActs
+          title={title}
+          customerName={data.customer.name}
+          blocked={blocked}
+          issueTitle={t('invoices.issueTitle', { name: data.customer.name })}
+          issueWarning={t('invoices.issueConfirm')}
+          issue={issue}
+          onIssue={() => issue.mutate({ id }, { onSuccess: ({ number }) => onIssued(number) })}
+          onDelete={() => remove.mutateAsync({ id })}
+        />
+      </PageHeader>
+
+      {(removeLine.isError || refresh.isError) && (
+        <div className="mb-5">
+          <Notice tone="error">{failureText(removeLine.error ?? refresh.error)}</Notice>
+        </div>
+      )}
 
       {blocked && (
         <div className="mb-5">
@@ -158,47 +175,6 @@ export function DraftPane({ id }: { id: string }) {
           </Notice>
         </div>
       )}
-
-      <Card>
-        {confirming ? (
-          <div className="space-y-3">
-            <Notice tone="warning">{t('invoices.issueConfirm')}</Notice>
-            <div className="flex flex-wrap gap-3">
-              <Button disabled={issue.isPending} onClick={() => issue.mutate({ id })}>
-                {t('invoices.issueNow')}
-              </Button>
-              <Button variant="outline" onClick={() => setConfirming(false)}>
-                {t('common.cancel')}
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-wrap gap-3">
-            <Button disabled={blocked} onClick={() => setConfirming(true)}>
-              {t('invoices.issue')}
-            </Button>
-            <Button
-              variant="outline"
-              onClick={() =>
-                deletion.ask({
-                  label: t('invoices.deleteDraft'),
-                  text: t('invoices.deleteDraftConfirm', { name: data.customer.name }),
-                  act: () => remove.mutateAsync({ id }),
-                })
-              }
-            >
-              {t('invoices.deleteDraft')}
-            </Button>
-          </div>
-        )}
-        {(issue.isError || removeLine.isError || refresh.isError) && (
-          <div className="mt-3">
-            <Notice tone="error">
-              {failureText(issue.error ?? removeLine.error ?? refresh.error)}
-            </Notice>
-          </div>
-        )}
-      </Card>
 
       <Card title={t('invoices.preview')} intro={t('invoices.previewHint')}>
         {/* Rendered anew when the Draft has changed; a phone opens it by the link. */}

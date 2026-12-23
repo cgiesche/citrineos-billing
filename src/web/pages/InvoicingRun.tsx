@@ -6,6 +6,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { Badge } from '@/components/Badge'
 import { Card, Notice } from '@/components/Card'
 import { CustomerPicker, type PickedCustomer } from '@/components/CustomerPicker'
+import { ConfirmDialog, DialogText, FormDialog } from '@/components/Dialog'
 import { DraftPane } from '@/components/DraftPane'
 import { NotLoaded } from '@/components/NotLoaded'
 import { PageHeader } from '@/components/PageHeader'
@@ -174,132 +175,134 @@ function CreateDrafts() {
   const syncProblem = sync.isError ? 'failed' : sync.data?.outcome
 
   return (
-    <Card title={t('run.title')} intro={t('run.intro')}>
-      <form
-        className="grid gap-4 sm:grid-cols-3"
-        onSubmit={(event) => {
-          event.preventDefault()
-          create.reset()
-          setSearch(period, { replace: true })
-          sync.mutate()
-        }}
-      >
-        <PeriodFields
-          fromLabel={`${t('run.period')}: ${t('common.periodFrom')}`}
-          toLabel={`${t('run.period')}: ${t('common.periodTo')}`}
-          {...period}
-          onChange={setPeriod}
-        />
-        <div className="flex items-end">
-          <Button type="submit" disabled={sync.isPending}>
-            {sync.isPending ? t('run.syncing') : t('run.start')}
-          </Button>
-        </div>
-      </form>
-
-      {started && !sync.isPending && (
-        <div className="mt-5 space-y-3 border-t pt-4">
-          <p className="text-sm font-medium">
-            {t('run.periodChosen', { from: format.day(started.from), to: format.day(started.to) })}
+    <>
+      <Card title={t('run.steps.period')} intro={t('run.intro')}>
+        <form
+          className="grid gap-4 sm:grid-cols-3"
+          onSubmit={(event) => {
+            event.preventDefault()
+            create.reset()
+            setSearch(period, { replace: true })
+            sync.mutate()
+          }}
+        >
+          <PeriodFields
+            fromLabel={`${t('run.period')}: ${t('common.periodFrom')}`}
+            toLabel={`${t('run.period')}: ${t('common.periodTo')}`}
+            {...period}
+            onChange={setPeriod}
+          />
+          <div className="flex items-end">
+            <Button type="submit" disabled={sync.isPending}>
+              {sync.isPending ? t('run.syncing') : t('run.start')}
+            </Button>
+          </div>
+        </form>
+      </Card>
+      <Card title={t('run.steps.preCheck')}>
+        {!started || sync.isPending ? (
+          <p className="text-sm text-muted-foreground">
+            {sync.isPending ? t('run.syncing') : t('run.preCheckFirst')}
           </p>
-          {syncProblem && syncProblem !== 'done' && (
-            <Notice tone="warning">
-              {t('run.syncNotDone')} {t(`run.syncOutcomes.${syncProblem}`)}
-            </Notice>
-          )}
-          {preCheck.isError && <Notice tone="error">{failureText(preCheck.error)}</Notice>}
-          {preCheck.data &&
-            (preCheck.data.items.length === 0 ? (
-              <Notice tone="success">{t('run.preCheckClean')}</Notice>
-            ) : (
+        ) : (
+          <div className="space-y-3">
+            <p className="text-sm font-medium">
+              {t('run.periodChosen', {
+                from: format.day(started.from),
+                to: format.day(started.to),
+              })}
+            </p>
+            {syncProblem && syncProblem !== 'done' && (
               <Notice tone="warning">
-                <p className="font-medium">{t('run.preCheckTitle')}</p>
-                <ul className="mt-1 list-disc space-y-1 pl-5">
-                  {preCheck.data.items.map((item) => (
-                    <PreCheckLine key={item.kind} item={item} period={started ?? period} />
-                  ))}
-                </ul>
-                <p className="mt-2">{t('run.preCheckProceed')}</p>
+                {t('run.syncNotDone')} {t(`run.syncOutcomes.${syncProblem}`)}
               </Notice>
-            ))}
-          {preCheck.data && (
-            <div className="flex flex-wrap items-center gap-3">
-              <Button
-                disabled={create.isPending || preCheck.data.drafts === 0}
-                onClick={() => create.mutate({ period: started })}
-              >
-                {preCheck.data.items.length > 0
-                  ? t('run.createDraftsAnyway')
-                  : t('run.createDrafts')}
-              </Button>
-              <p className="text-sm text-muted-foreground">
-                {preCheck.data.drafts === 0
-                  ? t('run.nothingDue')
-                  : t('run.draftsDue', { count: preCheck.data.drafts })}
-              </p>
-            </div>
-          )}
-          {create.isSuccess && (
-            <Notice tone="success">{t('run.created', { count: create.data.created })}</Notice>
-          )}
-          {create.isError && <Notice tone="error">{failureText(create.error)}</Notice>}
-        </div>
-      )}
-    </Card>
+            )}
+            {preCheck.isError && <Notice tone="error">{failureText(preCheck.error)}</Notice>}
+            {preCheck.data &&
+              (preCheck.data.items.length === 0 ? (
+                <Notice tone="success">{t('run.preCheckClean')}</Notice>
+              ) : (
+                <Notice tone="warning">
+                  <p className="font-medium">{t('run.preCheckTitle')}</p>
+                  <ul className="mt-1 list-disc space-y-1 pl-5">
+                    {preCheck.data.items.map((item) => (
+                      <PreCheckLine key={item.kind} item={item} period={started} />
+                    ))}
+                  </ul>
+                  <p className="mt-2">{t('run.preCheckProceed')}</p>
+                </Notice>
+              ))}
+            {preCheck.data && (
+              <div className="flex flex-wrap items-center gap-3">
+                <Button
+                  disabled={create.isPending || preCheck.data.drafts === 0}
+                  onClick={() => create.mutate({ period: started })}
+                >
+                  {preCheck.data.items.length > 0
+                    ? t('run.createDraftsAnyway')
+                    : t('run.createDrafts')}
+                </Button>
+                <p className="text-sm text-muted-foreground">
+                  {preCheck.data.drafts === 0
+                    ? t('run.nothingDue')
+                    : t('run.draftsDue', { count: preCheck.data.drafts })}
+                </p>
+              </div>
+            )}
+            {create.isSuccess && (
+              <Notice tone="success">{t('run.created', { count: create.data.created })}</Notice>
+            )}
+            {create.isError && <Notice tone="error">{failureText(create.error)}</Notice>}
+          </div>
+        )}
+      </Card>
+    </>
   )
 }
 
 /** The variant of the run for one Customer with a free period: its Drafts of both document types. */
-function CreateCustomerDrafts() {
+function CustomerDraftsDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { search } = useLocation()
-  const failureText = useFailureText()
   const [customer, setCustomer] = useState<PickedCustomer>()
   const [period, setPeriod] = useState(usePreviousMonth())
   const create = useMutation(
     api.invoicingRun.createDraftsForCustomer.mutationOptions({
       // The first of them opens; the others stand in the list of Drafts.
-      onSuccess: ({ drafts: [first] }) => {
-        if (first) navigate(`${paneOf(first.kind, first.id)}${search}`)
+      onSuccess: ({ drafts }) => {
+        const [first] = drafts
+        if (first) {
+          navigate(`${paneOf(first.kind, first.id)}${search}`, {
+            state:
+              drafts.length > 1
+                ? ({ act: 'created', drafts: drafts.length } satisfies Outcome)
+                : undefined,
+          })
+        }
+        onClose()
       },
     }),
   )
   return (
-    <Card title={t('run.singleTitle')} intro={t('run.singleIntro')}>
-      <form
-        className="grid gap-4 sm:grid-cols-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          if (customer) create.mutate({ customerId: customer.id, period })
-        }}
-      >
-        <CustomerPicker className="sm:col-span-2" value={customer} onChange={setCustomer} />
-        <PeriodFields
-          fromLabel={`${t('run.period')}: ${t('common.periodFrom')}`}
-          toLabel={`${t('run.period')}: ${t('common.periodTo')}`}
-          {...period}
-          onChange={setPeriod}
-        />
-        <div className="sm:col-span-2">
-          <Button type="submit" variant="outline" disabled={create.isPending || !customer}>
-            {t('run.createCustomerDrafts')}
-          </Button>
-        </div>
-        {create.isError && (
-          <div className="sm:col-span-2">
-            <Notice tone="error">{failureText(create.error)}</Notice>
-          </div>
-        )}
-        {create.data && create.data.drafts.length > 1 && (
-          <div className="sm:col-span-2">
-            <Notice tone="warning">
-              {t('invoices.severalDraftsCreated', { count: create.data.drafts.length })}
-            </Notice>
-          </div>
-        )}
-      </form>
-    </Card>
+    <FormDialog
+      title={t('run.singleTitle')}
+      submitLabel={t('run.createDrafts')}
+      pending={create.isPending}
+      disabled={!customer}
+      error={create.error}
+      onClose={onClose}
+      onSubmit={() => customer && create.mutate({ customerId: customer.id, period })}
+    >
+      <DialogText>{t('run.singleIntro')}</DialogText>
+      <CustomerPicker className="sm:col-span-2" value={customer} onChange={setCustomer} />
+      <PeriodFields
+        fromLabel={`${t('run.period')}: ${t('common.periodFrom')}`}
+        toLabel={`${t('run.period')}: ${t('common.periodTo')}`}
+        {...period}
+        onChange={setPeriod}
+      />
+    </FormDialog>
   )
 }
 
@@ -310,6 +313,37 @@ const paneOf = (kind: DocumentKind, id: string) =>
   kind === 'invoice' ? `/invoicing-run/${id}` : `/invoicing-run/charging-receipts/${id}`
 
 /**
+ * What an act of the run came to. It goes with the navigation that follows
+ * the act, so that it is gone with the next one.
+ */
+type Outcome =
+  | { act: 'issued'; number: string }
+  | { act: 'issuedAll'; issued: number; skipped: number }
+  | { act: 'created'; drafts: number }
+
+function OutcomeNotice({ outcome }: { outcome: Outcome }) {
+  const { t } = useTranslation()
+  if (outcome.act === 'issued') {
+    return <Notice tone="success">{t('run.issuedOne', { number: outcome.number })}</Notice>
+  }
+  if (outcome.act === 'created') {
+    return (
+      <Notice tone="warning">
+        {t('invoices.severalDraftsCreated', { count: outcome.drafts })}
+      </Notice>
+    )
+  }
+  return (
+    <Notice tone={outcome.skipped > 0 ? 'warning' : 'success'}>
+      {t('run.issuedAll', { issued: outcome.issued, skipped: outcome.skipped })}{' '}
+      <Link to="/documents" className="font-medium underline">
+        {t('nav.documents')}
+      </Link>
+    </Notice>
+  )
+}
+
+/**
  * Review and Issue (spec section 7.2): the Drafts of both document types as
  * one list, and the chosen Draft with its preview and actions in a pane
  * beside it, which fills the screen where there is no room for both. "Issue
@@ -318,26 +352,65 @@ const paneOf = (kind: DocumentKind, id: string) =>
 function ReviewDrafts({ selected }: { selected: { kind: DocumentKind; id: string } | undefined }) {
   const { t } = useTranslation()
   const format = useFormat()
-  const { search } = useLocation()
-  const failureText = useFailureText()
+  const { pathname, search, state } = useLocation()
+  // Beside the Draft that opened by the act, or else above the list.
+  const outcome = state && <OutcomeNotice outcome={state as Outcome} />
   const list = useQuery(api.invoicingRun.drafts.queryOptions())
   // In the order of the Customer Numbers.
   const drafts = list.data ?? []
-  const complete = drafts.filter((draft) => !draft.issueBlocked).length
+  const complete = drafts.filter((draft) => !draft.issueBlocked)
+  const at = drafts.findIndex((draft) => draft.id === selected?.id)
+  // The one below it, or after the last one the first that is still there.
+  const following = drafts[at + 1] ?? drafts.find((draft) => draft.id !== selected?.id)
+  const toList = `/invoicing-run${search}`
+  const next = following ? `${paneOf(following.kind, following.id)}${search}` : toList
+  const pane = {
+    list: toList,
+    onIssued: (number: string) =>
+      navigate(next, { state: { act: 'issued', number } satisfies Outcome }),
+  }
+  const navigate = useNavigate()
   const [confirming, setConfirming] = useState(false)
   const issueAll = useMutation(
     api.invoicingRun.issueAll.mutationOptions({
-      // "Send all" covers them.
-      onSuccess: ({ issued }) =>
+      // By the time they are issued, the list may no longer have them.
+      onMutate: () => drafts,
+      onSuccess: ({ issued, skipped }, _, covered) => {
+        // "Send all" covers them.
         rememberIssued(
-          drafts.flatMap(({ kind, id }) => (issued.includes(id) ? [{ kind, id }] : [])),
-        ),
-      onSettled: () => setConfirming(false),
+          covered.flatMap(({ kind, id }) => (issued.includes(id) ? [{ kind, id }] : [])),
+        )
+        setConfirming(false)
+        // The Draft in the pane may be none any more.
+        const gone = selected && issued.includes(selected.id)
+        navigate(gone ? toList : `${pathname}${search}`, {
+          replace: !gone,
+          state: {
+            act: 'issuedAll',
+            issued: issued.length,
+            skipped: skipped.length,
+          } satisfies Outcome,
+        })
+      },
     }),
   )
 
   return (
-    <Card title={t('run.reviewTitle')}>
+    <Card
+      title={t('run.steps.review')}
+      action={
+        <Button
+          disabled={complete.length === 0}
+          onClick={() => {
+            issueAll.reset()
+            setConfirming(true)
+          }}
+        >
+          {t('run.issueAll')}
+        </Button>
+      }
+    >
+      {outcome && !selected && <div className="mb-4">{outcome}</div>}
       <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] xl:gap-6">
         <div>
           {!list.data ? (
@@ -383,62 +456,18 @@ function ReviewDrafts({ selected }: { selected: { kind: DocumentKind; id: string
               ))}
             </ul>
           )}
-
-          <div className="mt-4 space-y-3">
-            {confirming ? (
-              <>
-                <Notice tone="warning">
-                  {t('run.issueAllConfirm', { count: complete })}
-                  {drafts.length > complete &&
-                    ` ${t('run.issueAllSkips', { count: drafts.length - complete })}`}
-                </Notice>
-                <div className="flex flex-wrap gap-3">
-                  <Button disabled={issueAll.isPending} onClick={() => issueAll.mutate()}>
-                    {t('run.issueAllNow')}
-                  </Button>
-                  <Button variant="outline" onClick={() => setConfirming(false)}>
-                    {t('common.cancel')}
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <Button
-                disabled={complete === 0}
-                onClick={() => {
-                  issueAll.reset()
-                  setConfirming(true)
-                }}
-              >
-                {t('run.issueAll')}
-              </Button>
-            )}
-            {issueAll.isSuccess && (
-              <Notice tone={issueAll.data.skipped.length > 0 ? 'warning' : 'success'}>
-                {t('run.issuedAll', {
-                  issued: issueAll.data.issued.length,
-                  skipped: issueAll.data.skipped.length,
-                })}{' '}
-                <Link to="/documents" className="font-medium underline">
-                  {t('nav.documents')}
-                </Link>
-              </Notice>
-            )}
-            {issueAll.isError && <Notice tone="error">{failureText(issueAll.error)}</Notice>}
-          </div>
         </div>
 
         {selected ? (
           <div className="fixed inset-0 z-30 overflow-y-auto bg-background p-4 xl:static xl:z-auto xl:overflow-visible xl:p-0">
             <Button asChild variant="outline" size="sm" className="mb-4 xl:hidden">
-              <Link to={`/invoicing-run${search}`}>{t('run.backToList')}</Link>
+              <Link to={toList}>{t('run.backToList')}</Link>
             </Button>
+            {outcome && <div className="mb-4">{outcome}</div>}
             {selected.kind === 'invoice' ? (
-              <DraftPane key={selected.id} id={selected.id} />
+              <DraftPane key={selected.id} id={selected.id} {...pane} />
             ) : (
-              <ChargingReceiptDetail
-                key={selected.id}
-                pane={{ id: selected.id, list: `/invoicing-run${search}` }}
-              />
+              <ChargingReceiptDetail key={selected.id} pane={{ id: selected.id, ...pane }} />
             )}
           </div>
         ) : (
@@ -447,25 +476,72 @@ function ReviewDrafts({ selected }: { selected: { kind: DocumentKind; id: string
           )
         )}
       </div>
+      {confirming && (
+        <ConfirmDialog
+          title={t('run.issueAll')}
+          submitLabel={t('run.issueAllNow')}
+          pending={issueAll.isPending}
+          error={issueAll.error}
+          onClose={() => setConfirming(false)}
+          onConfirm={() => issueAll.mutate()}
+        >
+          <ul className="space-y-1 text-sm font-medium sm:col-span-2">
+            {(['invoice', 'chargingReceipt'] as const).map((kind) => {
+              const totals = complete.flatMap((draft) =>
+                draft.kind === kind ? [draft.totalCents] : [],
+              )
+              const priced = totals.filter((total) => total !== null)
+              return (
+                totals.length > 0 && (
+                  <li key={kind} className="flex justify-between gap-4 tabular-nums">
+                    <span>{t(`run.issueAllOf.${kind}`, { count: totals.length })}</span>
+                    <span>
+                      {priced.length === 0
+                        ? t('chargingReceipts.noTotal')
+                        : format.money(priced.reduce((sum, total) => sum + total, 0))}
+                      {priced.length > 0 &&
+                        priced.length < totals.length &&
+                        ` · ${t('run.issueAllWithoutTotal', { count: totals.length - priced.length })}`}
+                    </span>
+                  </li>
+                )
+              )
+            })}
+          </ul>
+          <div className="sm:col-span-2">
+            <Notice tone="warning">
+              {t('run.issueAllConfirm', { count: complete.length })}
+              {drafts.length > complete.length &&
+                ` ${t('run.issueAllSkips', { count: drafts.length - complete.length })}`}
+            </Notice>
+          </div>
+        </ConfirmDialog>
+      )}
     </Card>
   )
 }
 
 /**
  * The Invoicing run (spec section 7): only a User starts it, there is no
- * scheduler. Drafts for a period with the pre-check, the review list with
- * the pane of the chosen Draft, and the variant for one Customer.
+ * scheduler. From top to bottom: the period, the pre-check, the review of the
+ * Drafts with the pane of the chosen one, and sending. The variant for one
+ * Customer is behind a button.
  */
 export function InvoicingRun({ selects = 'invoice' }: { selects?: DocumentKind }) {
   const { t } = useTranslation()
   const { id } = useParams()
+  const [creating, setCreating] = useState(false)
   return (
     <>
-      <PageHeader title={t('nav.invoicingRun')} />
+      <PageHeader title={t('nav.invoicingRun')}>
+        <Button variant="outline" onClick={() => setCreating(true)}>
+          {t('run.single')}
+        </Button>
+      </PageHeader>
       <CreateDrafts />
       <ReviewDrafts selected={id ? { kind: selects, id } : undefined} />
       <SendAll />
-      <CreateCustomerDrafts />
+      {creating && <CustomerDraftsDialog onClose={() => setCreating(false)} />}
     </>
   )
 }

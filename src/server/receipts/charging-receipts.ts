@@ -1105,8 +1105,8 @@ export function chargingReceiptsOf(db: Database, clock: Instance) {
      * no number. Issued for the Assignment and period of a withdrawn Charging
      * Receipt it is the replacement of that one, names it and prints so.
      */
-    async issue(id: string, user: SessionUser): Promise<void> {
-      await db.transaction(async (tx) => {
+    async issue(id: string, user: SessionUser): Promise<{ number: string }> {
+      return db.transaction(async (tx) => {
         // The copy of its Transactions does not change until the Issue is done:
         // a sync either came before, or compares with what is frozen here.
         await holdCopyForIssue(tx)
@@ -1182,6 +1182,7 @@ export function chargingReceiptsOf(db: Database, clock: Instance) {
             pdfSha256: createHash('sha256').update(pdf).digest('hex'),
           })
           .where(eq(chargingReceipts.id, id))
+        return { number }
       })
     },
 

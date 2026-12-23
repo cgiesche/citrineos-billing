@@ -1082,8 +1082,8 @@ export function invoicing(db: Database, clock: Instance) {
      * the Operator's master data and the language, renders the PDF and stores it with its
      * SHA-256 hash, all or nothing: a refused Issue uses up no number.
      */
-    async issue(id: string, user: SessionUser): Promise<void> {
-      await db.transaction(async (tx) => {
+    async issue(id: string, user: SessionUser): Promise<{ number: string }> {
+      return db.transaction(async (tx) => {
         // The copy of its Transactions does not change until the Issue is done:
         // a sync either came before, or compares with what is frozen here.
         await holdCopyForIssue(tx)
@@ -1156,6 +1156,7 @@ export function invoicing(db: Database, clock: Instance) {
             pdfSha256: createHash('sha256').update(pdf).digest('hex'),
           })
           .where(eq(invoices.id, id))
+        return { number }
       })
     },
 

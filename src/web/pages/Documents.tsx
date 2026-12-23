@@ -11,9 +11,10 @@ export function Documents() {
   const { t } = useTranslation()
   return (
     <>
-      <PageHeader title={t('nav.documents')} />
+      <PageHeader title={t('nav.documents')}>
+        <BookkeepingExport />
+      </PageHeader>
       <DocumentTable title={t('nav.documents')} empty={t('documents.empty')} />
-      <BookkeepingExport />
     </>
   )
 }

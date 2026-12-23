@@ -5,12 +5,14 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { Card, Notice } from '@/components/Card'
 import { useCostBasisMethods } from '@/components/CostBasis'
 import { DataTable } from '@/components/DataTable'
-import { Deliveries } from '@/components/Deliveries'
-import { FormDialog } from '@/components/Dialog'
+import { Deliveries, SendAct } from '@/components/Deliveries'
+import { DialogText, FormDialog } from '@/components/Dialog'
 import { Discrepancies } from '@/components/Discrepancies'
+import { DraftActs, type Pane } from '@/components/DraftActs'
 import { Facts } from '@/components/Facts'
 import { Field } from '@/components/Field'
 import { PageHeader } from '@/components/PageHeader'
+import { RowMenu } from '@/components/RowMenu'
 import { SettingsLink } from '@/components/SettingsLink'
 import { StationOfLine } from '@/components/StationOfLine'
 import { Button } from '@/components/ui/button'
@@ -21,20 +23,21 @@ import { useFormat } from '@/lib/format'
 import { rememberIssued } from '@/lib/just-issued'
 import { useFailureText } from '@/lib/refusal'
 import { receiptAddressing } from '../../shared/receipt-addressing.ts'
-import { NotFound } from './NotFound.tsx'
+import { isGone, PageNotLoaded } from './PageNotLoaded.tsx'
 
 /**
  * A Charging Receipt. As a Draft: the review with what is missing, Issue and
  * delete, the watermarked preview, and its lines as of now, each of which can
- * be removed. Issued: as frozen, with the stored PDF, and the Withdrawal,
- * its only correction. Withdrawn: the same, marked as withdrawn. There is no
- * payment status, no VAT and nothing to edit (spec sections 5.1 and 5.6).
+ * be removed. Issued: as frozen, with the stored PDF, sending, and the
+ * Withdrawal, its only correction. Withdrawn: the same, marked as withdrawn.
+ * There is no payment status, no VAT and nothing to edit (spec sections 5.1
+ * and 5.6).
  */
 export function ChargingReceiptDetail({
   pane,
 }: {
   /** As the pane beside the list of Drafts of the Invoicing run, which is where it leads back to. */
-  pane?: { id: string; list: string }
+  pane?: Pane
 } = {}) {
   const params = useParams()
   const id = pane?.id ?? params.id ?? ''
@@ -45,18 +48,13 @@ export function ChargingReceiptDetail({
   const failureText = useFailureText()
   const { nameOf } = useCostBasisMethods()
   const receipt = useQuery(api.chargingReceipts.get.queryOptions({ id }, { retry: false }))
-  const [confirming, setConfirming] = useState(false)
   const customerPage = `/customers/${receipt.data?.customerId ?? ''}`
   // Where the Draft is left for once it is gone.
   const after = pane?.list ?? `${customerPage}/documents`
   const issue = useMutation(
     api.chargingReceipts.issue.mutationOptions({
-      onSuccess: () => {
-        if (!pane) return
-        // "Send all" of the Invoicing run covers it.
-        rememberIssued([{ kind: 'chargingReceipt', id }])
-        navigate(pane.list)
-      },
+      // "Send all" of the Invoicing run covers it.
+      onSuccess: () => pane && rememberIssued([{ kind: 'chargingReceipt', id }]),
     }),
   )
   const remove = useMutation(
@@ -73,12 +71,11 @@ export function ChargingReceiptDetail({
 
   // Once deleted, the Draft is gone before the browser has left this page.
   if (remove.isSuccess || removeLine.data?.draftDeleted || (pane && issue.isSuccess)) return null
-  if (receipt.isError) {
-    return pane ? <Notice tone="warning">{t('refusals.notFound')}</Notice> : <NotFound />
-  }
-  if (!receipt.data) return <p className="text-sm text-muted-foreground">{t('app.loading')}</p>
+  if (pane && isGone(receipt)) return <Notice tone="warning">{t('refusals.notFound')}</Notice>
+  if (!receipt.data || isGone(receipt)) return <PageNotLoaded query={receipt} />
   const { data } = receipt
-  const isDraft = data.state === 'draft'
+  // While it is being issued, the pane stays as it is until the next one opens.
+  const isDraft = data.state === 'draft' || (pane !== undefined && issue.isPending)
   const addressing = receiptAddressing({ ...data, issuer: data.operator })
   const blocked = data.issueBlockedBy.length > 0
   /** The Draft goes with its last line, so that one is asked about. */
@@ -122,18 +119,27 @@ export function ChargingReceiptDetail({
 
   return (
     <>
-      {pane ? (
-        <div className="mb-5">
-          <h2 className="text-lg font-semibold tracking-tight">{title}</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{identity}</p>
-        </div>
-      ) : (
-        <PageHeader
-          title={title}
-          back={{ to: '/documents', label: t('nav.documents') }}
-          details={identity}
-        >
-          {!isDraft && (
+      <PageHeader
+        title={title}
+        level={pane ? 2 : 1}
+        back={pane ? undefined : { to: '/documents', label: t('nav.documents') }}
+        details={identity}
+      >
+        {isDraft ? (
+          <DraftActs
+            title={title}
+            customerName={data.customer.name}
+            blocked={blocked}
+            issueTitle={t('chargingReceipts.issueTitle', { name: data.customer.name })}
+            issueWarning={t('chargingReceipts.issueConfirm')}
+            issue={issue}
+            onIssue={() =>
+              issue.mutate({ id }, { onSuccess: ({ number }) => pane?.onIssued(number) })
+            }
+            onDelete={() => remove.mutateAsync({ id })}
+          />
+        ) : (
+          <>
             <Button asChild variant="outline">
               <a
                 href={`/files/charging-receipts/${data.id}/charging-receipt.pdf`}
@@ -143,8 +149,16 @@ export function ChargingReceiptDetail({
                 {t('invoices.openPdf')}
               </a>
             </Button>
-          )}
-        </PageHeader>
+            <SendAct document={{ kind: 'chargingReceipt', id }} number={data.number ?? ''} />
+            {data.state === 'issued' && <Withdraw id={id} number={data.number ?? ''} />}
+          </>
+        )}
+      </PageHeader>
+
+      {(removeLine.isError || refresh.isError) && (
+        <div className="mb-5">
+          <Notice tone="error">{failureText(removeLine.error ?? refresh.error)}</Notice>
+        </div>
       )}
 
       {data.withdrawal && (
@@ -302,49 +316,6 @@ export function ChargingReceiptDetail({
             },
           ]}
         />
-
-        {isDraft && (
-          <div className="mt-4">
-            {confirming ? (
-              <div className="space-y-3">
-                <Notice tone="warning">{t('chargingReceipts.issueConfirm')}</Notice>
-                <div className="flex flex-wrap gap-3">
-                  <Button disabled={issue.isPending} onClick={() => issue.mutate({ id })}>
-                    {t('invoices.issueNow')}
-                  </Button>
-                  <Button variant="outline" onClick={() => setConfirming(false)}>
-                    {t('common.cancel')}
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex flex-wrap gap-3">
-                <Button disabled={blocked} onClick={() => setConfirming(true)}>
-                  {t('invoices.issue')}
-                </Button>
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    deletion.ask({
-                      label: t('invoices.deleteDraft'),
-                      text: t('invoices.deleteDraftConfirm', { name: data.customer.name }),
-                      act: () => remove.mutateAsync({ id }),
-                    })
-                  }
-                >
-                  {t('invoices.deleteDraft')}
-                </Button>
-              </div>
-            )}
-            {(issue.isError || removeLine.isError || refresh.isError) && (
-              <div className="mt-3">
-                <Notice tone="error">
-                  {failureText(issue.error ?? removeLine.error ?? refresh.error)}
-                </Notice>
-              </div>
-            )}
-          </div>
-        )}
       </Card>
 
       {isDraft && (
@@ -367,13 +338,10 @@ export function ChargingReceiptDetail({
       {!isDraft && (
         <Deliveries
           document={{ kind: 'chargingReceipt', id: data.id }}
-          number={data.number ?? ''}
           pdfPath={`/files/charging-receipts/${data.id}/charging-receipt.pdf`}
         />
       )}
       <Discrepancies discrepancies={data.discrepancies} />
-
-      {data.state === 'issued' && <Withdraw id={data.id} />}
 
       <DataTable
         title={t('invoices.lines')}
@@ -471,17 +439,29 @@ export function ChargingReceiptDetail({
 }
 
 /** Withdrawing: a mandatory reason and a warning. No document comes of it. */
-function Withdraw({ id }: { id: string }) {
+function Withdraw({ id, number }: { id: string; number: string }) {
   const { t } = useTranslation()
   const [asking, setAsking] = useState(false)
   const [reason, setReason] = useState('')
   const withdraw = useMutation(api.chargingReceipts.withdraw.mutationOptions())
 
   return (
-    <Card title={t('chargingReceipts.withdraw.title')} intro={t('chargingReceipts.withdraw.intro')}>
-      <Button variant="outline" onClick={() => setAsking(true)}>
-        {t('chargingReceipts.withdraw.action')}
-      </Button>
+    <>
+      <RowMenu
+        inHeader
+        of={number}
+        items={[
+          {
+            label: t('chargingReceipts.withdraw.action'),
+            destructive: true,
+            onSelect: () => {
+              withdraw.reset()
+              setReason('')
+              setAsking(true)
+            },
+          },
+        ]}
+      />
       {asking && (
         <FormDialog
           title={t('chargingReceipts.withdraw.title')}
@@ -493,6 +473,7 @@ function Withdraw({ id }: { id: string }) {
           onClose={() => setAsking(false)}
           onSubmit={() => withdraw.mutate({ id, reason })}
         >
+          <DialogText>{t('chargingReceipts.withdraw.intro')}</DialogText>
           <div className="space-y-3 sm:col-span-2">
             <Notice tone="warning">{t('chargingReceipts.withdraw.confirm')}</Notice>
           </div>
@@ -513,6 +494,6 @@ function Withdraw({ id }: { id: string }) {
           </Field>
         </FormDialog>
       )}
-    </Card>
+    </>
   )
 }

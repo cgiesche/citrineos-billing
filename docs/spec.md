@@ -678,7 +678,7 @@ Tickets: [Web UI look and feel](https://github.com/cgiesche/citrineos-billing/is
 - **Unassigned list**: grouped by Authorization (label, token value, Transaction count, total kWh, first and last use) with "assign" and "exempt". The "assign" dialog also edits the Label. Transactions without an Authorization appear in the same list grouped by raw token value, with a hint that they can only be dismissed and that creating the Authorization in CitrineOS fixes future ones.
 - **Customers**: a table showing the Customer Number, which the search also matches; a detail page with key figures (current Assignments, open Invoices, open amount, last document) above four tabs: the Assignments as a table (Authorization label and token, period, Billing Mode, Tariff or Cost Basis; ended ones greyed), the Customer's documents, the Customer's Transactions, and the master data (Customer Number included, read-only). A new Customer is entered on a page of its own.
 - **Assignment**: a page of its own, reached from the Customer: period, Billing Mode, and the Tariff or, for receipt-only, the Cost Basis by period, the household prices, vehicle reference and employer, and the Charging Receipts of this Assignment.
-- **Invoicing run**: the pre-check as a warning banner, the Drafts as a list, the PDF preview with its actions in a pane beside the list (full screen on a phone).
+- **Invoicing run**: the pre-check as a warning banner, the Drafts as a list, the PDF preview in a pane beside the list, with the actions in the head of the pane (full screen on a phone).
 - **Documents**: one table with filter tabs (all, Invoices, Charging Receipts, open); cancelled and withdrawn documents greyed. The Bookkeeping Export starts here.
 
 ### 14.2 Screens not prototyped
