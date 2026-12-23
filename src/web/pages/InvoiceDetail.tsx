@@ -6,10 +6,11 @@ import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
 import { Deliveries } from '@/components/Deliveries'
 import { Discrepancies } from '@/components/Discrepancies'
+import { Facts } from '@/components/Facts'
 import { Field } from '@/components/Field'
 import { useInvoiceStatusText } from '@/components/InvoiceList'
 import { InvoiceTotals, priceLabels } from '@/components/InvoiceTotals'
-import { PageTitle } from '@/components/PageTitle'
+import { PageHeader } from '@/components/PageHeader'
 import { StationOfLine } from '@/components/StationOfLine'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -37,7 +38,10 @@ export function InvoiceDetail() {
   if (data.state === 'draft') {
     return (
       <>
-        <PageTitle>{t('invoices.draftOf', { name: data.customer.name })}</PageTitle>
+        <PageHeader
+          title={t('invoices.draftOf', { name: data.customer.name })}
+          back={{ to: '/documents', label: t('nav.documents') }}
+        />
         <Button asChild variant="outline">
           <Link to={`/invoicing-run/${data.id}`}>{t('invoices.review')}</Link>
         </Button>
@@ -50,16 +54,26 @@ export function InvoiceDetail() {
 
   return (
     <>
-      <PageTitle>
-        {isCancellation ? cancellationInvoice : t('invoices.invoice')} {data.number}
-      </PageTitle>
-      <p className="-mt-3 mb-5 text-sm text-muted-foreground">
-        <Link to={`/customers/${data.customerId}`} className="underline">
-          {data.customer.name}
-        </Link>{' '}
-        · {t('customers.customerNumber')} {data.customer.customerNumber} ·{' '}
-        {t('invoices.billingPeriod')} {format.day(data.period.from)} – {format.day(data.period.to)}
-      </p>
+      <PageHeader
+        title={`${isCancellation ? cancellationInvoice : t('invoices.invoice')} ${data.number}`}
+        back={{ to: '/documents', label: t('nav.documents') }}
+        details={
+          <>
+            <Link to={`/customers/${data.customerId}`} className="underline">
+              {data.customer.name}
+            </Link>{' '}
+            · {t('customers.customerNumber')} {data.customer.customerNumber} ·{' '}
+            {t('invoices.billingPeriod')} {format.day(data.period.from)} –{' '}
+            {format.day(data.period.to)}
+          </>
+        }
+      >
+        <Button asChild variant="outline">
+          <a href={`/files/invoices/${data.id}/invoice.pdf`} target="_blank" rel="noreferrer">
+            {t('invoices.openPdf')}
+          </a>
+        </Button>
+      </PageHeader>
 
       {data.cancelledBy && (
         <div className="mb-5">
@@ -82,97 +96,95 @@ export function InvoiceDetail() {
       )}
 
       <Card>
-        <dl className="grid max-w-xl grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
-          <dt className="text-muted-foreground">{t('invoices.invoiceDate')}</dt>
-          <dd>{data.issuedOn ? format.day(data.issuedOn) : '–'}</dd>
-          <dt className="text-muted-foreground">
-            {isCancellation ? t('invoices.cancelledByUser') : t('invoices.issuedByUser')}
-          </dt>
-          <dd>
-            {data.issuedBy ?? '–'}
-            {data.issuedAt && `, ${format.time(data.issuedAt)}`}
-          </dd>
-          <dt className="text-muted-foreground">{t('customers.documentLanguage')}</dt>
-          <dd>{t(`language.${data.language}`)}</dd>
-          <dt className="text-muted-foreground">{t('invoices.status.label')}</dt>
-          <dd className={data.payment?.overdue ? 'font-medium text-destructive' : undefined}>
-            {statusText(data)}
-          </dd>
-          {data.dueOn && !isCancellation && (
-            <>
-              <dt className="text-muted-foreground">{t('invoices.dueOn')}</dt>
-              <dd>{format.day(data.dueOn)}</dd>
-            </>
-          )}
-          {data.cancels && (
-            <>
-              <dt className="text-muted-foreground">{t('invoices.cancels')}</dt>
-              <dd>
-                {/* A purged Invoice is named, with nothing to open. */}
-                {data.cancels.id ? (
-                  <Link to={`/documents/${data.cancels.id}`} className="underline">
-                    {data.cancels.number}
-                  </Link>
-                ) : (
-                  data.cancels.number
-                )}{' '}
-                ({format.day(data.cancels.issuedOn)})
-              </dd>
-              <dt className="text-muted-foreground">{t('invoices.cancellationReason')}</dt>
-              <dd>{data.cancellationReason}</dd>
-            </>
-          )}
-        </dl>
-        <Button asChild variant="outline" className="mt-4">
-          <a href={`/files/invoices/${data.id}/invoice.pdf`} target="_blank" rel="noreferrer">
-            {t('invoices.openPdf')}
-          </a>
-        </Button>
+        <Facts
+          facts={[
+            {
+              label: t('invoices.invoiceDate'),
+              value: data.issuedOn ? format.day(data.issuedOn) : '–',
+            },
+            {
+              label: isCancellation ? t('invoices.cancelledByUser') : t('invoices.issuedByUser'),
+              value: `${data.issuedBy ?? '–'}${data.issuedAt ? `, ${format.time(data.issuedAt)}` : ''}`,
+            },
+            { label: t('customers.documentLanguage'), value: t(`language.${data.language}`) },
+            {
+              label: t('invoices.status.label'),
+              value: (
+                <span
+                  className={data.payment?.overdue ? 'font-medium text-destructive' : undefined}
+                >
+                  {statusText(data)}
+                </span>
+              ),
+            },
+            data.dueOn &&
+              !isCancellation && { label: t('invoices.dueOn'), value: format.day(data.dueOn) },
+            data.cancels && {
+              label: t('invoices.cancels'),
+              value: (
+                <>
+                  {/* A purged Invoice is named, with nothing to open. */}
+                  {data.cancels.id ? (
+                    <Link to={`/documents/${data.cancels.id}`} className="underline">
+                      {data.cancels.number}
+                    </Link>
+                  ) : (
+                    data.cancels.number
+                  )}{' '}
+                  ({format.day(data.cancels.issuedOn)})
+                </>
+              ),
+            },
+            data.cancels && {
+              label: t('invoices.cancellationReason'),
+              value: data.cancellationReason,
+            },
+          ]}
+        />
       </Card>
 
       <Discrepancies discrepancies={data.discrepancies} />
 
-      <Card title={t('invoices.lines')}>
-        <DataTable
-          empty={t('common.none')}
-          columns={[
-            { label: t('transactions.position'), align: 'right' },
-            { label: t('transactions.start') },
-            { label: t('transactions.end') },
-            { label: t('transactions.station') },
-            { label: t('transactions.authorization') },
-            { label: t('transactions.quantity'), align: 'right' },
-            {
-              label: labels.unitPrice,
-              align: 'right',
-            },
-            ...(withFlatFee
-              ? [
-                  {
-                    label: labels.flatFee,
-                    align: 'right' as const,
-                  },
-                ]
-              : []),
-            { label: labels.amount, align: 'right' },
-          ]}
-          rows={data.lines.map((line, index) => ({
-            key: line.transactionId,
-            cells: [
-              index + 1,
-              format.time(line.startedAt),
-              line.endedAt ? format.time(line.endedAt) : '–',
-              <StationOfLine key="station" line={line} />,
-              line.label,
-              line.quantity === null ? '–' : format.kwh(line.quantity),
-              line.unitPrice === null ? '–' : format.price(line.unitPrice),
-              ...(withFlatFee ? [line.flatFeeCents ? format.money(line.flatFeeCents) : '–'] : []),
-              line.amountCents === null ? '–' : format.money(line.amountCents),
-            ],
-          }))}
-        />
-        <InvoiceTotals totals={data.totals} priceKind={data.priceKind} />
-      </Card>
+      <DataTable
+        title={t('invoices.lines')}
+        footer={<InvoiceTotals totals={data.totals} priceKind={data.priceKind} />}
+        empty={t('common.none')}
+        columns={[
+          { label: t('transactions.position'), align: 'right' },
+          { label: t('transactions.start') },
+          { label: t('transactions.end') },
+          { label: t('transactions.station') },
+          { label: t('transactions.authorization') },
+          { label: t('transactions.quantity'), align: 'right' },
+          {
+            label: labels.unitPrice,
+            align: 'right',
+          },
+          ...(withFlatFee
+            ? [
+                {
+                  label: labels.flatFee,
+                  align: 'right' as const,
+                },
+              ]
+            : []),
+          { label: labels.amount, align: 'right' },
+        ]}
+        rows={data.lines.map((line, index) => ({
+          key: line.transactionId,
+          cells: [
+            index + 1,
+            format.time(line.startedAt),
+            line.endedAt ? format.time(line.endedAt) : '–',
+            <StationOfLine key="station" line={line} />,
+            line.label,
+            line.quantity === null ? '–' : format.kwh(line.quantity),
+            line.unitPrice === null ? '–' : format.price(line.unitPrice),
+            ...(withFlatFee ? [line.flatFeeCents ? format.money(line.flatFeeCents) : '–'] : []),
+            line.amountCents === null ? '–' : format.money(line.amountCents),
+          ],
+        }))}
+      />
 
       <Deliveries
         document={{ kind: 'invoice', id: data.id }}

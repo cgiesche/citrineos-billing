@@ -5,7 +5,7 @@ import { Link, useNavigate } from 'react-router'
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
 import { Field } from '@/components/Field'
-import { PageTitle } from '@/components/PageTitle'
+import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
@@ -30,38 +30,35 @@ export function Tariffs() {
 
   return (
     <>
-      <PageTitle>{t('nav.tariffs')}</PageTitle>
-      <Card intro={t('tariffs.intro')}>
-        <DataTable
-          empty={tariffs.isPending ? t('app.loading') : t('tariffs.empty')}
-          columns={[
-            { label: t('tariffs.name') },
-            { label: t('tariffs.priceKind') },
-            { label: t('tariffs.status') },
-            { label: t('tariffs.currentPrice'), align: 'right' },
-            { label: t('tariffs.currentFlatFee'), align: 'right' },
-          ]}
-          rows={(tariffs.data ?? []).map((tariff) => ({
-            key: tariff.id,
-            muted: tariff.archived,
-            cells: [
-              <Link key="name" to={`/tariffs/${tariff.id}`} className="font-medium underline">
-                {tariff.name}
-              </Link>,
-              t(`tariffs.priceKinds.${tariff.priceKind}`),
-              tariff.isDefault
-                ? t('tariffs.default')
-                : tariff.archived
-                  ? t('tariffs.archived')
-                  : '',
-              tariff.current ? format.price(tariff.current.energyPrice) : t('tariffs.noPrice'),
-              tariff.current && tariff.current.flatFeeCents > 0
-                ? format.money(tariff.current.flatFeeCents)
-                : '–',
-            ],
-          }))}
-        />
-      </Card>
+      <PageHeader title={t('nav.tariffs')} />
+      <DataTable
+        title={t('nav.tariffs')}
+        intro={t('tariffs.intro')}
+        query={tariffs}
+        empty={t('tariffs.empty')}
+        columns={[
+          { label: t('tariffs.name') },
+          { label: t('tariffs.priceKind') },
+          { label: t('tariffs.status') },
+          { label: t('tariffs.currentPrice'), align: 'right' },
+          { label: t('tariffs.currentFlatFee'), align: 'right' },
+        ]}
+        rows={(tariffs.data ?? []).map((tariff) => ({
+          key: tariff.id,
+          muted: tariff.archived,
+          cells: [
+            <Link key="name" to={`/tariffs/${tariff.id}`} className="font-medium underline">
+              {tariff.name}
+            </Link>,
+            t(`tariffs.priceKinds.${tariff.priceKind}`),
+            tariff.isDefault ? t('tariffs.default') : tariff.archived ? t('tariffs.archived') : '',
+            tariff.current ? format.price(tariff.current.energyPrice) : t('tariffs.noPrice'),
+            tariff.current && tariff.current.flatFeeCents > 0
+              ? format.money(tariff.current.flatFeeCents)
+              : '–',
+          ],
+        }))}
+      />
       <Card title={t('tariffs.new')}>
         <form
           className="grid gap-4 sm:grid-cols-2"

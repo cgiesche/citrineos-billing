@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { Card, Notice } from '@/components/Card'
-import { Dialog } from '@/components/Dialog'
+import { ConfirmDialog, DialogText } from '@/components/Dialog'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
@@ -63,7 +63,6 @@ export function CustomerRemoval({ customer }: { customer: Customer }) {
   const { t } = useTranslation()
   const format = useFormat()
   const navigate = useNavigate()
-  const failureText = useFailureText()
   const [confirming, setConfirming] = useState(false)
   const remove = useMutation(
     api.customers.delete.mutationOptions({ onSuccess: () => navigate('/customers') }),
@@ -126,29 +125,21 @@ export function CustomerRemoval({ customer }: { customer: Customer }) {
         {deleting ? t('removal.delete') : t('removal.archive')}
       </Button>
       {confirming && (
-        <Dialog
+        <ConfirmDialog
           title={deleting ? t('removal.deleteTitle') : t('removal.archiveTitle')}
+          submitLabel={deleting ? t('removal.delete') : t('removal.archive')}
+          destructive={deleting}
+          pending={act.isPending}
+          error={act.error}
           onClose={() => setConfirming(false)}
+          onConfirm={() => act.mutate({ id: customer.id })}
         >
-          <p className="mb-4 text-sm text-muted-foreground">
+          <DialogText>
             {deleting
               ? t('removal.deleteConfirm', { name: customer.name })
               : t('removal.archiveConfirm', { name: customer.name })}
-          </p>
-          <div className="flex gap-2">
-            <Button disabled={act.isPending} onClick={() => act.mutate({ id: customer.id })}>
-              {deleting ? t('removal.delete') : t('removal.archive')}
-            </Button>
-            <Button variant="outline" disabled={act.isPending} onClick={() => setConfirming(false)}>
-              {t('common.cancel')}
-            </Button>
-          </div>
-          {act.isError && (
-            <div className="mt-4">
-              <Notice tone="error">{failureText(act.error)}</Notice>
-            </div>
-          )}
-        </Dialog>
+          </DialogText>
+        </ConfirmDialog>
       )}
     </Card>
   )

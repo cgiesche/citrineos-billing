@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
-import { Card } from '@/components/Card'
 import { DocumentList } from '@/components/DocumentList'
+import { PageHeader } from '@/components/PageHeader'
 import { UnassignedList } from '@/components/UnassignedList'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/api'
@@ -29,8 +29,8 @@ const tiles = [
  */
 function Tile({ label, count, to }: { label: string; count: number | undefined; to: string }) {
   const className = cn(
-    'flex flex-col rounded-lg border bg-background p-4 hover:bg-accent',
-    count !== undefined && count > 0 && 'border-amber-300 bg-amber-50 hover:bg-amber-100',
+    'flex flex-col rounded-lg border bg-background p-4 text-foreground hover:bg-accent',
+    count !== undefined && count > 0 && 'border-amber-600/60 bg-amber-50 hover:bg-amber-100',
   )
   const content = (
     <>
@@ -61,12 +61,11 @@ export function Overview() {
   const counts = overview.data?.counts
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('nav.overview')}</h1>
+      <PageHeader title={t('nav.overview')}>
         <Button asChild>
           <Link to="/invoicing-run">{t('run.createDrafts')}</Link>
         </Button>
-      </div>
+      </PageHeader>
       <ul
         aria-label={t('overview.tilesLabel')}
         className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5"
@@ -86,17 +85,19 @@ export function Overview() {
       <div id="unassigned" className="scroll-mt-4">
         <UnassignedList />
       </div>
-      <Card title={t('overview.recentlyIssued')}>
-        <DocumentList
-          documents={overview.data?.recentlyIssued ?? []}
-          empty={overview.isPending ? t('app.loading') : t('documents.empty')}
-        />
-        <p className="mt-4 text-sm">
-          <Link to="/documents" className="font-medium underline">
-            {t('overview.allDocuments')}
-          </Link>
-        </p>
-      </Card>
+      <DocumentList
+        title={t('overview.recentlyIssued')}
+        query={overview}
+        documents={overview.data?.recentlyIssued ?? []}
+        empty={t('documents.empty')}
+        footer={
+          <p className="text-sm">
+            <Link to="/documents" className="font-medium underline">
+              {t('overview.allDocuments')}
+            </Link>
+          </p>
+        }
+      />
     </>
   )
 }

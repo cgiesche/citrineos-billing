@@ -5,7 +5,7 @@ import { AddressFields } from '@/components/AddressFields'
 import { Card, Notice } from '@/components/Card'
 import { EmailSettings } from '@/components/EmailSettings'
 import { Field } from '@/components/Field'
-import { PageTitle } from '@/components/PageTitle'
+import { PageHeader } from '@/components/PageHeader'
 import { PurgeListCard, RetentionHorizonCard, UserListCard } from '@/components/Retention'
 import { ReferenceValuesCard, TaxRegimeCard } from '@/components/TaxSettings'
 import { Button } from '@/components/ui/button'
@@ -60,7 +60,7 @@ export function Settings() {
   const loading = <p className="text-sm text-muted-foreground">{t('app.loading')}</p>
   return (
     <>
-      <PageTitle>{t('nav.settings')}</PageTitle>
+      <PageHeader title={t('nav.settings')} />
       {operator.data ? (
         <>
           <MasterDataForm initial={operator.data} />

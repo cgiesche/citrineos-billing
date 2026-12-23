@@ -3,10 +3,12 @@ import type { inferOutput } from '@trpc/tanstack-react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router'
+import { Badge } from '@/components/Badge'
 import { Card, Notice } from '@/components/Card'
 import { DraftPane } from '@/components/DraftPane'
 import { Field } from '@/components/Field'
-import { PageTitle } from '@/components/PageTitle'
+import { NotLoaded } from '@/components/NotLoaded'
+import { PageHeader } from '@/components/PageHeader'
 import { PeriodFields } from '@/components/PeriodFields'
 import { SendAll } from '@/components/SendAll'
 import { Button } from '@/components/ui/button'
@@ -315,16 +317,7 @@ function CreateCustomerDrafts() {
   )
 }
 
-const badge =
-  'rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900'
-
 type DocumentKind = 'invoice' | 'chargingReceipt'
-
-/** The colour of a document type, by which the two are told apart at a glance. */
-const kindBadge: Record<DocumentKind, string> = {
-  invoice: 'border-sky-300 bg-sky-50 text-sky-900',
-  chargingReceipt: 'border-violet-300 bg-violet-50 text-violet-900',
-}
 
 /** Where the pane of a Draft is, within the Invoicing run. */
 const paneOf = (kind: DocumentKind, id: string) =>
@@ -361,51 +354,42 @@ function ReviewDrafts({ selected }: { selected: { kind: DocumentKind; id: string
     <Card title={t('run.reviewTitle')}>
       <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] xl:gap-6">
         <div>
-          {drafts.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {list.isPending ? t('app.loading') : t('invoices.noDrafts')}
-            </p>
+          {!list.data ? (
+            <NotLoaded query={list} />
+          ) : drafts.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{t('invoices.noDrafts')}</p>
           ) : (
-            <ul className="divide-y rounded-md border">
+            <ul className="divide-y overflow-hidden rounded-md border">
               {drafts.map((draft) => (
                 <li key={draft.id}>
                   <Link
                     to={`${paneOf(draft.kind, draft.id)}${search}`}
                     aria-current={draft.id === selected?.id ? 'true' : undefined}
                     className={cn(
-                      'block px-3 py-2 text-sm hover:bg-accent',
-                      draft.id === selected?.id && 'bg-accent',
+                      'block px-3 py-2 text-sm text-foreground hover:bg-accent',
+                      draft.id === selected?.id && 'bg-selected hover:bg-selected',
                     )}
                   >
                     <span className="flex justify-between gap-3 font-medium">
                       <span className="min-w-0 truncate">
                         {draft.customerName} ({draft.customerNumber})
                       </span>
-                      <span className="whitespace-nowrap">
+                      <span className="whitespace-nowrap tabular-nums">
                         {/* A Charging Receipt with quantity only has no money total. */}
                         {draft.totalCents === null ? '–' : format.money(draft.totalCents)}
                       </span>
                     </span>
                     <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                      <span
-                        className={cn(
-                          'rounded-md border px-1.5 py-0.5 font-medium',
-                          kindBadge[draft.kind],
-                        )}
-                      >
-                        {t(`run.kinds.${draft.kind}`)}
-                      </span>
+                      <Badge tone={draft.kind}>{t(`run.kinds.${draft.kind}`)}</Badge>
                       {format.day(draft.period.from)} – {format.day(draft.period.to)}
                       {draft.vehicleReference && <span>{draft.vehicleReference}</span>}
                       {draft.priceKind && (
-                        <span className="rounded-md border px-1.5 py-0.5 font-medium">
-                          {t(`invoices.priceKinds.${draft.priceKind}`)}
-                        </span>
+                        <Badge>{t(`invoices.priceKinds.${draft.priceKind}`)}</Badge>
                       )}
                       {draft.blockedLine ? (
-                        <span className={badge}>{t('invoices.blockedLine')}</span>
+                        <Badge tone="warning">{t('invoices.blockedLine')}</Badge>
                       ) : (
-                        draft.issueBlocked && <span className={badge}>{t('run.missingData')}</span>
+                        draft.issueBlocked && <Badge tone="warning">{t('run.missingData')}</Badge>
                       )}
                     </span>
                   </Link>
@@ -491,7 +475,7 @@ export function InvoicingRun({ selects = 'invoice' }: { selects?: DocumentKind }
   const { id } = useParams()
   return (
     <>
-      <PageTitle>{t('nav.invoicingRun')}</PageTitle>
+      <PageHeader title={t('nav.invoicingRun')} />
       <CreateDrafts />
       <ReviewDrafts selected={id ? { kind: selects, id } : undefined} />
       <SendAll />

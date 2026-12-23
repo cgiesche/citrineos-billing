@@ -3,11 +3,12 @@ import { RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router'
-import { Card, Notice } from '@/components/Card'
+import { Badge } from '@/components/Badge'
+import { Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
-import { Dialog } from '@/components/Dialog'
+import { ConfirmDialog, DialogText, FormDialog } from '@/components/Dialog'
 import { Field } from '@/components/Field'
-import { PageTitle } from '@/components/PageTitle'
+import { PageHeader } from '@/components/PageHeader'
 import { StationOfLine } from '@/components/StationOfLine'
 import { useSyncNow } from '@/components/SyncStatus'
 import { Button } from '@/components/ui/button'
@@ -60,17 +61,40 @@ export function Transactions() {
   const [dismissing, setDismissing] = useState<string>()
   const [releasing, setReleasing] = useState<{ id: string; quantityWh: number }>()
 
+  const shows = (each: TransactionCondition) =>
+    transactions.data?.some((transaction) => transaction.condition === each)
+  const hints = [
+    shows('notPriceable') && ('notPriceableHint' as const),
+    shows('ofArchivedCustomer') && ('ofArchivedCustomerHint' as const),
+    shows('held') && ('heldHint' as const),
+  ].filter((hint) => hint !== false && hint !== undefined)
+  const menuOf = (transaction: {
+    id: string
+    startedAt: string
+    condition: TransactionCondition
+  }) => {
+    const item =
+      transaction.condition === 'dismissed'
+        ? {
+            label: t('transactions.restore'),
+            disabled: restore.isPending,
+            onSelect: () => restore.mutate({ id: transaction.id }),
+          }
+        : dismissable.includes(transaction.condition)
+          ? { label: t('transactions.dismiss'), onSelect: () => setDismissing(transaction.id) }
+          : undefined
+    return item && { of: format.time(transaction.startedAt), items: [item] }
+  }
+
   return (
     <>
-      <PageTitle>{t('nav.transactions')}</PageTitle>
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <Button onClick={() => sync.mutate()} disabled={sync.isPending}>
+      <PageHeader title={t('nav.transactions')}>
+        <Button variant="outline" onClick={() => sync.mutate()} disabled={sync.isPending}>
           <RefreshCw className={sync.isPending ? 'animate-spin' : undefined} />
           {sync.isPending ? t('sync.running') : t('sync.run')}
         </Button>
-        <p className="text-sm text-muted-foreground">{t('transactions.intro')}</p>
-      </div>
-      <div className="mb-5 space-y-2">
+      </PageHeader>
+      <div className="mb-5 space-y-2 empty:hidden">
         {sync.isError && <Notice tone="error">{failureText(sync.error)}</Notice>}
         {sync.isSuccess && (
           <Notice tone="success">
@@ -86,9 +110,12 @@ export function Transactions() {
           <Notice tone="error">{failureText(restoreCustomer.error)}</Notice>
         )}
       </div>
-      <Card>
-        <div className="mb-4 max-w-xs">
-          <Field label={t('transactions.condition')}>
+      <DataTable
+        title={t('nav.transactions')}
+        intro={t('transactions.intro')}
+        query={transactions}
+        filters={
+          <Field label={t('transactions.condition')} className="w-full max-w-xs">
             {(id) => (
               <Select
                 id={id}
@@ -108,146 +135,124 @@ export function Transactions() {
               </Select>
             )}
           </Field>
-        </div>
-        <DataTable
-          empty={
-            transactions.isPending
-              ? t('app.loading')
-              : condition
-                ? t('transactions.emptyFilter')
-                : t('transactions.empty')
+        }
+        empty={t('transactions.empty')}
+        narrowed={
+          condition && {
+            empty: t('transactions.emptyFilter'),
+            onReset: () => setCondition(undefined),
           }
-          columns={[
-            { label: t('transactions.start') },
-            { label: t('transactions.end') },
-            { label: t('transactions.station') },
-            { label: t('transactions.authorization') },
-            { label: t('transactions.customer') },
-            { label: t('transactions.meterStart'), align: 'right' },
-            { label: t('transactions.meterStop'), align: 'right' },
-            { label: t('transactions.quantity'), align: 'right' },
-            { label: t('transactions.condition') },
-            { label: '' },
-          ]}
-          rows={(transactions.data ?? []).map((transaction) => ({
-            key: transaction.id,
-            muted: transaction.condition === 'dismissed',
-            cells: [
-              format.time(transaction.startedAt),
-              transaction.endedAt ? format.time(transaction.endedAt) : '–',
-              <StationOfLine key="station" line={transaction} />,
-              transaction.label ?? transaction.rawToken ?? t('transactions.noAuthorization'),
-              transaction.customer ? (
-                <Link
-                  key="customer"
-                  to={`/customers/${transaction.customer.id}`}
-                  className="underline"
-                >
-                  {transaction.customer.name}
-                </Link>
+        }
+        columns={[
+          { label: t('transactions.start') },
+          { label: t('transactions.end') },
+          { label: t('transactions.station') },
+          { label: t('transactions.authorization') },
+          { label: t('transactions.customer') },
+          { label: t('transactions.meterStart'), align: 'right' },
+          { label: t('transactions.meterStop'), align: 'right' },
+          { label: t('transactions.quantity'), align: 'right' },
+          { label: t('transactions.condition') },
+        ]}
+        rows={(transactions.data ?? []).map((transaction) => ({
+          key: transaction.id,
+          muted: transaction.condition === 'dismissed',
+          cells: [
+            format.time(transaction.startedAt),
+            transaction.endedAt ? format.time(transaction.endedAt) : '–',
+            <StationOfLine key="station" line={transaction} />,
+            transaction.label ?? transaction.rawToken ?? t('transactions.noAuthorization'),
+            transaction.customer ? (
+              <Link
+                key="customer"
+                to={`/customers/${transaction.customer.id}`}
+                className="underline"
+              >
+                {transaction.customer.name}
+              </Link>
+            ) : (
+              '–'
+            ),
+            transaction.meterStartWh === null ? '–' : format.reading(transaction.meterStartWh),
+            transaction.meterStopWh === null ? '–' : format.reading(transaction.meterStopWh),
+            transaction.quantity === null ? '–' : format.kwh(transaction.quantity),
+            <div key="condition">
+              {transaction.condition === 'notPriceable' ||
+              transaction.condition === 'ofArchivedCustomer' ? (
+                <Badge tone="warning">
+                  {t(`transactions.conditions.${transaction.condition}`)}
+                </Badge>
               ) : (
-                '–'
-              ),
-              transaction.meterStartWh === null ? '–' : format.reading(transaction.meterStartWh),
-              transaction.meterStopWh === null ? '–' : format.reading(transaction.meterStopWh),
-              transaction.quantity === null ? '–' : format.kwh(transaction.quantity),
-              <span key="condition">
-                {transaction.condition === 'notPriceable' ||
-                transaction.condition === 'ofArchivedCustomer' ? (
-                  <span className="rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900">
-                    {t(`transactions.conditions.${transaction.condition}`)}
-                  </span>
-                ) : (
-                  t(`transactions.conditions.${transaction.condition}`)
-                )}
-                {transaction.hold && (
-                  <span className="block max-w-xs text-xs">
-                    {transaction.hold.release &&
-                      `${t('transactions.releasedBy', {
-                        user: transaction.hold.release.releasedBy,
-                        time: format.time(transaction.hold.release.releasedAt),
-                      })} `}
-                    {t(`transactions.holdReasons.${transaction.hold.reason}`)}
-                    {transaction.hold.reason === 'totalContradicts' &&
-                      transaction.citrineosTotalKwh !== null &&
-                      ` ${t('transactions.citrineosTotal', {
-                        total: format.kwh(String(transaction.citrineosTotalKwh)),
-                      })}`}
-                  </span>
-                )}
-                {transaction.condition === 'dismissed' && transaction.dismissal && (
-                  <span className="block text-xs">
-                    {t('transactions.dismissedBy', {
-                      reason: transaction.dismissal.reason,
-                      user: transaction.dismissal.dismissedBy,
-                      time: format.time(transaction.dismissal.dismissedAt),
-                    })}
-                  </span>
-                )}
-              </span>,
-              transaction.condition === 'dismissed' ? (
-                <Button
-                  key="restore"
-                  variant="outline"
-                  size="sm"
-                  disabled={restore.isPending}
-                  onClick={() => restore.mutate({ id: transaction.id })}
-                >
-                  {t('transactions.restore')}
-                </Button>
-              ) : dismissable.includes(transaction.condition) ? (
-                <span key="actions" className="inline-flex gap-2">
-                  {/* On a Draft a held Transaction is a blocked line, which a release unblocks. */}
-                  {(transaction.condition === 'held' || transaction.condition === 'onDraft') &&
-                    transaction.hold?.releasable &&
-                    transaction.meterStartWh !== null &&
-                    transaction.meterStopWh !== null && (
-                      <Button
-                        size="sm"
-                        onClick={() =>
-                          setReleasing({
-                            id: transaction.id,
-                            quantityWh:
-                              (transaction.meterStopWh ?? 0) - (transaction.meterStartWh ?? 0),
-                          })
-                        }
-                      >
-                        {t('transactions.release')}
-                      </Button>
-                    )}
-                  {transaction.condition === 'ofArchivedCustomer' && transaction.customer && (
-                    <Button
-                      size="sm"
-                      disabled={restoreCustomer.isPending}
-                      onClick={() => restoreCustomer.mutate({ id: transaction.customer?.id ?? '' })}
-                    >
-                      {t('transactions.restoreCustomer')}
-                    </Button>
-                  )}
-                  <Button variant="outline" size="sm" onClick={() => setDismissing(transaction.id)}>
-                    {t('transactions.dismiss')}
-                  </Button>
+                t(`transactions.conditions.${transaction.condition}`)
+              )}
+              {transaction.hold && (
+                <span className="block max-w-xs text-xs">
+                  {transaction.hold.release &&
+                    `${t('transactions.releasedBy', {
+                      user: transaction.hold.release.releasedBy,
+                      time: format.time(transaction.hold.release.releasedAt),
+                    })} `}
+                  {t(`transactions.holdReasons.${transaction.hold.reason}`)}
+                  {transaction.hold.reason === 'totalContradicts' &&
+                    transaction.citrineosTotalKwh !== null &&
+                    ` ${t('transactions.citrineosTotal', {
+                      total: format.kwh(String(transaction.citrineosTotalKwh)),
+                    })}`}
                 </span>
-              ) : (
-                ''
-              ),
-            ],
-          }))}
-        />
-        {transactions.data?.some((transaction) => transaction.condition === 'notPriceable') && (
-          <p className="mt-4 text-xs text-muted-foreground">{t('transactions.notPriceableHint')}</p>
-        )}
-        {transactions.data?.some(
-          (transaction) => transaction.condition === 'ofArchivedCustomer',
-        ) && (
-          <p className="mt-4 text-xs text-muted-foreground">
-            {t('transactions.ofArchivedCustomerHint')}
+              )}
+              {transaction.condition === 'dismissed' && transaction.dismissal && (
+                <span className="block text-xs">
+                  {t('transactions.dismissedBy', {
+                    reason: transaction.dismissal.reason,
+                    user: transaction.dismissal.dismissedBy,
+                    time: format.time(transaction.dismissal.dismissedAt),
+                  })}
+                </span>
+              )}
+              {/* What takes the Transaction out of its condition stands beside it. */}
+              {/* On a Draft a held Transaction is a blocked line, which a release unblocks. */}
+              {(transaction.condition === 'held' || transaction.condition === 'onDraft') &&
+                transaction.hold?.releasable &&
+                transaction.meterStartWh !== null &&
+                transaction.meterStopWh !== null && (
+                  <div className="mt-1">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        setReleasing({
+                          id: transaction.id,
+                          quantityWh:
+                            (transaction.meterStopWh ?? 0) - (transaction.meterStartWh ?? 0),
+                        })
+                      }
+                    >
+                      {t('transactions.release')}
+                    </Button>
+                  </div>
+                )}
+              {transaction.condition === 'ofArchivedCustomer' && transaction.customer && (
+                <div className="mt-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={restoreCustomer.isPending}
+                    onClick={() => restoreCustomer.mutate({ id: transaction.customer?.id ?? '' })}
+                  >
+                    {t('transactions.restoreCustomer')}
+                  </Button>
+                </div>
+              )}
+            </div>,
+          ],
+          menu: menuOf(transaction),
+        }))}
+        footer={hints.map((hint) => (
+          <p key={hint} className="text-xs text-muted-foreground">
+            {t(`transactions.${hint}`)}
           </p>
-        )}
-        {transactions.data?.some((transaction) => transaction.condition === 'held') && (
-          <p className="mt-4 text-xs text-muted-foreground">{t('transactions.heldHint')}</p>
-        )}
-      </Card>
+        ))}
+      />
       {releasing && (
         <ReleaseDialog
           transactionId={releasing.id}
@@ -277,71 +282,53 @@ function ReleaseDialog({
 }) {
   const { t } = useTranslation()
   const format = useFormat()
-  const failureText = useFailureText()
   const release = useMutation(api.transactions.release.mutationOptions({ onSuccess: onClose }))
 
   return (
-    <Dialog title={t('transactions.releaseTitle')} onClose={onClose}>
-      <p className="mb-2 text-sm text-muted-foreground">
+    <ConfirmDialog
+      title={t('transactions.releaseTitle')}
+      submitLabel={t('transactions.release')}
+      pending={release.isPending}
+      error={release.error}
+      onClose={onClose}
+      onConfirm={() => release.mutate({ id: transactionId })}
+    >
+      <DialogText>
         {t('transactions.releaseIntro', { quantity: format.reading(quantityWh) })}
-      </p>
-      <p className="mb-4 text-sm text-muted-foreground">{t('transactions.releaseStale')}</p>
-      <div className="flex gap-2">
-        <Button disabled={release.isPending} onClick={() => release.mutate({ id: transactionId })}>
-          {t('transactions.release')}
-        </Button>
-        <Button variant="outline" disabled={release.isPending} onClick={onClose}>
-          {t('common.cancel')}
-        </Button>
-      </div>
-      {release.isError && (
-        <div className="mt-4">
-          <Notice tone="error">{failureText(release.error)}</Notice>
-        </div>
-      )}
-    </Dialog>
+      </DialogText>
+      <DialogText>{t('transactions.releaseStale')}</DialogText>
+    </ConfirmDialog>
   )
 }
 
 /** Dismisses a Transaction: the reason is mandatory. */
 function DismissDialog({ transactionId, onClose }: { transactionId: string; onClose: () => void }) {
   const { t } = useTranslation()
-  const failureText = useFailureText()
   const [reason, setReason] = useState('')
   const dismiss = useMutation(api.transactions.dismiss.mutationOptions({ onSuccess: onClose }))
 
   return (
-    <Dialog title={t('transactions.dismissTitle')} onClose={onClose}>
-      <p className="mb-4 text-sm text-muted-foreground">{t('transactions.dismissIntro')}</p>
-      <form
-        className="grid gap-4"
-        onSubmit={(event) => {
-          event.preventDefault()
-          dismiss.mutate({ id: transactionId, reason })
-        }}
-      >
-        <Field label={t('transactions.dismissReason')}>
-          {(id) => (
-            <Input
-              id={id}
-              required
-              pattern=".*\S.*"
-              maxLength={500}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-            />
-          )}
-        </Field>
-        <div className="flex gap-2">
-          <Button type="submit" disabled={dismiss.isPending}>
-            {t('transactions.dismiss')}
-          </Button>
-          <Button type="button" variant="outline" disabled={dismiss.isPending} onClick={onClose}>
-            {t('common.cancel')}
-          </Button>
-        </div>
-        {dismiss.isError && <Notice tone="error">{failureText(dismiss.error)}</Notice>}
-      </form>
-    </Dialog>
+    <FormDialog
+      title={t('transactions.dismissTitle')}
+      submitLabel={t('transactions.dismiss')}
+      pending={dismiss.isPending}
+      error={dismiss.error}
+      onClose={onClose}
+      onSubmit={() => dismiss.mutate({ id: transactionId, reason })}
+    >
+      <DialogText>{t('transactions.dismissIntro')}</DialogText>
+      <Field label={t('transactions.dismissReason')} className="sm:col-span-2">
+        {(id) => (
+          <Input
+            id={id}
+            required
+            pattern=".*\S.*"
+            maxLength={500}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+        )}
+      </Field>
+    </FormDialog>
   )
 }

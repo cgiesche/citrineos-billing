@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Badge } from '@/components/Badge'
 import { Card, Notice } from '@/components/Card'
 import { Field } from '@/components/Field'
 import { Button } from '@/components/ui/button'
@@ -61,9 +62,9 @@ export function DiscrepancyBadge({ count }: { count: number }) {
   const { t } = useTranslation()
   if (count === 0) return null
   return (
-    <span className="ml-2 rounded-md border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-xs font-medium text-amber-900">
+    <Badge tone="warning" className="ml-2">
       {t('discrepancies.badge', { count })}
-    </span>
+    </Badge>
   )
 }
 

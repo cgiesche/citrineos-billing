@@ -77,6 +77,12 @@ export const en: Messages = {
     periodFrom: 'From',
     periodTo: 'To',
   },
+  table: {
+    failed: 'The list could not be loaded.',
+    retry: 'Try again',
+    reset: 'Reset search and filters',
+    actions: 'Actions',
+  },
   address: {
     street: 'Street and house number',
     postalCode: 'Postal code',

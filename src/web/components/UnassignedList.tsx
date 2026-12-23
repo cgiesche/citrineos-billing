@@ -3,17 +3,15 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { type BillingMode, BillingModeField } from '@/components/BillingModeField'
-import { Card, Notice } from '@/components/Card'
 import { blankReceiptOnly, ReceiptOnlyFields, receiptOnlyPayload } from '@/components/CostBasis'
 import { DataTable } from '@/components/DataTable'
-import { Dialog } from '@/components/Dialog'
+import { Dialog, DialogText, FormDialog } from '@/components/Dialog'
 import { Field } from '@/components/Field'
 import { PeriodFields } from '@/components/PeriodFields'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
-import { useFailureText } from '@/lib/refusal'
 
 type Authorization = {
   id: string
@@ -64,9 +62,12 @@ export function UnassignedList() {
         ]
 
   return (
-    <Card title={t('unassigned.title')} intro={t('unassigned.intro')}>
+    <>
       <DataTable
-        empty={groups.isPending ? t('app.loading') : t('unassigned.empty')}
+        title={t('unassigned.title')}
+        intro={t('unassigned.intro')}
+        query={groups}
+        empty={t('unassigned.empty')}
         columns={[
           { label: t('authorizations.label') },
           { label: t('authorizations.token') },
@@ -87,43 +88,50 @@ export function UnassignedList() {
               format.time(group.firstUse),
               format.time(group.lastUse),
               authorization ? (
-                <span key="actions" className="inline-flex gap-2">
-                  <Button size="sm" onClick={() => setActing({ act: 'assign', on: authorization })}>
-                    {t('unassigned.assign')}
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => setActing({ act: 'exempt', on: authorization })}
-                  >
-                    {t('unassigned.exempt')}
-                  </Button>
-                </span>
-              ) : (
                 <Button
-                  key="dismiss"
+                  key="assign"
                   variant="outline"
                   size="sm"
-                  onClick={() => setDismissing(group)}
+                  onClick={() => setActing({ act: 'assign', on: authorization })}
                 >
-                  {t('transactions.dismiss')}
+                  {t('unassigned.assign')}
                 </Button>
+              ) : (
+                ''
               ),
             ],
+            menu: authorization
+              ? {
+                  of: authorization.label,
+                  items: [
+                    {
+                      label: t('unassigned.exempt'),
+                      onSelect: () => setActing({ act: 'exempt', on: authorization }),
+                    },
+                  ],
+                }
+              : {
+                  of: group.rawToken ?? t('unassigned.noRawToken'),
+                  items: [
+                    { label: t('transactions.dismiss'), onSelect: () => setDismissing(group) },
+                  ],
+                },
           }
         })}
+        footer={
+          groups.data?.some((group) => !group.authorization) && (
+            <p className="text-xs text-muted-foreground">
+              {t('unassigned.withoutAuthorizationHint')}
+            </p>
+          )
+        }
       />
-      {groups.data?.some((group) => !group.authorization) && (
-        <p className="mt-4 text-xs text-muted-foreground">
-          {t('unassigned.withoutAuthorizationHint')}
-        </p>
-      )}
       {acting?.act === 'assign' && <AssignDialog authorization={acting.on} onClose={close} />}
       {acting?.act === 'exempt' && <ExemptDialog authorization={acting.on} onClose={close} />}
       {dismissing && (
         <DismissGroupDialog group={dismissing} onClose={() => setDismissing(undefined)} />
       )}
-    </Card>
+    </>
   )
 }
 
@@ -136,72 +144,35 @@ function DismissGroupDialog({ group, onClose }: { group: TokenGroup; onClose: ()
   )
 
   return (
-    <Dialog title={t('unassigned.dismissGroupTitle')} onClose={onClose}>
-      <p className="mb-4 text-sm text-muted-foreground">
+    <FormDialog
+      title={t('unassigned.dismissGroupTitle')}
+      submitLabel={t('transactions.dismiss')}
+      pending={dismiss.isPending}
+      error={dismiss.error}
+      onClose={onClose}
+      onSubmit={() => {
+        dismiss.mutate({ rawToken: group.rawToken, reason })
+      }}
+    >
+      <DialogText>
         {t('unassigned.dismissGroupIntro', {
           count: group.transactionCount,
           token: group.rawToken ?? t('unassigned.noRawToken'),
         })}
-      </p>
-      <form
-        className="grid gap-4"
-        onSubmit={(event) => {
-          event.preventDefault()
-          dismiss.mutate({ rawToken: group.rawToken, reason })
-        }}
-      >
-        <Field label={t('transactions.dismissReason')}>
-          {(id) => (
-            <Input
-              id={id}
-              required
-              pattern=".*\S.*"
-              maxLength={500}
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-            />
-          )}
-        </Field>
-        <DialogActions
-          submitLabel={t('transactions.dismiss')}
-          pending={dismiss.isPending}
-          error={dismiss.error}
-          onClose={onClose}
-        />
-      </form>
-    </Dialog>
-  )
-}
-
-function DialogActions({
-  submitLabel,
-  pending,
-  error,
-  onClose,
-}: {
-  submitLabel: string
-  pending: boolean
-  error: unknown
-  onClose: () => void
-}) {
-  const { t } = useTranslation()
-  const failureText = useFailureText()
-  return (
-    <>
-      <div className="flex gap-2 sm:col-span-2">
-        <Button type="submit" disabled={pending}>
-          {submitLabel}
-        </Button>
-        <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
-          {t('common.cancel')}
-        </Button>
-      </div>
-      {error ? (
-        <div className="sm:col-span-2">
-          <Notice tone="error">{failureText(error)}</Notice>
-        </div>
-      ) : null}
-    </>
+      </DialogText>
+      <Field label={t('transactions.dismissReason')} className="sm:col-span-2">
+        {(id) => (
+          <Input
+            id={id}
+            required
+            pattern=".*\S.*"
+            maxLength={500}
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+          />
+        )}
+      </Field>
+    </FormDialog>
   )
 }
 
@@ -235,81 +206,78 @@ function AssignDialog({
     if (chosen) setBillingMode(chosen.defaultBillingMode)
   }
 
+  const title = t('unassigned.assignTitle', { label: authorization.label })
+  if (customers.data?.length === 0) {
+    return (
+      <Dialog title={title} onClose={onClose}>
+        <p className="mb-4 text-sm text-muted-foreground">{t('unassigned.noCustomers')}</p>
+        <Button variant="outline" onClick={onClose}>
+          {t('common.cancel')}
+        </Button>
+      </Dialog>
+    )
+  }
   return (
-    <Dialog title={t('unassigned.assignTitle', { label: authorization.label })} onClose={onClose}>
-      {customers.data?.length === 0 ? (
-        <>
-          <p className="mb-4 text-sm text-muted-foreground">{t('unassigned.noCustomers')}</p>
-          <Button variant="outline" onClick={onClose}>
-            {t('common.cancel')}
-          </Button>
-        </>
-      ) : (
-        <form
-          className="grid gap-4 sm:grid-cols-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            assign.mutate({
-              customerId,
-              authorizationId: authorization.id,
-              validFrom: period.validFrom,
-              validTo: period.validTo || null,
-              billingMode,
-              // The Label as shown is only written when it was changed.
-              label: label.trim() === authorization.label ? undefined : label,
-              ...(billingMode === 'receiptOnly' ? receiptOnlyPayload(receiptOnly) : {}),
-            })
-          }}
-        >
-          <Field label={t('assignments.customer')}>
-            {(id) => (
-              <Select
-                id={id}
-                required
-                value={customerId}
-                onChange={(event) => choose(event.target.value)}
-              >
-                <option value="">{t('assignments.chooseCustomer')}</option>
-                {customers.data?.map((customer) => (
-                  <option key={customer.id} value={customer.id}>
-                    {customer.name} ({customer.customerNumber})
-                  </option>
-                ))}
-              </Select>
-            )}
-          </Field>
-          <BillingModeField value={billingMode} onChange={setBillingMode} fixedAfterwards />
-          {billingMode === 'receiptOnly' && (
-            <ReceiptOnlyFields value={receiptOnly} onChange={setReceiptOnly} />
-          )}
-          <Field label={t('assignments.label')} className="sm:col-span-2">
-            {(id) => (
-              <Input
-                id={id}
-                value={label}
-                maxLength={200}
-                onChange={(event) => setLabel(event.target.value)}
-              />
-            )}
-          </Field>
-          <PeriodFields
-            fromLabel={t('assignments.validFrom')}
-            toLabel={t('assignments.validTo')}
-            fromHint={t('assignments.firstTransactionHint')}
-            from={period.validFrom}
-            to={period.validTo}
-            openEnded
-            onChange={({ from, to }) => setPeriod({ validFrom: from, validTo: to })}
-          />
-          <DialogActions
-            submitLabel={t('unassigned.assign')}
-            pending={assign.isPending}
-            error={assign.error}
-            onClose={onClose}
-          />
-        </form>
+    <FormDialog
+      title={title}
+      submitLabel={t('unassigned.assign')}
+      pending={assign.isPending}
+      error={assign.error}
+      onClose={onClose}
+      onSubmit={() =>
+        assign.mutate({
+          customerId,
+          authorizationId: authorization.id,
+          validFrom: period.validFrom,
+          validTo: period.validTo || null,
+          billingMode,
+          // The Label as shown is only written when it was changed.
+          label: label.trim() === authorization.label ? undefined : label,
+          ...(billingMode === 'receiptOnly' ? receiptOnlyPayload(receiptOnly) : {}),
+        })
+      }
+    >
+      <Field label={t('assignments.customer')}>
+        {(id) => (
+          <Select
+            id={id}
+            required
+            value={customerId}
+            onChange={(event) => choose(event.target.value)}
+          >
+            <option value="">{t('assignments.chooseCustomer')}</option>
+            {customers.data?.map((customer) => (
+              <option key={customer.id} value={customer.id}>
+                {customer.name} ({customer.customerNumber})
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      <BillingModeField value={billingMode} onChange={setBillingMode} fixedAfterwards />
+      {billingMode === 'receiptOnly' && (
+        <ReceiptOnlyFields value={receiptOnly} onChange={setReceiptOnly} />
       )}
-    </Dialog>
+      <Field label={t('assignments.label')} className="sm:col-span-2">
+        {(id) => (
+          <Input
+            id={id}
+            value={label}
+            maxLength={200}
+            onChange={(event) => setLabel(event.target.value)}
+          />
+        )}
+      </Field>
+      <PeriodFields
+        fromLabel={t('assignments.validFrom')}
+        toLabel={t('assignments.validTo')}
+        fromHint={t('assignments.firstTransactionHint')}
+        from={period.validFrom}
+        to={period.validTo}
+        openEnded
+        onChange={({ from, to }) => setPeriod({ validFrom: from, validTo: to })}
+      />
+    </FormDialog>
   )
 }
 
@@ -329,34 +297,29 @@ function ExemptDialog({
   const exempt = useMutation(api.exemptions.create.mutationOptions({ onSuccess: onClose }))
 
   return (
-    <Dialog title={t('unassigned.exemptTitle', { label: authorization.label })} onClose={onClose}>
-      <p className="mb-4 text-sm text-muted-foreground">{t('exemptions.intro')}</p>
-      <form
-        className="grid gap-4 sm:grid-cols-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          exempt.mutate({
-            authorizationId: authorization.id,
-            validFrom: period.validFrom,
-            validTo: period.validTo || null,
-          })
-        }}
-      >
-        <PeriodFields
-          fromLabel={t('exemptions.validFrom')}
-          toLabel={t('exemptions.validTo')}
-          from={period.validFrom}
-          to={period.validTo}
-          openEnded
-          onChange={({ from, to }) => setPeriod({ validFrom: from, validTo: to })}
-        />
-        <DialogActions
-          submitLabel={t('unassigned.exempt')}
-          pending={exempt.isPending}
-          error={exempt.error}
-          onClose={onClose}
-        />
-      </form>
-    </Dialog>
+    <FormDialog
+      title={t('unassigned.exemptTitle', { label: authorization.label })}
+      submitLabel={t('unassigned.exempt')}
+      pending={exempt.isPending}
+      error={exempt.error}
+      onClose={onClose}
+      onSubmit={() => {
+        exempt.mutate({
+          authorizationId: authorization.id,
+          validFrom: period.validFrom,
+          validTo: period.validTo || null,
+        })
+      }}
+    >
+      <DialogText>{t('exemptions.intro')}</DialogText>
+      <PeriodFields
+        fromLabel={t('exemptions.validFrom')}
+        toLabel={t('exemptions.validTo')}
+        from={period.validFrom}
+        to={period.validTo}
+        openEnded
+        onChange={({ from, to }) => setPeriod({ validFrom: from, validTo: to })}
+      />
+    </FormDialog>
   )
 }
