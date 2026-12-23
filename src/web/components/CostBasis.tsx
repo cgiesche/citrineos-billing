@@ -1,19 +1,21 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
+import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { Badge } from '@/components/Badge'
 import { Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
-import { Dialog } from '@/components/Dialog'
+import { DialogText, FormDialog } from '@/components/Dialog'
 import { Field } from '@/components/Field'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
 import { useDeletion } from '@/components/useDeletion'
+import {
+  type VehicleAndEmployerData,
+  VehicleAndEmployerFields,
+} from '@/components/VehicleAndEmployer'
 import { api } from '@/lib/api'
 import { useFormat, useToday } from '@/lib/format'
-import { useFailureText } from '@/lib/refusal'
-
-const control =
-  'w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
 
 /**
  * The Cost Basis methods the instance offers, each with its name in the
@@ -33,12 +35,9 @@ export function useCostBasisMethods() {
 }
 
 /** What a receipt-only Assignment is created with, as the form holds it. */
-export type ReceiptOnlyInput = {
+export type ReceiptOnlyInput = VehicleAndEmployerData & {
   method: string
   householdPrice: string
-  vehicleReference: string
-  employerName: string
-  employerAddress: string
 }
 
 export const blankReceiptOnly: ReceiptOnlyInput = {
@@ -65,55 +64,6 @@ export function receiptOnlyPayload(input: ReceiptOnlyInput) {
     },
     ...details,
   }
-}
-
-function ReceiptDetailFields({
-  value,
-  onChange,
-}: {
-  value: Pick<ReceiptOnlyInput, 'vehicleReference' | 'employerName' | 'employerAddress'>
-  onChange: (
-    next: Pick<ReceiptOnlyInput, 'vehicleReference' | 'employerName' | 'employerAddress'>,
-  ) => void
-}) {
-  const { t } = useTranslation()
-  return (
-    <>
-      <Field label={t('costBasis.vehicleReference')} hint={t('costBasis.vehicleReferenceHint')}>
-        {(id) => (
-          <Input
-            id={id}
-            maxLength={200}
-            value={value.vehicleReference}
-            onChange={(event) => onChange({ ...value, vehicleReference: event.target.value })}
-          />
-        )}
-      </Field>
-      <Field label={t('costBasis.employerName')} hint={t('costBasis.employerNameHint')}>
-        {(id) => (
-          <Input
-            id={id}
-            maxLength={200}
-            required={value.employerAddress.trim() !== ''}
-            value={value.employerName}
-            onChange={(event) => onChange({ ...value, employerName: event.target.value })}
-          />
-        )}
-      </Field>
-      <Field label={t('costBasis.employerAddress')} className="sm:col-span-2">
-        {(id) => (
-          <textarea
-            id={id}
-            rows={3}
-            maxLength={500}
-            className={control}
-            value={value.employerAddress}
-            onChange={(event) => onChange({ ...value, employerAddress: event.target.value })}
-          />
-        )}
-      </Field>
-    </>
-  )
 }
 
 /**
@@ -166,7 +116,7 @@ export function ReceiptOnlyFields({
       ) : (
         <div />
       )}
-      <ReceiptDetailFields
+      <VehicleAndEmployerFields
         value={value}
         onChange={(details) => onChange({ ...value, ...details })}
       />
@@ -198,217 +148,109 @@ export function CostBasisSummary({ costBasis }: { costBasis: CostBasisView }) {
 type ReceiptOnlyAssignment = {
   id: string
   validFrom: string
-  vehicleReference: string
-  employerName: string
-  employerAddress: string
-  authorization: { label: string }
+  ended: boolean
   costBasis: CostBasisView
 }
 
+/** Where a day stands among those from which a value holds, each until the next, and none once the Assignment has ended. */
+function stateOf(validFrom: string, days: string[], today: string, ended: boolean) {
+  if (ended) return 'past'
+  if (validFrom > today) return 'future'
+  return days.some((day) => day > validFrom && day <= today) ? 'past' : 'current'
+}
+
+function ValidityState({ state }: { state: 'future' | 'past' | 'current' }) {
+  const { t } = useTranslation()
+  const text = t(`common.states.${state}`)
+  return state === 'current' ? <Badge>{text}</Badge> : text
+}
+
 /**
- * The Cost Basis of a receipt-only Assignment: its methods by the day their
- * validity starts, the household supplier's dated prices, and the vehicle
- * and the employer. Changing the method of a year that has begun warns.
+ * The Cost Basis of a receipt-only Assignment as two tables: its methods by
+ * the day their validity starts, and the household supplier's dated prices.
  */
-export function CostBasisDialog({
+export function CostBasisTables({
   assignment,
-  onClose,
+  locked,
 }: {
   assignment: ReceiptOnlyAssignment
-  onClose: () => void
+  /** Only shown: the Assignment of an Archived Customer. */
+  locked: boolean
 }) {
   const { t } = useTranslation()
   const format = useFormat()
-  const failureText = useFailureText()
-  const { methods, nameOf } = useCostBasisMethods()
-  const { costBasis } = assignment
-
-  const [methodFrom, setMethodFrom] = useState(assignment.validFrom)
-  const [method, setMethod] = useState(costBasis.methods[0]?.method ?? '')
-  const setMethodOf = useMutation(api.assignments.setCostBasisMethod.mutationOptions())
+  const today = useToday()
+  const { nameOf } = useCostBasisMethods()
+  const { methods, householdPrices, current } = assignment.costBasis
+  const [method, setMethod] = useState<MethodInput>()
+  const [price, setPrice] = useState<PriceInput>()
   const removeChange = useMutation(api.assignments.removeCostBasisChange.mutationOptions())
-
-  const [priceFrom, setPriceFrom] = useState('')
-  const [price, setPrice] = useState('')
-  const setPriceOf = useMutation(
-    api.assignments.setHouseholdPrice.mutationOptions({
-      onSuccess: () => {
-        setPriceFrom('')
-        setPrice('')
-      },
-    }),
-  )
   const removePrice = useMutation(api.assignments.removeHouseholdPrice.mutationOptions())
   const deletion = useDeletion()
-
-  const [details, setDetails] = useState({
-    vehicleReference: assignment.vehicleReference,
-    employerName: assignment.employerName,
-    employerAddress: assignment.employerAddress,
-  })
-  const setDetailsOf = useMutation(api.assignments.setReceiptDetails.mutationOptions())
-
-  const pending = setMethodOf.isPending || setPriceOf.isPending || setDetailsOf.isPending
-
-  const today = useToday()
-  /** The method in force on the day the form names, as things are. */
-  const inForce = costBasis.methods.findLast((each) => each.validFrom <= methodFrom)
-  const exact = costBasis.methods.find((each) => each.validFrom === methodFrom)
-  /** The change takes effect in a year that has begun (spec section 14.3). */
-  const withinYear =
-    inForce !== undefined &&
-    inForce.method !== method &&
-    (exact ? exact.begun : methodFrom <= today)
   const usesHouseholdPrice =
-    costBasis.methods.some((each) => each.method === 'householdSupplierPrice') ||
-    costBasis.householdPrices.length > 0
+    methods.some((each) => each.method === 'householdSupplierPrice') || householdPrices.length > 0
 
   return (
-    <Dialog
-      title={t('costBasis.dialogTitle', { label: assignment.authorization.label })}
-      onClose={onClose}
-    >
+    <>
       <DataTable
-        level={3}
         title={t('costBasis.methodsTitle')}
         empty={t('common.none')}
-        columns={[{ label: t('costBasis.validFrom') }, { label: t('costBasis.method') }]}
-        rows={costBasis.methods.map((entry) => ({
+        action={
+          !locked && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setMethod({ validFrom: '', method: '' })}
+            >
+              <Plus /> {t('costBasis.addMethod')}
+            </Button>
+          )
+        }
+        columns={[
+          { label: t('costBasis.validFrom') },
+          { label: t('costBasis.method') },
+          { label: t('common.states.label') },
+        ]}
+        rows={methods.map((entry) => ({
           key: entry.validFrom,
           cells: [
             entry.fromStart
               ? t('costBasis.fromStart', { day: format.day(entry.validFrom) })
               : format.day(entry.validFrom),
             nameOf(entry.method),
+            <ValidityState
+              key="state"
+              state={stateOf(
+                entry.validFrom,
+                methods.map((each) => each.validFrom),
+                today,
+                assignment.ended,
+              )}
+            />,
           ],
-          menu: {
-            of: format.day(entry.validFrom),
-            items: [
-              {
-                label: t('common.edit'),
-                disabled: pending,
-                onSelect: () => {
-                  setMethodFrom(entry.validFrom)
-                  setMethod(entry.method)
-                },
-              },
-              ...(entry.fromStart
-                ? []
-                : [
-                    {
-                      label: t('common.delete'),
-                      destructive: true,
-                      disabled: pending,
-                      onSelect: () =>
-                        deletion.ask({
-                          label: t('costBasis.deleteMethod'),
-                          text: t('costBasis.deleteMethodConfirm', {
-                            name: nameOf(entry.method),
-                            day: format.day(entry.validFrom),
-                          }),
-                          warning: entry.begun ? t('costBasis.changeWithinYear') : undefined,
-                          act: () =>
-                            removeChange.mutateAsync({
-                              id: assignment.id,
-                              validFrom: entry.validFrom,
-                            }),
-                        }),
-                    },
-                  ]),
-            ],
-          },
-        }))}
-      />
-      <form
-        className="mb-6 grid gap-4 sm:grid-cols-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          setMethodOf.mutate({ id: assignment.id, validFrom: methodFrom, method })
-        }}
-      >
-        <Field label={t('costBasis.validFrom')} hint={t('costBasis.methodStartHint')}>
-          {(id) => (
-            <Input
-              id={id}
-              type="date"
-              required
-              min={assignment.validFrom}
-              value={methodFrom}
-              onChange={(event) => setMethodFrom(event.target.value)}
-            />
-          )}
-        </Field>
-        <Field label={t('costBasis.method')}>
-          {(id) => (
-            <Select
-              id={id}
-              required
-              value={method}
-              onChange={(event) => setMethod(event.target.value)}
-            >
-              {methods.map(({ code, name }) => (
-                <option key={code} value={code}>
-                  {name}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        {withinYear && (
-          <div className="sm:col-span-2">
-            <Notice tone="warning">{t('costBasis.changeWithinYear')}</Notice>
-          </div>
-        )}
-        <div className="sm:col-span-2">
-          <Button type="submit" variant="outline" disabled={pending}>
-            {t('costBasis.setMethod')}
-          </Button>
-        </div>
-        {setMethodOf.error && (
-          <div className="sm:col-span-2">
-            <Notice tone="error">{failureText(setMethodOf.error)}</Notice>
-          </div>
-        )}
-      </form>
-
-      {usesHouseholdPrice && (
-        <>
-          <DataTable
-            level={3}
-            title={t('costBasis.householdPrices')}
-            intro={t('costBasis.householdPriceHint')}
-            empty={t('costBasis.noHouseholdPrice')}
-            columns={[
-              { label: t('costBasis.validFrom') },
-              { label: t('costBasis.householdPrice'), align: 'right' },
-            ]}
-            rows={costBasis.householdPrices.map((entry) => ({
-              key: entry.validFrom,
-              cells: [format.day(entry.validFrom), format.price(entry.price)],
-              menu: {
+          menu: locked
+            ? undefined
+            : {
                 of: format.day(entry.validFrom),
                 items: [
                   {
                     label: t('common.edit'),
-                    disabled: pending,
-                    onSelect: () => {
-                      setPriceFrom(entry.validFrom)
-                      setPrice(String(Number(entry.price)))
-                    },
+                    onSelect: () => setMethod({ validFrom: entry.validFrom, method: entry.method }),
                   },
                   {
                     label: t('common.delete'),
                     destructive: true,
-                    disabled: pending,
+                    refused: entry.fromStart && t('costBasis.firstMethodStays'),
                     onSelect: () =>
                       deletion.ask({
-                        label: t('costBasis.deletePrice'),
-                        text: t('costBasis.deletePriceConfirm', {
-                          price: format.price(entry.price),
+                        label: t('costBasis.deleteMethod'),
+                        text: t('costBasis.deleteMethodConfirm', {
+                          name: nameOf(entry.method),
                           day: format.day(entry.validFrom),
                         }),
+                        warning: entry.begun ? t('costBasis.changeWithinYear') : undefined,
                         act: () =>
-                          removePrice.mutateAsync({
+                          removeChange.mutateAsync({
                             id: assignment.id,
                             validFrom: entry.validFrom,
                           }),
@@ -416,82 +258,234 @@ export function CostBasisDialog({
                   },
                 ],
               },
-            }))}
-          />
-          <form
-            className="mb-6 grid gap-4 sm:grid-cols-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              setPriceOf.mutate({ id: assignment.id, validFrom: priceFrom, price: asPrice(price) })
-            }}
-          >
-            <Field label={t('costBasis.validFrom')}>
-              {(id) => (
-                <Input
-                  id={id}
-                  type="date"
-                  required
-                  value={priceFrom}
-                  onChange={(event) => setPriceFrom(event.target.value)}
-                />
-              )}
-            </Field>
-            <Field label={t('costBasis.householdPrice')} hint={t('tariffs.energyPriceHint')}>
-              {(id) => (
-                <Input
-                  id={id}
-                  inputMode="decimal"
-                  required
-                  value={price}
-                  onChange={(event) => setPrice(event.target.value)}
-                />
-              )}
-            </Field>
-            <div className="sm:col-span-2">
-              <Button type="submit" variant="outline" disabled={pending}>
-                {t('costBasis.setPrice')}
-              </Button>
-            </div>
-            {setPriceOf.error && (
-              <div className="sm:col-span-2">
-                <Notice tone="error">{failureText(setPriceOf.error)}</Notice>
-              </div>
-            )}
-          </form>
-        </>
-      )}
-
-      <h3 className="mb-3 border-t pt-4 text-base font-semibold tracking-tight">
-        {t('costBasis.detailsTitle')}
-      </h3>
-      <form
-        className="grid gap-4 sm:grid-cols-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          setDetailsOf.mutate({ id: assignment.id, ...details })
-        }}
+        }))}
       >
-        <ReceiptDetailFields value={details} onChange={setDetails} />
-        <div className="flex gap-2 sm:col-span-2">
-          <Button type="submit" variant="outline" disabled={pending}>
-            {t('common.save')}
-          </Button>
-          <Button type="button" variant="outline" onClick={onClose}>
-            {t('costBasis.close')}
-          </Button>
-        </div>
-        {setDetailsOf.isSuccess && (
-          <div className="sm:col-span-2">
-            <Notice tone="success">{t('common.saved')}</Notice>
-          </div>
+        {!current.valued && !assignment.ended && (
+          <Notice tone="warning">{t('costBasis.valueMissing')}</Notice>
         )}
-        {setDetailsOf.error && (
-          <div className="sm:col-span-2">
-            <Notice tone="error">{failureText(setDetailsOf.error)}</Notice>
-          </div>
-        )}
-      </form>
+      </DataTable>
+      {usesHouseholdPrice && (
+        <DataTable
+          title={t('costBasis.householdPrices')}
+          intro={t('costBasis.householdPriceHint')}
+          empty={t('costBasis.noHouseholdPrice')}
+          action={
+            !locked && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setPrice({ validFrom: '', price: '' })}
+              >
+                <Plus /> {t('costBasis.addPrice')}
+              </Button>
+            )
+          }
+          columns={[
+            { label: t('costBasis.validFrom') },
+            { label: t('common.states.label') },
+            { label: t('costBasis.householdPrice'), align: 'right' },
+          ]}
+          rows={householdPrices.map((entry) => ({
+            key: entry.validFrom,
+            cells: [
+              format.day(entry.validFrom),
+              <ValidityState
+                key="state"
+                state={stateOf(
+                  entry.validFrom,
+                  householdPrices.map((each) => each.validFrom),
+                  today,
+                  assignment.ended,
+                )}
+              />,
+              format.price(entry.price),
+            ],
+            menu: locked
+              ? undefined
+              : {
+                  of: format.day(entry.validFrom),
+                  items: [
+                    {
+                      label: t('common.edit'),
+                      onSelect: () =>
+                        setPrice({
+                          validFrom: entry.validFrom,
+                          price: String(Number(entry.price)),
+                          editing: true,
+                        }),
+                    },
+                    {
+                      label: t('common.delete'),
+                      destructive: true,
+                      onSelect: () =>
+                        deletion.ask({
+                          label: t('costBasis.deletePrice'),
+                          text: t('costBasis.deletePriceConfirm', {
+                            price: format.price(entry.price),
+                            day: format.day(entry.validFrom),
+                          }),
+                          act: () =>
+                            removePrice.mutateAsync({
+                              id: assignment.id,
+                              validFrom: entry.validFrom,
+                            }),
+                        }),
+                    },
+                  ],
+                },
+          }))}
+        />
+      )}
+      {method && (
+        <MethodDialog
+          assignment={assignment}
+          initial={method}
+          onClose={() => setMethod(undefined)}
+        />
+      )}
+      {price && (
+        <PriceDialog assignment={assignment} initial={price} onClose={() => setPrice(undefined)} />
+      )}
       {deletion.dialog}
-    </Dialog>
+    </>
+  )
+}
+
+/** An empty day adds an entry; an entry that is there keeps its day. */
+type MethodInput = { validFrom: string; method: string }
+type PriceInput = { validFrom: string; price: string; editing?: boolean }
+
+/** Sets the method from a day on. Changing the method of a year that has begun warns. */
+function MethodDialog({
+  assignment,
+  initial,
+  onClose,
+}: {
+  assignment: ReceiptOnlyAssignment
+  initial: MethodInput
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const today = useToday()
+  const { methods } = useCostBasisMethods()
+  const editing = initial.validFrom !== ''
+  const [{ validFrom, method }, setInput] = useState(initial)
+  const save = useMutation(
+    api.assignments.setCostBasisMethod.mutationOptions({ onSuccess: onClose }),
+  )
+  const entries = assignment.costBasis.methods
+  /** The method in force on the day the form names, as things are. */
+  const inForce = entries.findLast((each) => each.validFrom <= validFrom)
+  const exact = entries.find((each) => each.validFrom === validFrom)
+  /** The change takes effect in a year that has begun (spec section 14.3). */
+  const withinYear =
+    method !== '' &&
+    inForce !== undefined &&
+    inForce.method !== method &&
+    (exact ? exact.begun : validFrom <= today)
+  return (
+    <FormDialog
+      title={editing ? t('costBasis.change') : t('costBasis.addMethod')}
+      submitLabel={t('costBasis.setMethod')}
+      pending={save.isPending}
+      error={save.error}
+      onClose={onClose}
+      onSubmit={() => save.mutate({ id: assignment.id, validFrom, method })}
+    >
+      <Field
+        label={t('costBasis.validFrom')}
+        hint={editing ? undefined : t('costBasis.methodStartHint')}
+      >
+        {(id) => (
+          <Input
+            id={id}
+            type="date"
+            required
+            disabled={editing}
+            min={assignment.validFrom}
+            value={validFrom}
+            onChange={(event) => setInput({ validFrom: event.target.value, method })}
+          />
+        )}
+      </Field>
+      <Field label={t('costBasis.method')}>
+        {(id) => (
+          <Select
+            id={id}
+            required
+            value={method}
+            onChange={(event) => setInput({ validFrom, method: event.target.value })}
+          >
+            <option value="">{t('costBasis.chooseMethod')}</option>
+            {methods.map(({ code, name }) => (
+              <option key={code} value={code}>
+                {name}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+      {!editing && exact && <DialogText>{t('costBasis.replacesEntry')}</DialogText>}
+      {withinYear && (
+        <div className="sm:col-span-2">
+          <Notice tone="warning">{t('costBasis.changeWithinYear')}</Notice>
+        </div>
+      )}
+    </FormDialog>
+  )
+}
+
+/** Enters the household supplier's price from a day on, or changes one that is there. */
+function PriceDialog({
+  assignment,
+  initial,
+  onClose,
+}: {
+  assignment: ReceiptOnlyAssignment
+  initial: PriceInput
+  onClose: () => void
+}) {
+  const { t } = useTranslation()
+  const [{ validFrom, price }, setInput] = useState(initial)
+  const save = useMutation(
+    api.assignments.setHouseholdPrice.mutationOptions({ onSuccess: onClose }),
+  )
+  return (
+    <FormDialog
+      title={initial.editing ? t('costBasis.changePrice') : t('costBasis.addPrice')}
+      submitLabel={t('costBasis.setPrice')}
+      pending={save.isPending}
+      error={save.error}
+      onClose={onClose}
+      onSubmit={() => save.mutate({ id: assignment.id, validFrom, price: asPrice(price) })}
+    >
+      <Field label={t('costBasis.validFrom')}>
+        {(id) => (
+          <Input
+            id={id}
+            type="date"
+            required
+            disabled={initial.editing}
+            value={validFrom}
+            onChange={(event) => setInput({ validFrom: event.target.value, price })}
+          />
+        )}
+      </Field>
+      <Field label={t('costBasis.householdPrice')} hint={t('tariffs.energyPriceHint')}>
+        {(id) => (
+          <Input
+            id={id}
+            inputMode="decimal"
+            required
+            value={price}
+            onChange={(event) => setInput({ validFrom, price: event.target.value })}
+          />
+        )}
+      </Field>
+      {!initial.editing &&
+        assignment.costBasis.householdPrices.some((each) => each.validFrom === validFrom) && (
+          <DialogText>{t('costBasis.replacesEntry')}</DialogText>
+        )}
+    </FormDialog>
   )
 }

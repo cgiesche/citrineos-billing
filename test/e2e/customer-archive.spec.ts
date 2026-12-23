@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { de } from '../../src/shared/i18n/de.ts'
 import { operatorMasterData } from '../support/operator.ts'
 import { accessClaim, expect, test } from './stack.ts'
+import { chooseInHeader } from './steps.ts'
 
 // The browser asks for German (playwright.config.ts).
 const m = de
@@ -76,14 +77,16 @@ test('a User archives a Customer, is told of a Transaction that turns up for it,
 
   // Archive the Customer on its page.
   await page.goto(`/customers/${customer.id}`)
-  await page.getByRole('button', { name: m.removal.archive }).click()
+  await chooseInHeader(page, customerName, m.removal.archive)
   await page.getByRole('dialog').getByRole('button', { name: m.removal.archive }).click()
-  await expect(page.getByRole('button', { name: m.removal.restore })).toBeVisible()
-  await expect(page.getByRole('button', { name: m.removal.archive })).toHaveCount(0)
+  await expect(page.getByRole('alert')).toContainText('archiviert')
+  // It gets nothing new, and no Assignment of it changes.
+  await expect(page.getByRole('row').getByRole('link', { name: card })).toBeVisible()
+  await expect(page.getByRole('button', { name: m.assignments.add })).toHaveCount(0)
 
   // It is hidden from the list, and found among the Archived Customers.
   await page.goto('/customers')
-  await expect(page.getByRole('heading', { name: m.customers.new })).toBeVisible()
+  await expect(page.getByRole('link', { name: m.customers.new })).toBeVisible()
   await expect(page.getByRole('link', { name: customerName })).toHaveCount(0)
   await page.getByLabel(m.customers.showArchived).check()
   await expect(page.getByRole('link', { name: customerName })).toBeVisible()

@@ -14,7 +14,9 @@ const span = z
 
 export const chargingReceiptsRouter = router({
   list: service
-    .input(z.object({ customerId: z.uuid().optional() }).optional())
+    .input(
+      z.object({ customerId: z.uuid().optional(), assignmentId: z.uuid().optional() }).optional(),
+    )
     .query(({ ctx, input }) => ctx.chargingReceipts.list(input)),
 
   get: service.input(id).query(({ ctx, input }) => ctx.chargingReceipts.get(input.id)),

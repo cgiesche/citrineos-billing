@@ -10,8 +10,10 @@ import { Shell } from './layout/Shell.tsx'
 import { AuthorizationDetail } from './pages/AuthorizationDetail.tsx'
 import { Authorizations } from './pages/Authorizations.tsx'
 import { ChargingReceiptDetail } from './pages/ChargingReceiptDetail.tsx'
-import { CustomerDetail } from './pages/CustomerDetail.tsx'
 import { Customers } from './pages/Customers.tsx'
+import { AssignmentDetail } from './pages/customer/AssignmentDetail.tsx'
+import { CustomerDetail } from './pages/customer/CustomerDetail.tsx'
+import { CustomerNew } from './pages/customer/CustomerNew.tsx'
 import { Documents } from './pages/Documents.tsx'
 import { InvoiceDetail } from './pages/InvoiceDetail.tsx'
 import { InvoicingRun } from './pages/InvoicingRun.tsx'
@@ -48,7 +50,11 @@ const router = createBrowserRouter(
         {allEntries.map((entry) => (
           <Route key={entry.path} path={entry.path} element={pages[entry.path]} />
         ))}
-        <Route path="/customers/:id" element={<CustomerDetail />} />
+        <Route path="/customers/new" element={<CustomerNew />} />
+        <Route path="/customers/:id" element={<CustomerDetail tab="assignments" />} />
+        <Route path="/customers/:id/documents" element={<CustomerDetail tab="documents" />} />
+        <Route path="/customers/:id/master-data" element={<CustomerDetail tab="masterData" />} />
+        <Route path="/customers/:id/assignments/:assignmentId" element={<AssignmentDetail />} />
         <Route path="/authorizations/:id" element={<AuthorizationDetail />} />
         <Route path="/invoicing-run/:id" element={<InvoicingRun />} />
         <Route

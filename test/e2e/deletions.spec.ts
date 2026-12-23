@@ -18,7 +18,7 @@ test('an Assignment is deleted only once the User has confirmed it', async ({ pa
   const dialog = page.getByRole('dialog', { name: m.assignments.delete })
 
   await menu.click()
-  await page.getByRole('menuitem', { name: m.common.delete }).click()
+  await page.getByRole('menuitem', { name: m.assignments.delete }).click()
   await expect(dialog).toContainText(card)
   await dialog.getByRole('button', { name: m.common.cancel }).click()
   await expect(dialog).toHaveCount(0)
@@ -27,7 +27,7 @@ test('an Assignment is deleted only once the User has confirmed it', async ({ pa
   await expect(menu).toBeVisible()
 
   await menu.click()
-  await page.getByRole('menuitem', { name: m.common.delete }).click()
+  await page.getByRole('menuitem', { name: m.assignments.delete }).click()
   await dialog.getByRole('button', { name: m.assignments.delete }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByText(m.assignments.empty)).toBeVisible()
@@ -50,7 +50,7 @@ test('a deletion that fails says so in its dialog, and nothing is gone', async (
   })
   const menu = page.getByRole('button', { name: `${m.table.actions}: ${card}` })
   await menu.click()
-  await page.getByRole('menuitem', { name: m.common.delete }).click()
+  await page.getByRole('menuitem', { name: m.assignments.delete }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: m.assignments.delete }).click()
   // Until it is known what became of it, Escape does not close the dialog.
@@ -101,11 +101,12 @@ test('the Tariff of an Assignment changes only with Save', async ({ page, stack 
   const { customer } = await assignedCustomer(api)
   await api.mutate('tariffs.create', { name: 'Tarif Nord', priceKind: 'gross' })
   await page.goto(`/customers/${customer.id}`)
-  const row = page.getByRole('row').filter({ hasText: card })
-  const open = async () => {
-    await row.getByRole('button', { name: `${m.table.actions}: ${card}` }).click()
-    await page.getByRole('menuitem', { name: m.assignments.changeTariff }).click()
-  }
+  await page.getByRole('link', { name: card }).click()
+  const tariff = page
+    .getByRole('main')
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: m.assignments.tariff, exact: true }) })
+  const open = () => tariff.getByRole('button', { name: m.common.edit }).click()
   const dialog = page.getByRole('dialog')
 
   await open()
@@ -113,14 +114,14 @@ test('the Tariff of an Assignment changes only with Save', async ({ page, stack 
   await dialog.getByLabel(m.assignments.tariff).selectOption('Tarif Nord')
   await dialog.getByRole('button', { name: m.common.cancel }).click()
   await page.reload()
-  await expect(row).toBeVisible()
-  await expect(row.getByText('Tarif Nord')).toHaveCount(0)
+  await expect(tariff).toContainText('Standardtarif')
+  await expect(tariff).not.toContainText('Tarif Nord')
 
   await open()
   await dialog.getByLabel(m.assignments.tariff).selectOption('Tarif Nord')
   await dialog.getByRole('button', { name: m.assignments.saveTariff }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(row.getByText('Tarif Nord')).toBeVisible()
+  await expect(tariff.getByRole('link', { name: 'Tarif Nord' })).toBeVisible()
 })
 
 test('the Metering Statement of a Station changes only with Save', async ({ page, stack }) => {
@@ -215,9 +216,7 @@ test('prices, Tariffs, Exemptions, Cost Basis entries and settings ask before th
     validFrom: '2091-01-01',
     price: '0.30',
   })
-  await page.goto(`/customers/${customer.id}`)
-  await page.getByRole('button', { name: `${m.table.actions}: ${card}` }).click()
-  await page.getByRole('menuitem', { name: m.costBasis.change }).click()
+  await page.goto(`/customers/${customer.id}/assignments/${assignment?.id}`)
   const householdPrice = page.getByRole('row').filter({ hasText: '01.01.2091' })
   await goes(householdPrice, m.costBasis.deletePrice, deleteIn(householdPrice))
   await expect(householdPrice).toHaveCount(0)

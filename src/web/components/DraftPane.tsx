@@ -116,7 +116,7 @@ export function DraftPane({ id }: { id: string }) {
                 <li key={blocker}>
                   {t(`invoices.blockers.${blocker}`, { identifiers: operatorIdentifiers })}{' '}
                   {blocker.startsWith('customer') && (
-                    <Link to={`/customers/${data.customerId}`} className="underline">
+                    <Link to={`/customers/${data.customerId}/master-data`} className="underline">
                       {data.customer.name}
                     </Link>
                   )}

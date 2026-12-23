@@ -155,10 +155,10 @@ test('a User sets a Tax Regime, and creates and removes an Override', async ({ p
   await dialog.getByRole('button', { name: s.taxRegime.save }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole('row').filter({ hasText: '01.01.2090' })).toContainText(
-    s.taxRegime.states.future,
+    m.common.states.future,
   )
   await expect(page.getByRole('row').filter({ hasText: s.taxRegime.initial })).toContainText(
-    s.taxRegime.states.current,
+    m.common.states.current,
   )
 
   await page.getByRole('button', { name: s.referenceValues.add }).click()

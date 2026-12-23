@@ -3,6 +3,7 @@ import { de } from '../../src/shared/i18n/de.ts'
 import { operatorMasterData } from '../support/operator.ts'
 import { entriesOf } from '../support/zip.ts'
 import { accessClaim, expect, test } from './stack.ts'
+import { chooseInHeader } from './steps.ts'
 
 // The browser asks for German (playwright.config.ts).
 const m = de
@@ -57,7 +58,7 @@ test('a User exports the data of a Customer from the Customer detail page, archi
   const exported = async () => {
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('link', { name: m.customerDataExport.download, exact: true }).click(),
+      chooseInHeader(page, 'Anna Beispiel', m.customerDataExport.download),
     ])
     expect(download.suggestedFilename()).toMatch(/^customer-data_\d+\.zip$/)
     const files = entriesOf(await readFile(await download.path()))
@@ -73,16 +74,13 @@ test('a User exports the data of a Customer from the Customer detail page, archi
   }
 
   await page.goto(`/customers/${customer.id}`)
-  await expect(
-    page.getByRole('heading', { level: 2, name: m.customerDataExport.title }),
-  ).toBeVisible()
   expect((await exported()).customer.archivedAt).toBeNull()
   // The User stays on the page of the Customer.
   await expect(page.getByRole('heading', { level: 1, name: 'Anna Beispiel' })).toBeVisible()
 
   // An Archived Customer is exported the same way.
-  await page.getByRole('button', { name: m.removal.archive }).click()
+  await chooseInHeader(page, 'Anna Beispiel', m.removal.archive)
   await page.getByRole('dialog').getByRole('button', { name: m.removal.archive }).click()
-  await expect(page.getByRole('button', { name: m.removal.restore })).toBeVisible()
+  await expect(page.getByRole('alert')).toContainText('archiviert')
   expect((await exported()).customer.archivedAt).not.toBeNull()
 })
