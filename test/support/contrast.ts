@@ -4,10 +4,14 @@ import type { Page } from '@playwright/test'
  * What on the page misses the contrast of spec section 14: text below 7:1
  * against its background, or a form control whose border is below 3:1
  * against what surrounds it. Disabled controls are
- * exempt; checkboxes and radio buttons are drawn by the browser.
+ * exempt; checkboxes and radio buttons are drawn by the browser. It waits for
+ * colors that are still changing, such as those of a button just pressed.
  */
 export function contrastProblems(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+  return page.evaluate(async () => {
+    const transitions = document.getAnimations().filter((one) => one instanceof CSSTransition)
+    await Promise.allSettled(transitions.map((one) => one.finished))
+
     type Color = [number, number, number, number]
     const canvas = document.createElement('canvas')
     canvas.width = 1
