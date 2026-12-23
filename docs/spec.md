@@ -307,7 +307,7 @@ Example, switch on 15 March, run for 1 to 31 March: "1 to 14 March" and "15 to 3
 - Operator and Customer as frozen, with the identifiers and notices the Jurisdiction requires for the Tax Regime (section 13.2).
 - The Customer Number, in the header block beside number and date, frozen at Issue like name and address. A Cancellation Invoice prints it too.
 - The Customer Reference, where the Customer has one, in the header block as "Your reference" / "Ihr Zeichen", frozen at Issue. A Cancellation Invoice prints it too.
-- One line per Transaction: position, start and end time, Station name with the EVSE below it (ADR 0014), the Authorization's label, start and end meter reading, quantity in kWh to 3 decimals, unit price, flat fee where there is one, amount. A Tariff with only a flat fee prints readings and quantity all the same; there is no quantity-free layout. Transactions with 0 kWh produce no line.
+- One line per Transaction: position, start time with the end time below it, Station name with the EVSE below it (ADR 0014), the Authorization's label, start meter reading with the end reading below it, quantity in kWh to 3 decimals, unit price, flat fee where there is one, amount. A Tariff with only a flat fee prints readings and quantity all the same; there is no quantity-free layout. Transactions with 0 kWh produce no line.
 - Once per Station: its name, the name and address of its Location, and the disclosure text for its Metering Statement. The Location is never repeated on the lines.
 - Under a Tax Regime with VAT, the column headers of unit price, flat fee and amount state the Price Kind ("incl. VAT" or "excl. VAT").
 - Totals: under a Tax Regime with VAT, net, VAT and gross per rate, in the order of derivation so that the lines add up to the first figure: on a gross Invoice the total (gross), then the VAT it includes and the net amount; on a net Invoice the net sum, plus VAT, then the total (gross). Without VAT, one total and the regime's notice, and no rate or tax amount anywhere.
@@ -350,7 +350,7 @@ No Charging Receipt is derived from or refers to an Invoice. A Customer who pays
 - Title "Ladebeleg" / "Charging Receipt", number, date, Receipt Period.
 - Operator as issuer with name and address and **no** tax number. Customer name and address. The Customer Number, in the header block beside number and date, frozen at Issue; a replacement after a Withdrawal prints it too. Vehicle reference and employer from the Assignment.
 - The not-an-invoice statement (section 13.4).
-- One line per Transaction: position, start and end time, Station name with the EVSE below it (ADR 0014), the Authorization's label, start and end meter reading, kWh to 3 decimals, price per kWh, gross amount. No Location address. Transactions with 0 kWh produce no line.
+- One line per Transaction: position, start time with the end time below it, Station name with the EVSE below it (ADR 0014), the Authorization's label, start meter reading with the end reading below it, kWh to 3 decimals, price per kWh, gross amount. No Location address. Transactions with 0 kWh produce no line.
 - A subtotal per calendar month when the period covers several months.
 - Once per Station: name and disclosure text, as on an Invoice.
 - The Cost Basis block (section 13.4). With quantity only there is no price column, no amounts and no money total.

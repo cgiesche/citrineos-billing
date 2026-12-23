@@ -18,9 +18,11 @@ import {
   FOOTER_LINE_HEIGHT,
   footerLines,
   type Logo,
+  lineColumnWidths,
   lineTable,
   logoImage,
   type Margin,
+  startAboveEnd,
 } from './invoice-pdf.ts'
 import { addressLines, invoiceTexts, stationOfLine } from './invoice-texts.ts'
 
@@ -195,10 +197,10 @@ export function renderChargingReceiptPdf(document: ChargingReceiptDocument): Pro
   const subtotalRow = (subtotal: MonthlySubtotal): TableCell[] => [
     {
       text: texts.subtotal(monthFormat.format(new Date(`${subtotal.month}-01T00:00:00Z`))),
-      colSpan: 7,
+      colSpan: 5,
       bold: true,
     },
-    ...Array.from({ length: 6 }, () => ''),
+    ...Array.from({ length: 4 }, () => ''),
     { text: kwh.format(subtotal.quantityWh / 1000), alignment: 'right', bold: true },
     ...priceCells('', { text: amountText(subtotal.amountCents), alignment: 'right', bold: true }),
   ]
@@ -212,12 +214,12 @@ export function renderChargingReceiptPdf(document: ChargingReceiptDocument): Pro
     return [
       [
         right(String(index + 1)),
-        time.format(line.startedAt),
-        line.endedAt ? time.format(line.endedAt) : '–',
+        startAboveEnd(time.format(line.startedAt), line.endedAt ? time.format(line.endedAt) : '–'),
         stationOfLine(line, shared),
         line.label,
-        right(kwh.format(line.meterStartWh / 1000)),
-        right(kwh.format(line.meterStopWh / 1000)),
+        right(
+          startAboveEnd(kwh.format(line.meterStartWh / 1000), kwh.format(line.meterStopWh / 1000)),
+        ),
         right(kwh.format(line.quantityWh / 1000)),
         ...priceCells(
           right(line.unitPriceE4 === null ? '' : unitPrice.format(line.unitPriceE4 / 10_000)),
@@ -321,18 +323,14 @@ export function renderChargingReceiptPdf(document: ChargingReceiptDocument): Pro
         // The header row is repeated on every page the table runs onto, and no line is cut in two.
         headerRows: 1,
         dontBreakRows: true,
-        widths: withPrices
-          ? [16, 42, 42, '*', '*', 46, 46, 30, 44, 40]
-          : [16, 48, 48, '*', '*', 52, 52, 40],
+        widths: [...lineColumnWidths, ...(withPrices ? [44, 44] : [])],
         body: [
           [
             head(columns.position, 'right'),
-            head(columns.start),
-            head(columns.end),
+            head(startAboveEnd(columns.start, columns.end)),
             head(columns.station),
             head(columns.label),
-            head(columns.meterStart, 'right'),
-            head(columns.meterStop, 'right'),
+            head(`${columns.meterReadings}\n${columns.startAndEnd}`, 'right'),
             head(columns.quantity, 'right'),
             ...priceCells(head(columns.unitPrice, 'right'), head(columns.amount, 'right')),
           ],
