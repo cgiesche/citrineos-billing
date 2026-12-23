@@ -4,20 +4,26 @@ import { cn } from '@/lib/utils'
 export function Card({
   title,
   intro,
+  action,
   className,
   children,
 }: {
   title?: string
   intro?: string
+  /** The buttons in the head of the block. */
+  action?: React.ReactNode
   className?: string
   children: React.ReactNode
 }) {
   return (
     <section className={cn('mb-6 rounded-lg border bg-background', className)}>
       {(title || intro) && (
-        <div className="border-b px-5 py-3">
-          {title && <h2 className="text-base font-semibold tracking-tight">{title}</h2>}
-          {intro && <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{intro}</p>}
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 border-b px-5 py-3">
+          <div className="min-w-0 flex-1 basis-72">
+            {title && <h2 className="text-base font-semibold tracking-tight">{title}</h2>}
+            {intro && <p className="mt-1 max-w-3xl text-sm text-muted-foreground">{intro}</p>}
+          </div>
+          {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
         </div>
       )}
       <div className="p-5">{children}</div>

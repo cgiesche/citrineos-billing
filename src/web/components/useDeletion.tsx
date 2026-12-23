@@ -7,7 +7,7 @@ type Deletion = {
   label: string
   /** What goes, and what that means. */
   text: string
-  warning?: string
+  warning?: React.ReactNode
   act: () => Promise<unknown>
 }
 

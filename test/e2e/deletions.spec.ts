@@ -236,18 +236,23 @@ test('prices, Tariffs, Exemptions, Cost Basis entries and settings ask before th
     value: 4000,
     reason: 'Testgrund',
   })
-  await page.goto('/settings')
+  await page.goto('/settings/company')
   const logo = page.getByRole('img', { name: m.settings.logoAlt })
   await goes(logo, m.settings.logoRemove, () =>
     page.getByRole('button', { name: m.settings.logoRemove }).click(),
   )
   await expect(logo).toHaveCount(0)
-  const regime = page.getByRole('listitem').filter({ hasText: '01.01.2090' })
-  await goes(regime, m.settings.taxRegime.removeTitle, () => regime.getByRole('button').click())
+  await page.goto('/settings/tax')
+  const removeIn = (row: ReturnType<typeof page.getByRole>) => async () => {
+    await row.getByRole('button', { name: m.table.actions }).click()
+    await page.getByRole('menuitem', { name: m.settings.taxRegime.remove }).click()
+  }
+  const regime = page.getByRole('row').filter({ hasText: '01.01.2090' })
+  await goes(regime, m.settings.taxRegime.removeTitle, removeIn(regime))
   await expect(regime).toHaveCount(0)
-  const override = page.getByRole('listitem').filter({ hasText: 'Testgrund' })
-  await goes(override, m.settings.referenceValues.removeTitle, () =>
-    override.getByRole('button').click(),
-  )
+  const override = page.getByRole('row').filter({ hasText: 'Testgrund' })
+  await goes(override, m.settings.referenceValues.removeTitle, removeIn(override))
+  // It stays as a record.
+  await expect(override).toContainText(m.settings.referenceValues.removed)
   await expect(override.getByRole('button')).toHaveCount(0)
 })

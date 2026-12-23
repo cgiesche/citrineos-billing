@@ -3,8 +3,10 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Card, Notice } from '@/components/Card'
 import { type Column, DataTable, type Row } from '@/components/DataTable'
-import { ConfirmDialog, DialogText } from '@/components/Dialog'
+import { ConfirmDialog, DialogText, FormDialog } from '@/components/Dialog'
+import { Facts } from '@/components/Facts'
 import { Field } from '@/components/Field'
+import { NotLoaded } from '@/components/NotLoaded'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
@@ -12,47 +14,71 @@ import { useFormat, usePeriodText } from '@/lib/format'
 import { useCancellationInvoiceName } from '@/lib/jurisdiction'
 import { useFailureText } from '@/lib/refusal'
 
+type Horizon = {
+  years: number
+  defaultYears: number
+  longestYears: number | null
+  syncFrom: string
+}
+
 /** The retention horizon: one number of years, for data on no document. */
 export function RetentionHorizonCard() {
   const { t } = useTranslation()
+  const format = useFormat()
   const horizon = useQuery(api.retention.horizon.queryOptions())
+  const [changing, setChanging] = useState(false)
   return (
-    <Card title={t('retention.horizon.title')} intro={t('retention.horizon.intro')}>
+    <Card
+      title={t('retention.horizon.title')}
+      intro={t('retention.horizon.intro')}
+      action={
+        horizon.data && (
+          <Button variant="outline" size="sm" onClick={() => setChanging(true)}>
+            {t('retention.horizon.change')}
+          </Button>
+        )
+      }
+    >
       {horizon.data ? (
-        <HorizonForm horizon={horizon.data} />
+        <Facts
+          facts={[
+            { label: t('retention.horizon.years'), value: horizon.data.years },
+            {
+              label: t('retention.horizon.syncFrom'),
+              value: format.day(horizon.data.syncFrom),
+            },
+          ]}
+        />
       ) : (
-        <p className="text-sm text-muted-foreground">{t('app.loading')}</p>
+        <NotLoaded query={horizon} />
+      )}
+      {changing && horizon.data && (
+        <HorizonDialog horizon={horizon.data} onClose={() => setChanging(false)} />
       )}
     </Card>
   )
 }
 
-function HorizonForm({
-  horizon,
-}: {
-  horizon: { years: number; defaultYears: number; longestYears: number | null; syncFrom: string }
-}) {
+function HorizonDialog({ horizon, onClose }: { horizon: Horizon; onClose: () => void }) {
   const { t } = useTranslation()
-  const format = useFormat()
-  const failureText = useFailureText()
   const [years, setYears] = useState(String(horizon.years))
-  const save = useMutation(api.retention.setHorizon.mutationOptions())
+  const save = useMutation(api.retention.setHorizon.mutationOptions({ onSuccess: onClose }))
   const entered = /^\d{1,2}$/.test(years.trim()) ? Number(years.trim()) : undefined
   return (
-    <form
-      className="grid max-w-xl gap-4"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (entered !== undefined) save.mutate({ years: entered })
-      }}
+    <FormDialog
+      title={t('retention.horizon.change')}
+      submitLabel={t('retention.horizon.save')}
+      pending={save.isPending}
+      disabled={entered === undefined}
+      error={save.error}
+      onClose={onClose}
+      onSubmit={() => entered !== undefined && save.mutate({ years: entered })}
     >
       <Field
+        className="sm:col-span-2"
         label={t('retention.horizon.years')}
         hint={[
-          t('retention.horizon.hint', {
-            years: horizon.defaultYears,
-            day: format.day(horizon.syncFrom),
-          }),
+          t('retention.horizon.hint', { years: horizon.defaultYears }),
           ...(horizon.longestYears === null
             ? []
             : [t('retention.horizon.limit', { years: horizon.longestYears })]),
@@ -70,16 +96,7 @@ function HorizonForm({
           />
         )}
       </Field>
-      <div className="flex items-center gap-3">
-        <Button type="submit" disabled={save.isPending || entered === undefined}>
-          {t('common.save')}
-        </Button>
-        {save.isSuccess && (
-          <span className="text-sm text-muted-foreground">{t('common.saved')}</span>
-        )}
-      </div>
-      {save.isError && <Notice tone="error">{failureText(save.error)}</Notice>}
-    </form>
+    </FormDialog>
   )
 }
 

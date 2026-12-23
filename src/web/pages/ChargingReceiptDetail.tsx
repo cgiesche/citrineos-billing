@@ -194,7 +194,12 @@ export function ChargingReceiptDetail({
                     </Link>
                   )}
                   {(blocker.startsWith('operator') || blocker === 'referenceValueMissing') && (
-                    <Link to="/settings" className="underline">
+                    <Link
+                      to={
+                        blocker === 'referenceValueMissing' ? '/settings/tax' : '/settings/company'
+                      }
+                      className="underline"
+                    >
                       {t('nav.settings')}
                     </Link>
                   )}

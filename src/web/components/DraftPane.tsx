@@ -122,7 +122,12 @@ export function DraftPane({ id }: { id: string }) {
                   {(blocker.startsWith('operator') ||
                     blocker === 'paymentTerm' ||
                     blocker === 'referenceValueMissing') && (
-                    <Link to="/settings" className="underline">
+                    <Link
+                      to={
+                        blocker === 'referenceValueMissing' ? '/settings/tax' : '/settings/company'
+                      }
+                      className="underline"
+                    >
                       {t('nav.settings')}
                     </Link>
                   )}

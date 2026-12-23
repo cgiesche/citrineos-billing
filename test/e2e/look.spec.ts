@@ -38,7 +38,12 @@ test('every main page has the contrast the spec demands, and fits its width', as
     '/stations',
     '/tariffs',
     `/tariffs/${tariff?.id}`,
-    '/settings',
+    '/settings/company',
+    '/settings/tax',
+    '/settings/number-ranges',
+    '/settings/email',
+    '/settings/retention',
+    '/settings/users',
     '/more',
   ]) {
     await page.goto(path)
