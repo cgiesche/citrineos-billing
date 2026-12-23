@@ -862,6 +862,7 @@ export const de = {
       'Starten Sie die Abrechnung, um zu sehen, was vor dem Erstellen der Entwürfe behoben werden sollte.',
     single: 'Entwürfe für einen Kunden …',
     issuedOne: '{{number}} ist ausgestellt.',
+    issueAllWithoutTotal: '{{count}} nur mit Mengen',
     issueAllOf: {
       invoice_one: '{{count}} Rechnung',
       invoice_other: '{{count}} Rechnungen',

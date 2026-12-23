@@ -836,9 +836,10 @@ export const en: Messages = {
       send: '4. Send',
     },
     preCheckFirst:
-      'Start the invoicing run to see what should be fixed before the Drafts are created.',
+      'Start the Invoicing run to see what should be fixed before the Drafts are created.',
     single: 'Drafts for one Customer …',
     issuedOne: '{{number}} has been issued.',
+    issueAllWithoutTotal: '{{count}} with quantities only',
     issueAllOf: {
       invoice_one: '{{count}} Invoice',
       invoice_other: '{{count}} Invoices',

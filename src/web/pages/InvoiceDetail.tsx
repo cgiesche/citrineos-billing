@@ -36,7 +36,13 @@ export function InvoiceDetail() {
 
   if (!invoice.data || isGone(invoice)) return <PageNotLoaded query={invoice} />
   const { data } = invoice
-  if (data.state === 'draft') return <Navigate to={`/invoicing-run/${data.id}`} replace />
+  if (data.state === 'draft') {
+    // What was read before it was issued may still say that it is a Draft.
+    if (invoice.isFetching) {
+      return <p className="text-sm text-muted-foreground">{t('app.loading')}</p>
+    }
+    return <Navigate to={`/invoicing-run/${data.id}`} replace />
+  }
   const isCancellation = data.kind === 'cancellationInvoice'
   const withFlatFee = data.lines.some((line) => (line.flatFeeCents ?? 0) !== 0)
   const labels = priceLabels(t, data.priceKind)

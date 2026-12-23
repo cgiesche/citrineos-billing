@@ -56,7 +56,11 @@ test('after an Issue the next Draft opens, and after the last one the empty list
   await issue()
   await expect(page).toHaveURL(/\/invoicing-run$/)
   await expect(page.getByText(m.invoices.noDrafts)).toBeVisible()
-  await expect(page.getByText(/ ist ausgestellt\.$/)).toBeVisible()
+  const issued = page.getByText(/ ist ausgestellt\.$/)
+  await expect(issued).toBeVisible()
+  // It is said once, not on the next visit.
+  await page.getByRole('navigation').getByRole('link', { name: m.nav.invoicingRun }).click()
+  await expect(issued).toHaveCount(0)
 })
 
 test('"Issue all" is confirmed with how many documents there are and their totals', async ({
@@ -64,7 +68,11 @@ test('"Issue all" is confirmed with how many documents there are and their total
   stack,
 }) => {
   const { api } = await twoDrafts(page, stack)
+  // Look at the Invoice as a Draft first, then go back to the list.
   await page.goto('/invoicing-run')
+  await page.getByRole('listitem').getByRole('link', { name: customerName }).click()
+  await expect(page.getByRole('heading', { level: 2, name: customerName })).toBeVisible()
+  await page.goBack()
   await page.getByRole('button', { name: m.run.issueAll, exact: true }).click()
   const dialog = page.getByRole('dialog', { name: m.run.issueAll })
   await expect(dialog.getByRole('listitem').filter({ hasText: '1 Rechnung' })).toContainText(
@@ -78,6 +86,15 @@ test('"Issue all" is confirmed with how many documents there are and their total
   await expect(page.getByText('Ausgestellt: 2. Übersprungen: 0.')).toBeVisible()
   await expect(page.getByText(m.invoices.noDrafts)).toBeVisible()
   expect(await api.all('documents.list')).toHaveLength(2)
+
+  // "Send all" covers both, and the Invoice opens as issued.
+  const sending = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: m.run.steps.send, exact: true }) })
+  await expect(sending.getByRole('listitem')).toHaveCount(2)
+  await sending.getByRole('link', { name: m.run.kinds.invoice }).click()
+  await expect(page.getByRole('button', { name: m.invoices.payment.markPaid })).toBeVisible()
+  await expect(page).toHaveURL(/\/documents\//)
 })
 
 test('the Drafts of a single Customer are created from a dialog', async ({ page, stack }) => {
@@ -115,8 +132,11 @@ test('a paid Invoice is marked open again, and cancelled with a reason', async (
   const markPaid = page.getByRole('button', { name: m.invoices.payment.markPaid })
   await expect(page.getByText('Bar', { exact: true })).toBeVisible()
   await expect(markPaid).toHaveCount(0)
-  await chooseInHeader(page, number, m.invoices.payment.markOpen)
   const dialog = page.getByRole('dialog')
+  await chooseInHeader(page, number, m.invoices.cancel.action)
+  await expect(dialog).toContainText(m.invoices.cancel.paidWarning)
+  await dialog.getByRole('button', { name: m.common.cancel }).click()
+  await chooseInHeader(page, number, m.invoices.payment.markOpen)
   await dialog.getByRole('button', { name: m.invoices.payment.markOpen }).click()
   await expect(markPaid).toBeVisible()
   await expect(page.getByText('Bar', { exact: true })).toHaveCount(0)

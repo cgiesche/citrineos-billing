@@ -41,9 +41,11 @@ export function SendAll() {
   const withRecipient = covered.filter((entry) => entry.recipient !== null)
   const typeName = (type: (typeof covered)[number]['type']) =>
     type === 'cancellationInvoice' ? cancellationInvoice : t(`run.kinds.${type}`)
+  // The result is of these documents, not of what was issued since.
+  const results = sendAll.variables?.documents === documents ? sendAll.data : undefined
   const count = (outcome: string) =>
-    sendAll.data?.filter((result) => result.outcome === outcome).length ?? 0
-  const failed = sendAll.data?.filter((result) => result.outcome === 'failed') ?? []
+    results?.filter((result) => result.outcome === outcome).length ?? 0
+  const failed = results?.filter((result) => result.outcome === 'failed') ?? []
 
   return (
     <Card
@@ -84,10 +86,10 @@ export function SendAll() {
         </ul>
       )}
       <div className="space-y-3">
-        {list.data && withRecipient.length === 0 && !sendAll.data && (
+        {list.data && withRecipient.length === 0 && !results && (
           <p className="text-sm text-muted-foreground">{t('delivery.sendAll.nothingToSend')}</p>
         )}
-        {sendAll.data && (
+        {results && (
           <Notice tone={failed.length > 0 ? 'warning' : 'success'}>
             <p>
               {t('delivery.sendAll.done', {

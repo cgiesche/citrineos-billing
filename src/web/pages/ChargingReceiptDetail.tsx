@@ -6,8 +6,9 @@ import { Card, Notice } from '@/components/Card'
 import { useCostBasisMethods } from '@/components/CostBasis'
 import { DataTable } from '@/components/DataTable'
 import { Deliveries, SendAct } from '@/components/Deliveries'
-import { ConfirmDialog, DialogText, FormDialog } from '@/components/Dialog'
+import { DialogText, FormDialog } from '@/components/Dialog'
 import { Discrepancies } from '@/components/Discrepancies'
+import { DraftActs, type Pane } from '@/components/DraftActs'
 import { Facts } from '@/components/Facts'
 import { Field } from '@/components/Field'
 import { PageHeader } from '@/components/PageHeader'
@@ -24,27 +25,19 @@ import { useFailureText } from '@/lib/refusal'
 import { receiptAddressing } from '../../shared/receipt-addressing.ts'
 import { isGone, PageNotLoaded } from './PageNotLoaded.tsx'
 
-/** What the pane beside the list of Drafts leads to. */
-export type Pane = {
-  /** The list alone, once the Draft is gone. */
-  list: string
-  /** Once it is issued: the next Draft, or the list after the last one. */
-  next: string
-  onIssued: (number: string) => void
-}
-
 /**
  * A Charging Receipt. As a Draft: the review with what is missing, Issue and
  * delete, the watermarked preview, and its lines as of now, each of which can
  * be removed. Issued: as frozen, with the stored PDF, sending, and the
- * Withdrawal, its only correction. Withdrawn: the same, marked as withdrawn. There is no
- * payment status, no VAT and nothing to edit (spec sections 5.1 and 5.6).
+ * Withdrawal, its only correction. Withdrawn: the same, marked as withdrawn.
+ * There is no payment status, no VAT and nothing to edit (spec sections 5.1
+ * and 5.6).
  */
 export function ChargingReceiptDetail({
   pane,
 }: {
   /** As the pane beside the list of Drafts of the Invoicing run, which is where it leads back to. */
-  pane?: Pane & { id: string }
+  pane?: Pane
 } = {}) {
   const params = useParams()
   const id = pane?.id ?? params.id ?? ''
@@ -55,7 +48,6 @@ export function ChargingReceiptDetail({
   const failureText = useFailureText()
   const { nameOf } = useCostBasisMethods()
   const receipt = useQuery(api.chargingReceipts.get.queryOptions({ id }, { retry: false }))
-  const [confirming, setConfirming] = useState(false)
   const customerPage = `/customers/${receipt.data?.customerId ?? ''}`
   // Where the Draft is left for once it is gone.
   const after = pane?.list ?? `${customerPage}/documents`
@@ -82,7 +74,8 @@ export function ChargingReceiptDetail({
   if (pane && isGone(receipt)) return <Notice tone="warning">{t('refusals.notFound')}</Notice>
   if (!receipt.data || isGone(receipt)) return <PageNotLoaded query={receipt} />
   const { data } = receipt
-  const isDraft = data.state === 'draft'
+  // While it is being issued, the pane stays as it is until the next one opens.
+  const isDraft = data.state === 'draft' || (pane !== undefined && issue.isPending)
   const addressing = receiptAddressing({ ...data, issuer: data.operator })
   const blocked = data.issueBlockedBy.length > 0
   /** The Draft goes with its last line, so that one is asked about. */
@@ -133,27 +126,18 @@ export function ChargingReceiptDetail({
         details={identity}
       >
         {isDraft ? (
-          <>
-            <Button disabled={blocked} onClick={() => setConfirming(true)}>
-              {t('invoices.issue')}
-            </Button>
-            <RowMenu
-              inHeader
-              of={title}
-              items={[
-                {
-                  label: t('invoices.deleteDraft'),
-                  destructive: true,
-                  onSelect: () =>
-                    deletion.ask({
-                      label: t('invoices.deleteDraft'),
-                      text: t('invoices.deleteDraftConfirm', { name: data.customer.name }),
-                      act: () => remove.mutateAsync({ id }),
-                    }),
-                },
-              ]}
-            />
-          </>
+          <DraftActs
+            title={title}
+            customerName={data.customer.name}
+            blocked={blocked}
+            issueTitle={t('chargingReceipts.issueTitle', { name: data.customer.name })}
+            issueWarning={t('chargingReceipts.issueConfirm')}
+            issue={issue}
+            onIssue={() =>
+              issue.mutate({ id }, { onSuccess: ({ number }) => pane?.onIssued(number) })
+            }
+            onDelete={() => remove.mutateAsync({ id })}
+          />
         ) : (
           <>
             <Button asChild variant="outline">
@@ -449,32 +433,6 @@ export function ChargingReceiptDetail({
             : undefined,
         }))}
       />
-      {confirming && (
-        <ConfirmDialog
-          title={t('chargingReceipts.issueTitle', { name: data.customer.name })}
-          submitLabel={t('invoices.issueNow')}
-          pending={issue.isPending}
-          error={issue.error}
-          onClose={() => setConfirming(false)}
-          onConfirm={() =>
-            issue.mutate(
-              { id },
-              {
-                onSuccess: ({ number }) => {
-                  setConfirming(false)
-                  if (!pane) return
-                  pane.onIssued(number)
-                  navigate(pane.next)
-                },
-              },
-            )
-          }
-        >
-          <div className="sm:col-span-2">
-            <Notice tone="warning">{t('chargingReceipts.issueConfirm')}</Notice>
-          </div>
-        </ConfirmDialog>
-      )}
       {deletion.dialog}
     </>
   )
@@ -496,7 +454,11 @@ function Withdraw({ id, number }: { id: string; number: string }) {
           {
             label: t('chargingReceipts.withdraw.action'),
             destructive: true,
-            onSelect: () => setAsking(true),
+            onSelect: () => {
+              withdraw.reset()
+              setReason('')
+              setAsking(true)
+            },
           },
         ]}
       />

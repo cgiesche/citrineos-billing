@@ -226,7 +226,7 @@ function CreateDrafts() {
                   <p className="font-medium">{t('run.preCheckTitle')}</p>
                   <ul className="mt-1 list-disc space-y-1 pl-5">
                     {preCheck.data.items.map((item) => (
-                      <PreCheckLine key={item.kind} item={item} period={started ?? period} />
+                      <PreCheckLine key={item.kind} item={item} period={started} />
                     ))}
                   </ul>
                   <p className="mt-2">{t('run.preCheckProceed')}</p>
@@ -261,13 +261,7 @@ function CreateDrafts() {
 }
 
 /** The variant of the run for one Customer with a free period: its Drafts of both document types. */
-function CustomerDraftsDialog({
-  onClose,
-  onCreated,
-}: {
-  onClose: () => void
-  onCreated: (drafts: number) => void
-}) {
+function CustomerDraftsDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation()
   const navigate = useNavigate()
   const { search } = useLocation()
@@ -278,8 +272,14 @@ function CustomerDraftsDialog({
       // The first of them opens; the others stand in the list of Drafts.
       onSuccess: ({ drafts }) => {
         const [first] = drafts
-        if (first) navigate(`${paneOf(first.kind, first.id)}${search}`)
-        onCreated(drafts.length)
+        if (first) {
+          navigate(`${paneOf(first.kind, first.id)}${search}`, {
+            state:
+              drafts.length > 1
+                ? ({ act: 'created', drafts: drafts.length } satisfies Outcome)
+                : undefined,
+          })
+        }
         onClose()
       },
     }),
@@ -313,24 +313,48 @@ const paneOf = (kind: DocumentKind, id: string) =>
   kind === 'invoice' ? `/invoicing-run/${id}` : `/invoicing-run/charging-receipts/${id}`
 
 /**
+ * What an act of the run came to. It goes with the navigation that follows
+ * the act, so that it is gone with the next one.
+ */
+type Outcome =
+  | { act: 'issued'; number: string }
+  | { act: 'issuedAll'; issued: number; skipped: number }
+  | { act: 'created'; drafts: number }
+
+function OutcomeNotice({ outcome }: { outcome: Outcome }) {
+  const { t } = useTranslation()
+  if (outcome.act === 'issued') {
+    return <Notice tone="success">{t('run.issuedOne', { number: outcome.number })}</Notice>
+  }
+  if (outcome.act === 'created') {
+    return (
+      <Notice tone="warning">
+        {t('invoices.severalDraftsCreated', { count: outcome.drafts })}
+      </Notice>
+    )
+  }
+  return (
+    <Notice tone={outcome.skipped > 0 ? 'warning' : 'success'}>
+      {t('run.issuedAll', { issued: outcome.issued, skipped: outcome.skipped })}{' '}
+      <Link to="/documents" className="font-medium underline">
+        {t('nav.documents')}
+      </Link>
+    </Notice>
+  )
+}
+
+/**
  * Review and Issue (spec section 7.2): the Drafts of both document types as
  * one list, and the chosen Draft with its preview and actions in a pane
  * beside it, which fills the screen where there is no room for both. "Issue
  * all" covers every Draft without missing data.
  */
-function ReviewDrafts({
-  selected,
-  message,
-  onMessage,
-}: {
-  selected: { kind: DocumentKind; id: string } | undefined
-  /** What was just done; beside the Draft that opened by it, or else above the list. */
-  message: React.ReactNode
-  onMessage: (message: React.ReactNode) => void
-}) {
+function ReviewDrafts({ selected }: { selected: { kind: DocumentKind; id: string } | undefined }) {
   const { t } = useTranslation()
   const format = useFormat()
-  const { search } = useLocation()
+  const { pathname, search, state } = useLocation()
+  // Beside the Draft that opened by the act, or else above the list.
+  const outcome = state && <OutcomeNotice outcome={state as Outcome} />
   const list = useQuery(api.invoicingRun.drafts.queryOptions())
   // In the order of the Customer Numbers.
   const drafts = list.data ?? []
@@ -339,32 +363,34 @@ function ReviewDrafts({
   // The one below it, or after the last one the first that is still there.
   const following = drafts[at + 1] ?? drafts.find((draft) => draft.id !== selected?.id)
   const toList = `/invoicing-run${search}`
+  const next = following ? `${paneOf(following.kind, following.id)}${search}` : toList
   const pane = {
     list: toList,
-    next: following ? `${paneOf(following.kind, following.id)}${search}` : toList,
     onIssued: (number: string) =>
-      onMessage(<Notice tone="success">{t('run.issuedOne', { number })}</Notice>),
+      navigate(next, { state: { act: 'issued', number } satisfies Outcome }),
   }
   const navigate = useNavigate()
   const [confirming, setConfirming] = useState(false)
   const issueAll = useMutation(
     api.invoicingRun.issueAll.mutationOptions({
-      onSuccess: ({ issued, skipped }) => {
+      // By the time they are issued, the list may no longer have them.
+      onMutate: () => drafts,
+      onSuccess: ({ issued, skipped }, _, covered) => {
         // "Send all" covers them.
         rememberIssued(
-          drafts.flatMap(({ kind, id }) => (issued.includes(id) ? [{ kind, id }] : [])),
+          covered.flatMap(({ kind, id }) => (issued.includes(id) ? [{ kind, id }] : [])),
         )
         setConfirming(false)
-        onMessage(
-          <Notice tone={skipped.length > 0 ? 'warning' : 'success'}>
-            {t('run.issuedAll', { issued: issued.length, skipped: skipped.length })}{' '}
-            <Link to="/documents" className="font-medium underline">
-              {t('nav.documents')}
-            </Link>
-          </Notice>,
-        )
-        // The Draft in the pane is none any more.
-        if (selected && issued.includes(selected.id)) navigate(toList)
+        // The Draft in the pane may be none any more.
+        const gone = selected && issued.includes(selected.id)
+        navigate(gone ? toList : `${pathname}${search}`, {
+          replace: !gone,
+          state: {
+            act: 'issuedAll',
+            issued: issued.length,
+            skipped: skipped.length,
+          } satisfies Outcome,
+        })
       },
     }),
   )
@@ -384,7 +410,7 @@ function ReviewDrafts({
         </Button>
       }
     >
-      {message && !selected && <div className="mb-4">{message}</div>}
+      {outcome && !selected && <div className="mb-4">{outcome}</div>}
       <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] xl:gap-6">
         <div>
           {!list.data ? (
@@ -397,7 +423,6 @@ function ReviewDrafts({
                 <li key={draft.id}>
                   <Link
                     to={`${paneOf(draft.kind, draft.id)}${search}`}
-                    onClick={() => onMessage(undefined)}
                     aria-current={draft.id === selected?.id ? 'true' : undefined}
                     className={cn(
                       'block px-3 py-2 text-sm text-foreground hover:bg-accent',
@@ -438,7 +463,7 @@ function ReviewDrafts({
             <Button asChild variant="outline" size="sm" className="mb-4 xl:hidden">
               <Link to={toList}>{t('run.backToList')}</Link>
             </Button>
-            {message && <div className="mb-4">{message}</div>}
+            {outcome && <div className="mb-4">{outcome}</div>}
             {selected.kind === 'invoice' ? (
               <DraftPane key={selected.id} id={selected.id} {...pane} />
             ) : (
@@ -474,6 +499,9 @@ function ReviewDrafts({
                       {priced.length === 0
                         ? t('chargingReceipts.noTotal')
                         : format.money(priced.reduce((sum, total) => sum + total, 0))}
+                      {priced.length > 0 &&
+                        priced.length < totals.length &&
+                        ` · ${t('run.issueAllWithoutTotal', { count: totals.length - priced.length })}`}
                     </span>
                   </li>
                 )
@@ -503,7 +531,6 @@ export function InvoicingRun({ selects = 'invoice' }: { selects?: DocumentKind }
   const { t } = useTranslation()
   const { id } = useParams()
   const [creating, setCreating] = useState(false)
-  const [message, setMessage] = useState<React.ReactNode>()
   return (
     <>
       <PageHeader title={t('nav.invoicingRun')}>
@@ -512,26 +539,9 @@ export function InvoicingRun({ selects = 'invoice' }: { selects?: DocumentKind }
         </Button>
       </PageHeader>
       <CreateDrafts />
-      <ReviewDrafts
-        selected={id ? { kind: selects, id } : undefined}
-        message={message}
-        onMessage={setMessage}
-      />
+      <ReviewDrafts selected={id ? { kind: selects, id } : undefined} />
       <SendAll />
-      {creating && (
-        <CustomerDraftsDialog
-          onClose={() => setCreating(false)}
-          onCreated={(drafts) =>
-            setMessage(
-              drafts > 1 && (
-                <Notice tone="warning">
-                  {t('invoices.severalDraftsCreated', { count: drafts })}
-                </Notice>
-              ),
-            )
-          }
-        />
-      )}
+      {creating && <CustomerDraftsDialog onClose={() => setCreating(false)} />}
     </>
   )
 }

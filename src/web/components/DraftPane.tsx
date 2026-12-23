@@ -1,13 +1,11 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate } from 'react-router'
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
-import { ConfirmDialog } from '@/components/Dialog'
+import { DraftActs, type Pane } from '@/components/DraftActs'
 import { InvoiceTotals, priceLabels } from '@/components/InvoiceTotals'
 import { PageHeader } from '@/components/PageHeader'
-import { RowMenu } from '@/components/RowMenu'
 import { SettingsLink } from '@/components/SettingsLink'
 import { StationOfLine } from '@/components/StationOfLine'
 import { Button } from '@/components/ui/button'
@@ -16,15 +14,14 @@ import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
 import { rememberIssued } from '@/lib/just-issued'
 import { useFailureText } from '@/lib/refusal'
-import type { Pane } from '../pages/ChargingReceiptDetail.tsx'
 
 /**
- * The review of a Draft, the pane beside the list of Drafts: the preview with
- * its actions, Issue and delete, what is missing, and its lines and totals as
- * of now. A line can be removed and the Draft refreshed; nothing on it can be
+ * The review of a Draft, the pane beside the list of Drafts: Issue and delete
+ * in its head, what is missing, the preview, and its lines and totals as of
+ * now. A line can be removed and the Draft refreshed; nothing on it can be
  * edited, and there is no free-text line (spec sections 5.1 and 7.2).
  */
-export function DraftPane({ id, list, next, onIssued }: Pane & { id: string }) {
+export function DraftPane({ id, list, onIssued }: Pane) {
   const { t, i18n } = useTranslation()
   const language = i18n.resolvedLanguage === 'de' ? 'de' : 'en'
   const session = useQuery(api.session.me.queryOptions())
@@ -32,7 +29,6 @@ export function DraftPane({ id, list, next, onIssued }: Pane & { id: string }) {
   const navigate = useNavigate()
   const failureText = useFailureText()
   const invoice = useQuery(api.invoices.get.queryOptions({ id }, { retry: false }))
-  const [confirming, setConfirming] = useState(false)
   const issue = useMutation(
     api.invoices.issue.mutationOptions({
       // "Send all" of the Invoicing run covers it.
@@ -110,24 +106,15 @@ export function DraftPane({ id, list, next, onIssued }: Pane & { id: string }) {
           </>
         }
       >
-        <Button disabled={blocked} onClick={() => setConfirming(true)}>
-          {t('invoices.issue')}
-        </Button>
-        <RowMenu
-          inHeader
-          of={title}
-          items={[
-            {
-              label: t('invoices.deleteDraft'),
-              destructive: true,
-              onSelect: () =>
-                deletion.ask({
-                  label: t('invoices.deleteDraft'),
-                  text: t('invoices.deleteDraftConfirm', { name: data.customer.name }),
-                  act: () => remove.mutateAsync({ id }),
-                }),
-            },
-          ]}
+        <DraftActs
+          title={title}
+          customerName={data.customer.name}
+          blocked={blocked}
+          issueTitle={t('invoices.issueTitle', { name: data.customer.name })}
+          issueWarning={t('invoices.issueConfirm')}
+          issue={issue}
+          onIssue={() => issue.mutate({ id }, { onSuccess: ({ number }) => onIssued(number) })}
+          onDelete={() => remove.mutateAsync({ id })}
         />
       </PageHeader>
 
@@ -271,30 +258,6 @@ export function DraftPane({ id, list, next, onIssued }: Pane & { id: string }) {
           },
         }))}
       />
-      {confirming && (
-        <ConfirmDialog
-          title={t('invoices.issueTitle', { name: data.customer.name })}
-          submitLabel={t('invoices.issueNow')}
-          pending={issue.isPending}
-          error={issue.error}
-          onClose={() => setConfirming(false)}
-          onConfirm={() =>
-            issue.mutate(
-              { id },
-              {
-                onSuccess: ({ number }) => {
-                  onIssued(number)
-                  navigate(next)
-                },
-              },
-            )
-          }
-        >
-          <div className="sm:col-span-2">
-            <Notice tone="warning">{t('invoices.issueConfirm')}</Notice>
-          </div>
-        </ConfirmDialog>
-      )}
       {deletion.dialog}
     </>
   )
