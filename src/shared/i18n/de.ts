@@ -273,7 +273,7 @@ export const de = {
       uninvoiced: 'Nicht abgerechnet',
       unreceipted: 'Noch ohne Ladebeleg',
       onDraft: 'Auf einem Entwurf',
-      onIssuedDocument: 'Auf einer ausgestellten Rechnung',
+      onIssuedDocument: 'Auf einem ausgestellten Dokument',
     } satisfies Record<TransactionCondition, string>,
     dismiss: 'Verwerfen',
     dismissTitle: 'Ladevorgang verwerfen',
@@ -407,9 +407,9 @@ export const de = {
     label: 'Bezeichnung der Autorisierung',
     edit: 'Zeitraum der Zuordnung von {{label}} ändern',
     editIntro:
-      'Eine Änderung wirkt nur auf Ladevorgänge, die auf keiner ausgestellten Rechnung stehen. Ohne „Gültig bis“ läuft die Zuordnung weiter.',
+      'Eine Änderung wirkt nur auf Ladevorgänge, die auf keinem ausgestellten Dokument stehen. Ohne „Gültig bis“ läuft die Zuordnung weiter.',
     earliestEnd:
-      'Ladevorgänge dieser Zuordnung stehen auf einer ausgestellten Rechnung. Sie kann nicht mehr gelöscht werden und frühestens am {{day}} enden.',
+      'Ladevorgänge dieser Zuordnung stehen auf einem ausgestellten Dokument. Sie kann nicht mehr gelöscht werden und frühestens am {{day}} enden.',
     tariffHint:
       'Ohne Auswahl gilt der Standardtarif. Eine Änderung wirkt nur auf Ladevorgänge, die auf keinem ausgestellten Dokument stehen.',
     defaultTariff: 'Standardtarif ({{name}})',

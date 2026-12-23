@@ -259,7 +259,7 @@ export const en: Messages = {
       uninvoiced: 'Uninvoiced',
       unreceipted: 'Unreceipted',
       onDraft: 'On a Draft',
-      onIssuedDocument: 'On an issued Invoice',
+      onIssuedDocument: 'On an issued document',
     },
     dismiss: 'Dismiss',
     dismissTitle: 'Dismiss Transaction',
@@ -409,9 +409,9 @@ export const en: Messages = {
     label: 'Label of the Authorization',
     edit: 'Change the period of the Assignment of {{label}}',
     editIntro:
-      'A change affects only Transactions that are on no issued Invoice. Without a “valid until” the Assignment goes on.',
+      'A change affects only Transactions that are on no issued document. Without a “valid until” the Assignment goes on.',
     earliestEnd:
-      'Transactions of this Assignment are on an issued Invoice. It can no longer be deleted and can end no earlier than {{day}}.',
+      'Transactions of this Assignment are on an issued document. It can no longer be deleted and can end no earlier than {{day}}.',
     tariffHint:
       'Without a choice the default Tariff applies. A change affects only Transactions that are on no issued document.',
     defaultTariff: 'Default Tariff ({{name}})',
