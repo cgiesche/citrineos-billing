@@ -171,7 +171,11 @@ export const transactions = pgTable(
     locationCity: text('location_city'),
     locationCountry: text('location_country'),
   },
-  (t) => [index('transactions_authorization_started_idx').on(t.authorizationId, t.startedAt)],
+  (t) => [
+    index('transactions_authorization_started_idx').on(t.authorizationId, t.startedAt),
+    // The order of the Transactions list, and its period.
+    index('transactions_started_idx').on(t.startedAt, t.citrineosId),
+  ],
 )
 
 /** Why a sync changed nothing: it failed, or CitrineOS's schema lacks what the adapter reads. */

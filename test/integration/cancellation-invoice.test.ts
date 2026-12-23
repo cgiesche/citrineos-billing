@@ -466,7 +466,7 @@ describe('Cancellation Invoice and payment status', () => {
     it('makes the Transactions of the original Uninvoiced Transactions again, which can be dismissed and restored', async () => {
       const ids = (await invoice(original)).lines.map((line) => line.transactionId)
       const conditions = async () => {
-        const all = await api.query<{ id: string; condition: string }[]>('transactions.list')
+        const all = await api.all<{ id: string; condition: string }>('transactions.list')
         return ids.map((id) => all.find((transaction) => transaction.id === id)?.condition)
       }
 

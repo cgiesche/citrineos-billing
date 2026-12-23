@@ -113,7 +113,7 @@ describe('an Issue of an Invoice while a sync runs', () => {
   let invoiceId: string
 
   const copy = async () =>
-    (await api.query<Copy[]>('transactions.list')).find(
+    (await api.all<Copy>('transactions.list')).find(
       (each) => each.citrineosTransactionId === '70',
     ) as Copy
 
@@ -195,7 +195,7 @@ describe('an Issue of a Charging Receipt while a sync runs', () => {
   let receiptId: string
 
   const copy = async () =>
-    (await api.query<Copy[]>('transactions.list')).find(
+    (await api.all<Copy>('transactions.list')).find(
       (each) => each.citrineosTransactionId === '70',
     ) as Copy
 

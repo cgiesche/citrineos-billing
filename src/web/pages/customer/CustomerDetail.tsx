@@ -8,22 +8,24 @@ import { KeyFigures } from '@/components/KeyFigures'
 import { PageHeader } from '@/components/PageHeader'
 import { RowMenu } from '@/components/RowMenu'
 import { Tabs } from '@/components/Tabs'
+import { TransactionTable } from '@/components/TransactionTable'
 import { api } from '@/lib/api'
 import { useFormat } from '@/lib/format'
 import { isGone, PageNotLoaded } from '../PageNotLoaded.tsx'
 import { Assignments } from './Assignments.tsx'
 import { MasterData } from './MasterData.tsx'
 
-type Tab = 'assignments' | 'documents' | 'masterData'
+type Tab = 'assignments' | 'transactions' | 'documents' | 'masterData'
 
 /** The address of each tab below that of the Customer; the first is the page itself. */
 export const customerTabs: Record<Tab, string> = {
   assignments: '',
+  transactions: '/transactions',
   documents: '/documents',
   masterData: '/master-data',
 }
 
-/** A Customer: how it stands, and one tab each for its Assignments, documents and master data. */
+/** A Customer: how it stands, and one tab each for its Assignments, Transactions, documents and master data. */
 export function CustomerDetail({ tab }: { tab: Tab }) {
   const { id = '' } = useParams()
   const customer = useQuery(api.customers.get.queryOptions({ id }, { retry: false }))
@@ -60,6 +62,9 @@ function Loaded({ tab, customer }: { tab: Tab; customer: Customer }) {
         }))}
       />
       {tab === 'assignments' && <Assignments customer={customer} />}
+      {tab === 'transactions' && (
+        <TransactionTable title={t('nav.transactions')} customerId={customer.id} />
+      )}
       {tab === 'documents' && (
         <DocumentTable
           title={t('documents.ofCustomer')}

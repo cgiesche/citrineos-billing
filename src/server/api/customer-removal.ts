@@ -1,5 +1,5 @@
 import { and, eq, gt, inArray, isNull, or } from 'drizzle-orm'
-import { removable, removalOf } from '../billing/customer-removal.ts'
+import { blockingConditions, removable, removalOf } from '../billing/customer-removal.ts'
 import { dayOf, formatKwh } from '../billing/rules.ts'
 import { transactionViews } from '../billing/transaction-views.ts'
 import type { Db } from '../db/client.ts'
@@ -41,24 +41,28 @@ export async function removalView(
     ...invoiceRows.map((row) => ({ kind: 'invoice' as const, ...row })),
     ...receiptRows.map((row) => ({ kind: 'chargingReceipt' as const, ...row })),
   ]
+  // A cancelled Invoice, its Cancellation Invoice and a withdrawn Charging Receipt count: each is kept.
+  const issuedDocuments = documents.filter((document) => document.state === 'issued').length
+  // Only an archiving waits for Transactions.
+  const waitedFor =
+    issuedDocuments === 0
+      ? []
+      : await transactionViews(db, clock, { customerId, conditions: blockingConditions })
   return removalOf({
-    // A cancelled Invoice, its Cancellation Invoice and a withdrawn Charging Receipt count: each is kept.
-    issuedDocuments: documents.filter((document) => document.state === 'issued').length,
+    issuedDocuments,
     drafts: documents
       .filter((document) => document.state === 'draft')
       .map(({ kind, id: draftId, from, to }) => ({ kind, id: draftId, period: { from, to } }))
       .sort((a, b) => a.period.from.localeCompare(b.period.from) || a.id.localeCompare(b.id)),
-    transactions: (await transactionViews(db, clock))
-      .filter((transaction) => transaction.customer?.id === customerId)
-      .map((transaction) => ({
-        id: transaction.id,
-        startedAt: transaction.startedAt.toISOString(),
-        stationName: transaction.stationName,
-        label: transaction.authorization?.label ?? null,
-        /** The billed quantity in kWh; absent while the readings do not give one. */
-        quantity: transaction.quantityWh === undefined ? null : formatKwh(transaction.quantityWh),
-        condition: transaction.condition,
-      })),
+    transactions: waitedFor.map((transaction) => ({
+      id: transaction.id,
+      startedAt: transaction.startedAt.toISOString(),
+      stationName: transaction.stationName,
+      label: transaction.authorization?.label ?? null,
+      /** The billed quantity in kWh; absent while the readings do not give one. */
+      quantity: transaction.quantityWh === undefined ? null : formatKwh(transaction.quantityWh),
+      condition: transaction.condition,
+    })),
   })
 }
 

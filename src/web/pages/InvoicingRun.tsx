@@ -17,6 +17,7 @@ import { useFormat, usePreviousMonth } from '@/lib/format'
 import { rememberIssued } from '@/lib/just-issued'
 import { useFailureText } from '@/lib/refusal'
 import { cn } from '@/lib/utils'
+import type { TransactionCondition } from '../../shared/conditions.ts'
 import { isDay } from '../../shared/days.ts'
 import { ChargingReceiptDetail } from './ChargingReceiptDetail.tsx'
 
@@ -34,10 +35,13 @@ function Fix({ to, children }: { to: string; children: string }) {
 type PreCheckItem = inferOutput<typeof api.invoicingRun.preCheck>['items'][number]
 
 /** One item of the pre-check with the link to where it is fixed. */
-function PreCheckLine({ item }: { item: PreCheckItem }) {
+function PreCheckLine({ item, period }: { item: PreCheckItem; period: Period }) {
   const { t } = useTranslation()
   const format = useFormat()
   const fix = (to: string, text: string) => <Fix to={to}>{text}</Fix>
+  /** The Transactions of the period of the run in a condition. */
+  const inCondition = (condition: TransactionCondition) =>
+    `/transactions?from=${period.from}&to=${period.to}&condition=${condition}`
   switch (item.kind) {
     case 'unassigned':
       return (
@@ -50,7 +54,7 @@ function PreCheckLine({ item }: { item: PreCheckItem }) {
       return (
         <li>
           {t('run.items.held', { count: item.transactions })}
-          {fix('/transactions', t('run.fix.held'))}
+          {fix(inCondition('held'), t('run.fix.held'))}
         </li>
       )
     case 'noPriceVersion':
@@ -81,7 +85,7 @@ function PreCheckLine({ item }: { item: PreCheckItem }) {
               {customer.name}
             </Fix>
           ))}
-          {fix('/transactions?condition=ofArchivedCustomer', t('run.fix.ofArchivedCustomer'))}
+          {fix(inCondition('ofArchivedCustomer'), t('run.fix.ofArchivedCustomer'))}
         </li>
       )
     case 'bareTokenLabel':
@@ -212,7 +216,7 @@ function CreateDrafts() {
                 <p className="font-medium">{t('run.preCheckTitle')}</p>
                 <ul className="mt-1 list-disc space-y-1 pl-5">
                   {preCheck.data.items.map((item) => (
-                    <PreCheckLine key={item.kind} item={item} />
+                    <PreCheckLine key={item.kind} item={item} period={started ?? period} />
                   ))}
                 </ul>
                 <p className="mt-2">{t('run.preCheckProceed')}</p>

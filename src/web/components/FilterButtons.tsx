@@ -9,7 +9,8 @@ export function FilterButtons<T extends string>({
 }: {
   label: string
   options: { value: T; label: string }[]
-  value: T
+  /** None is pressed where something else holds than these choices. */
+  value: T | undefined
   onChange: (next: T) => void
 }) {
   return (

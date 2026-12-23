@@ -1,4 +1,4 @@
-import type { TransactionCondition } from '../../shared/conditions.ts'
+import { type TransactionCondition, transactionConditions } from '../../shared/conditions.ts'
 
 /**
  * How a Customer is taken out of use (spec section 12.1, ADR 0010): deleted
@@ -15,6 +15,11 @@ export type Removal<D, T> =
 
 /** A Transaction in one of these needs no action, and holds no Customer back. */
 const settled: readonly TransactionCondition[] = ['onIssuedDocument', 'dismissed', 'zeroQuantity']
+
+/** The conditions that keep a Customer from being archived; on a Draft, the Draft itself does. */
+export const blockingConditions = transactionConditions.filter(
+  (condition) => condition !== 'onDraft' && !settled.includes(condition),
+)
 
 /**
  * Whether a Customer is deleted or archived, and what an archiving waits for:
@@ -35,8 +40,8 @@ export function removalOf<D, T extends { condition: TransactionCondition }>(fact
     kind: 'archive',
     blockedBy: {
       drafts: [...facts.drafts],
-      transactions: facts.transactions.filter(
-        ({ condition }) => condition !== 'onDraft' && !settled.includes(condition),
+      transactions: facts.transactions.filter(({ condition }) =>
+        blockingConditions.includes(condition),
       ),
     },
   }

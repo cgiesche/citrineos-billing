@@ -1,0 +1,1 @@
+CREATE INDEX "transactions_started_idx" ON "transactions" USING btree ("started_at","citrineos_id");

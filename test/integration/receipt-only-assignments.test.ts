@@ -77,7 +77,7 @@ describe('receipt-only Assignments and their Cost Basis', () => {
   const assignment = async () => (await customer()).assignments[0] as Assignment
   /** The conditions of the three Transactions, by start: 11 December, 20 December, 15 January. */
   const conditions = async () => {
-    const all = await api.query<Transaction[]>('transactions.list')
+    const all = await api.all<Transaction>('transactions.list')
     return ['1', '70', '71'].map(
       (id) => all.find((each) => each.citrineosTransactionId === id)?.condition,
     )
@@ -243,7 +243,7 @@ describe('receipt-only Assignments and their Cost Basis', () => {
 
     expect(await conditions()).toEqual(['unreceipted', 'unreceipted', 'unreceipted'])
     expect(
-      (await api.query<Transaction[]>('transactions.list', { condition: 'unreceipted' })).length,
+      (await api.all<Transaction>('transactions.list', { condition: 'unreceipted' })).length,
     ).toBe(3)
   })
 

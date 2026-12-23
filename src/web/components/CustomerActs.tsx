@@ -113,7 +113,7 @@ export function useCustomerActs(customer: Customer): {
         <div className="space-y-4">
           <Notice tone="warning">
             <p>{t('removal.blocked')}</p>
-            <Blockers {...blockedBy} />
+            <Blockers customerId={customer.id} {...blockedBy} />
           </Notice>
           <Button type="button" variant="outline" onClick={close}>
             {t('common.close')}
@@ -138,7 +138,11 @@ export function useCustomerActs(customer: Customer): {
 }
 
 /** What keeps a Customer from being archived, each with a link to where it is billed or dismissed. */
-function Blockers({ drafts, transactions }: Extract<Removal, { kind: 'archive' }>['blockedBy']) {
+function Blockers({
+  customerId,
+  drafts,
+  transactions,
+}: { customerId: string } & Extract<Removal, { kind: 'archive' }>['blockedBy']) {
   const { t } = useTranslation()
   const format = useFormat()
   return (
@@ -161,7 +165,10 @@ function Blockers({ drafts, transactions }: Extract<Removal, { kind: 'archive' }
       ))}
       {transactions.map((transaction) => (
         <li key={transaction.id}>
-          <Link className="underline" to={`/transactions?condition=${transaction.condition}`}>
+          <Link
+            className="underline"
+            to={`/customers/${customerId}/transactions?period=all&condition=${transaction.condition}`}
+          >
             {t('removal.transaction', {
               time: format.time(transaction.startedAt),
               condition: t(`transactions.conditions.${transaction.condition}`),

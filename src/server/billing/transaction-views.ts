@@ -1,6 +1,23 @@
-import { desc, eq, not } from 'drizzle-orm'
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  gte,
+  inArray,
+  isNull,
+  lt,
+  lte,
+  not,
+  notExists,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { HoldReason, TransactionCondition } from '../../shared/conditions.ts'
+import type { Page } from '../../shared/paging.ts'
+import { type Paging, pageOf } from '../api/paging.ts'
 import type { Db } from '../db/client.ts'
 import {
   assignments,
@@ -13,6 +30,7 @@ import {
   invoiceLines,
   invoices,
   releases,
+  stations,
   transactions,
   users,
 } from '../db/schema.ts'
@@ -23,6 +41,7 @@ import {
   assignmentCovering,
   billedQuantityWh,
   conditionOf,
+  type Day,
   dayOf,
   holdReasonOf,
   labelOf,
@@ -80,21 +99,191 @@ export type TransactionView = {
   hold: HoldView | null
 }
 
+/** The time zone that decides every day, and the Jurisdiction with its Cost Bases. */
+type Rules = { timeZone: string; jurisdiction: Jurisdiction }
+
+/** Which Transactions are asked for; without anything, all of them. */
+export type TransactionSelection = {
+  /** The days of the start, both included. */
+  from?: Day
+  to?: Day
+  /** Those that start before or after this period, instead of within one. */
+  outside?: { from?: Day; to?: Day }
+  /** The Customer it is attributed to, as `TransactionView` says. */
+  customerId?: string
+  authorizationId?: string
+  stationId?: string
+  conditions?: readonly TransactionCondition[]
+}
+
+/** The instant a day begins in a time zone. */
+const beginning = (day: Day, timeZone: string) =>
+  sql`(${day}::date::timestamp AT TIME ZONE ${timeZone})`
+
+/** The instant the day after it begins. */
+const end = (day: Day, timeZone: string) =>
+  sql`((${day}::date + 1)::timestamp AT TIME ZONE ${timeZone})`
+
 /**
- * Every copied Transaction with the condition it is in (spec section 2.9),
- * the latest first. Nothing is stored about a condition: it follows from the
- * copy, the Assignments and Exemptions, the Tariffs and Cost Bases, the Invoices and Charging
- * Receipts, the dismissals and the releases whenever it is asked for.
+ * What a selection says in SQL. A condition is derived, not stored: here it
+ * only leaves out what cannot be in it, since a document or a dismissal
+ * decides before anything else does (`conditionOf`).
+ */
+function selected(
+  db: Db,
+  { from, to, outside, customerId, authorizationId, stationId, conditions }: TransactionSelection,
+  timeZone: string,
+): SQL | undefined {
+  /** The lines that hold a Transaction, on documents of a kind. */
+  const invoiceLine = (...of: (SQL | undefined)[]) =>
+    db
+      .select({ transactionId: invoiceLines.transactionId })
+      .from(invoiceLines)
+      .innerJoin(invoices, eq(invoices.id, invoiceLines.invoiceId))
+      .where(and(not(invoiceLines.released), ...of))
+  const receiptLine = (...of: (SQL | undefined)[]) =>
+    db
+      .select({ transactionId: chargingReceiptLines.transactionId })
+      .from(chargingReceiptLines)
+      .innerJoin(chargingReceipts, eq(chargingReceipts.id, chargingReceiptLines.chargingReceiptId))
+      .innerJoin(assignments, eq(assignments.id, chargingReceipts.assignmentId))
+      .where(and(not(chargingReceiptLines.released), ...of))
+  const onInvoice = eq(invoiceLines.transactionId, transactions.id)
+  const onReceipt = eq(chargingReceiptLines.transactionId, transactions.id)
+  const onDocument = (state: 'draft' | 'issued') =>
+    or(
+      exists(invoiceLine(onInvoice, eq(invoices.state, state))),
+      exists(receiptLine(onReceipt, eq(chargingReceipts.state, state))),
+    )
+  const onNoDocument = () =>
+    and(notExists(invoiceLine(onInvoice)), notExists(receiptLine(onReceipt)))
+  const dismissal = db
+    .select({ one: sql`1` })
+    .from(dismissals)
+    .where(and(eq(dismissals.transactionId, transactions.id), isNull(dismissals.restoredAt)))
+  const startDay = sql`(${transactions.startedAt} AT TIME ZONE ${timeZone})::date`
+  const covering = (ofCustomer: string) =>
+    db
+      .select({ one: sql`1` })
+      .from(assignments)
+      .where(
+        and(
+          eq(assignments.authorizationId, transactions.authorizationId),
+          eq(assignments.customerId, ofCustomer),
+          lte(assignments.validFrom, startDay),
+          or(isNull(assignments.validTo), gte(assignments.validTo, startDay)),
+        ),
+      )
+  const possible = (condition: TransactionCondition) => {
+    if (condition === 'onIssuedDocument') return onDocument('issued')
+    if (condition === 'onDraft') return onDocument('draft')
+    if (condition === 'dismissed') return and(onNoDocument(), exists(dismissal))
+    return undefined
+  }
+  const decided = conditions?.map(possible)
+  const others = decided?.includes(undefined)
+    ? and(onNoDocument(), notExists(dismissal))
+    : undefined
+  return and(
+    from ? gte(transactions.startedAt, beginning(from, timeZone)) : undefined,
+    to ? lt(transactions.startedAt, end(to, timeZone)) : undefined,
+    outside
+      ? (or(
+          outside.from ? lt(transactions.startedAt, beginning(outside.from, timeZone)) : undefined,
+          outside.to ? gte(transactions.startedAt, end(outside.to, timeZone)) : undefined,
+        ) ?? sql`false`)
+      : undefined,
+    authorizationId ? eq(transactions.authorizationId, authorizationId) : undefined,
+    stationId
+      ? inArray(
+          transactions.citrineosStationId,
+          db.select({ id: stations.citrineosId }).from(stations).where(eq(stations.id, stationId)),
+        )
+      : undefined,
+    customerId
+      ? or(
+          inArray(transactions.id, invoiceLine(eq(invoices.customerId, customerId))),
+          inArray(transactions.id, receiptLine(eq(assignments.customerId, customerId))),
+          and(
+            // Says no more than the next line, but once for all Transactions and not for each.
+            inArray(
+              transactions.authorizationId,
+              db
+                .select({ id: assignments.authorizationId })
+                .from(assignments)
+                .where(eq(assignments.customerId, customerId)),
+            ),
+            exists(covering(customerId)),
+            onNoDocument(),
+          ),
+        )
+      : undefined,
+    decided && (or(...decided, others) ?? sql`false`),
+  )
+}
+
+/**
+ * The selected copied Transactions, each with the condition it is in (spec
+ * section 2.9), the latest first. Nothing is stored about a condition: it
+ * follows from the copy, the Assignments and Exemptions, the Tariffs and Cost
+ * Bases, the Invoices and Charging Receipts, the dismissals and the releases
+ * whenever it is asked for.
  */
 export async function transactionViews(
   db: Db,
-  { timeZone, jurisdiction }: { timeZone: string; jurisdiction: Jurisdiction },
+  rules: Rules,
+  selection: TransactionSelection = {},
 ): Promise<TransactionView[]> {
-  const rows = await db
+  const views = await viewsOf(db, rules, selection)
+  const { conditions } = selection
+  return conditions ? views.filter(({ condition }) => conditions.includes(condition)) : views
+}
+
+/**
+ * One page of the selected Transactions. Only a condition has to be derived
+ * before the pages can be counted; without one the database does it.
+ */
+export function transactionPage(
+  db: Db,
+  rules: Rules,
+  selection: TransactionSelection,
+  paging: Paging,
+): Promise<Page<TransactionView>> {
+  return selection.conditions
+    ? transactionViews(db, rules, selection).then((all) =>
+        pageOf(paging, all.length, async ({ limit, offset }) => all.slice(offset, offset + limit)),
+      )
+    : db
+        .$count(transactions, selected(db, selection, rules.timeZone))
+        .then((total) => pageOf(paging, total, (span) => viewsOf(db, rules, selection, span)))
+}
+
+/** The views of what the selection leaves in SQL, or of a span of it. */
+async function viewsOf(
+  db: Db,
+  { timeZone, jurisdiction }: Rules,
+  selection: TransactionSelection,
+  span?: { limit: number; offset: number },
+): Promise<TransactionView[]> {
+  const where = selected(db, selection, timeZone)
+  const latestFirst = [desc(transactions.startedAt), desc(transactions.citrineosId)]
+  const asked = db
     .select({ transaction: transactions, authorization: authorizations })
     .from(transactions)
     .leftJoin(authorizations, eq(authorizations.id, transactions.authorizationId))
-    .orderBy(desc(transactions.startedAt), desc(transactions.citrineosId))
+    .where(where)
+    .orderBy(...latestFirst)
+    .$dynamic()
+  const rows = await (span ? asked.limit(span.limit).offset(span.offset) : asked)
+  if (rows.length === 0) return []
+  /** Keeps what is read about Transactions to a page of them. */
+  const ofThese = (column: Parameters<typeof inArray>[0]) =>
+    span
+      ? inArray(
+          column,
+          rows.map(({ transaction }) => transaction.id),
+        )
+      : undefined
   const assigned = await db
     .select({
       id: assignments.id,
@@ -110,6 +299,9 @@ export async function transactionViews(
     .from(assignments)
     .innerJoin(customers, eq(customers.id, assignments.customerId))
   const exempt = await db.select().from(exemptions)
+  // Looked up per Transaction: not each time among those of every Authorization.
+  const assignmentsOf = Map.groupBy(assigned, (assignment) => assignment.authorizationId)
+  const exemptionsOf = Map.groupBy(exempt, (exemption) => exemption.authorizationId)
   const tariffs = await tariffResolution(db)
   const costBases = await costBasisResolution(db, jurisdiction)
   const invoiced = new Map(
@@ -126,7 +318,7 @@ export async function transactionViews(
         .innerJoin(invoices, eq(invoices.id, invoiceLines.invoiceId))
         .innerJoin(customers, eq(customers.id, invoices.customerId))
         // A cancellation released the lines of the Invoice: its Transactions are Uninvoiced again.
-        .where(not(invoiceLines.released))
+        .where(and(not(invoiceLines.released), ofThese(invoiceLines.transactionId)))
     ).map((line) => [line.transactionId, line]),
   )
   // A Transaction is on an Invoice or on a Charging Receipt, never both.
@@ -147,7 +339,7 @@ export async function transactionViews(
         )
         .innerJoin(assignments, eq(assignments.id, chargingReceipts.assignmentId))
         .innerJoin(customers, eq(customers.id, assignments.customerId))
-        .where(not(chargingReceiptLines.released))
+        .where(and(not(chargingReceiptLines.released), ofThese(chargingReceiptLines.transactionId)))
     ).map(({ customer, ...line }) => [line.transactionId, { ...line, buyer: customer }]),
   )
   const restorers = alias(users, 'restorers')
@@ -164,6 +356,7 @@ export async function transactionViews(
     .from(dismissals)
     .innerJoin(users, eq(users.id, dismissals.dismissedBy))
     .leftJoin(restorers, eq(restorers.id, dismissals.restoredBy))
+    .where(ofThese(dismissals.transactionId))
     .orderBy(dismissals.dismissedAt)
   // The latest of a Transaction wins: an earlier one was restored before it.
   for (const { transactionId, dismissedAt, restoredAt, ...dismissal } of recorded) {
@@ -188,6 +381,7 @@ export async function transactionViews(
         })
         .from(releases)
         .innerJoin(users, eq(users.id, releases.releasedBy))
+        .where(ofThese(releases.transactionId))
     ).map(({ transactionId, meterStartWh, meterStopWh, releasedBy, releasedAt }) => [
       releaseKey(transactionId, meterStartWh, meterStopWh),
       { releasedBy, releasedAt: releasedAt.toISOString() },
@@ -203,18 +397,19 @@ export async function transactionViews(
     const holdReason = holdReasonOf(transaction)
     const line = invoiced.get(transaction.id) ?? receipted.get(transaction.id)
     const dismissal = dismissed.get(transaction.id) ?? null
+    const ofAuthorization = assignmentsOf.get(transaction.authorizationId ?? '') ?? []
     const condition = conditionOf(transaction, {
       document: line?.state ?? null,
       dismissed: dismissal !== null && dismissal.restoredAt === null,
-      assignments: assigned,
-      exemptions: exempt,
+      assignments: ofAuthorization,
+      exemptions: exemptionsOf.get(transaction.authorizationId ?? '') ?? [],
       priceVersionsOf: tariffs.priceVersionsOf,
       valuedByCostBasis: costBases.valuedByCostBasis,
       archivedCustomer: (assignment) => assignment.customerArchivedAt !== null,
       timeZone,
     })
     const startDay = dayOf(transaction.startedAt, timeZone)
-    const assignment = assignmentCovering(assigned, transaction.authorizationId, startDay)
+    const assignment = assignmentCovering(ofAuthorization, transaction.authorizationId, startDay)
     const customer = line
       ? { id: line.customerId, name: line.buyer?.name ?? line.customerName }
       : assignment

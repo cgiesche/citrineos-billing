@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dayBefore, dayOf, isDay, yearOf } from './days.ts'
+import { dayBefore, dayOf, isDay, lastTwelveMonths, yearOf } from './days.ts'
 
 describe('a calendar day', () => {
   it('is the day an instant falls on in the time zone of the instance, wherever it is read', () => {
@@ -24,5 +24,12 @@ describe('a calendar day', () => {
 
   it('lies in a calendar year', () => {
     expect(yearOf('2026-12-31')).toBe(2026)
+  })
+
+  it('ends twelve months that begin the day after the same day of the year before', () => {
+    expect(lastTwelveMonths('2026-12-23')).toEqual({ from: '2025-12-24', to: '2026-12-23' })
+    expect(lastTwelveMonths('2026-12-31')).toEqual({ from: '2026-01-01', to: '2026-12-31' })
+    expect(lastTwelveMonths('2028-02-29')).toEqual({ from: '2027-03-02', to: '2028-02-29' })
+    expect(lastTwelveMonths('2029-02-28')).toEqual({ from: '2028-02-29', to: '2029-02-28' })
   })
 })

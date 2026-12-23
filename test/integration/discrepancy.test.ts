@@ -117,9 +117,7 @@ describe('a Discrepancy on an issued Invoice', () => {
     (await api.query<Listed[]>('invoices.list')).find((each) => each.id === id)?.openDiscrepancies
   const sync = () => api.mutate('sync.run')
   const copy = async () =>
-    (await api.query<Copy[]>('transactions.list')).find(
-      (each) => each.citrineosTransactionId === '70',
-    )
+    (await api.all<Copy>('transactions.list')).find((each) => each.citrineosTransactionId === '70')
   const pdf = async () =>
     (
       await t.app.inject({
