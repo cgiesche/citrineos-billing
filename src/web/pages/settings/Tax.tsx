@@ -87,7 +87,7 @@ function TaxRegimes() {
         columns={[
           { label: t('settings.taxRegime.validFrom') },
           { label: t('settings.taxRegime.regime') },
-          { label: t('settings.taxRegime.state') },
+          { label: t('common.states.label') },
         ]}
         rows={periods.map((period) => {
           const { validFrom } = period
@@ -98,11 +98,11 @@ function TaxRegimes() {
               validFrom ? format.day(validFrom) : t('settings.taxRegime.initial'),
               name,
               period === current ? (
-                <Badge key="state">{t('settings.taxRegime.states.current')}</Badge>
+                <Badge key="state">{t('common.states.current')}</Badge>
               ) : validFrom && validFrom > today ? (
-                t('settings.taxRegime.states.future')
+                t('common.states.future')
               ) : (
-                t('settings.taxRegime.states.past')
+                t('common.states.past')
               ),
             ],
             menu: validFrom

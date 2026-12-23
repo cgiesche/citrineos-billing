@@ -7,6 +7,16 @@ import { ConfirmDialog, DialogText } from '@/components/Dialog'
 import { Button } from '@/components/ui/button'
 import { useFailureText } from '@/lib/refusal'
 
+/** Starts the edit of the block in whose head it stands. */
+export function EditButton(props: { ref?: React.Ref<HTMLButtonElement>; onClick: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <Button variant="outline" size="sm" {...props}>
+      <Pencil /> {t('common.edit')}
+    </Button>
+  )
+}
+
 /**
  * A block that shows its data until the User starts to edit; then it turns
  * into its form as a whole (spec section 14.4).
@@ -29,7 +39,6 @@ export function EditableCard({
   /** The data as values. */
   children: React.ReactNode
 }) {
-  const { t } = useTranslation()
   const edit = useRef<HTMLButtonElement>(null)
   const edited = useRef(false)
   useEffect(() => {
@@ -41,13 +50,7 @@ export function EditableCard({
     <Card
       title={title}
       intro={intro}
-      action={
-        !editing && (
-          <Button ref={edit} variant="outline" size="sm" onClick={() => onEditing(true)}>
-            <Pencil /> {t('common.edit')}
-          </Button>
-        )
-      }
+      action={!editing && <EditButton ref={edit} onClick={() => onEditing(true)} />}
     >
       {editing ? form(() => onEditing(false)) : children}
     </Card>

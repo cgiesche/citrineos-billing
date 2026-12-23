@@ -64,6 +64,8 @@ export const de = {
     yes: 'ja',
     no: 'nein',
     optional: 'optional',
+    close: 'Schließen',
+    states: { label: 'Status', current: 'gilt heute', future: 'künftig', past: 'abgelaufen' },
     leave: {
       title: 'Änderungen verwerfen?',
       text: 'Ihre Änderungen sind noch nicht gespeichert. Wenn Sie die Seite verlassen, gehen sie verloren.',
@@ -297,9 +299,24 @@ export const de = {
     kinds: { private: 'Privatperson', business: 'Unternehmen' },
     city: 'Ort',
     masterData: 'Stammdaten',
+    save: 'Stammdaten speichern',
+    noEmail: 'keine: Dokumente nur zum Herunterladen',
+    tabs: {
+      label: 'Bereiche des Kunden',
+      assignments: 'Zuordnungen',
+      documents: 'Dokumente',
+      masterData: 'Stammdaten',
+    },
+    figures: {
+      currentAssignments: 'Aktuelle Zuordnungen',
+      openInvoices: 'Offene Rechnungen',
+      overdue: 'davon überfällig: {{count}}',
+      openAmount: 'Offener Betrag',
+      lastDocument: 'Letztes Dokument',
+    },
     companyName: 'Firmenname',
-    contactPerson: 'Ansprechperson (optional)',
-    email: 'E-Mail-Adresse (optional)',
+    contactPerson: 'Ansprechperson',
+    email: 'E-Mail-Adresse',
     emailHint:
       'Höchstens eine Adresse. Mit ihr erklären Sie, dass der Kunde Dokumente per E-Mail annimmt.',
     defaultBillingMode: 'Abrechnungsart für neue Zuordnungen',
@@ -318,12 +335,10 @@ export const de = {
     empty: 'Noch keine Kunden.',
   },
   removal: {
-    deleteTitle: 'Kunde löschen',
     deleteIntro:
       'Dieser Kunde hat nie ein Dokument erhalten. Mit ihm werden seine Zuordnungen und Entwürfe gelöscht; seine Ladevorgänge sind danach wieder nicht zugeordnet. Seine Kundennummer wird nicht neu vergeben.',
     delete: 'Kunde löschen',
     deleteConfirm: 'Soll der Kunde „{{name}}“ endgültig gelöscht werden?',
-    archiveTitle: 'Kunde archivieren',
     archiveIntro:
       'An diesen Kunden wurden Dokumente ausgestellt. Er kann deshalb nicht gelöscht, sondern nur archiviert werden: Er verschwindet aus Listen und Auswahlfeldern, alle Zuordnungen enden heute, und er erhält keine neuen Entwürfe und keine E-Mails. Seine ausgestellten Dokumente bleiben lesbar und herunterladbar, seine Stammdaten unverändert.',
     archive: 'Kunde archivieren',
@@ -338,6 +353,7 @@ export const de = {
     archived:
       'Dieser Kunde ist seit {{time}} archiviert. Er erhält keine Zuordnungen, keine Entwürfe und keine E-Mails; seine ausgestellten Dokumente bleiben erhalten.',
     restore: 'Kunde wiederherstellen',
+    restoreConfirm: 'Soll der Kunde „{{name}}“ wiederhergestellt werden?',
     restoreHint: 'Beendete Zuordnungen bleiben beendet.',
   },
   assignments: {
@@ -357,10 +373,9 @@ export const de = {
     customer: 'Kunde',
     chooseCustomer: 'Kunde wählen …',
     label: 'Bezeichnung der Autorisierung',
-    change: 'Zeitraum ändern',
     edit: 'Zeitraum der Zuordnung von {{label}} ändern',
     editIntro:
-      'Eine Änderung wirkt nur auf Ladevorgänge, die auf keiner ausgestellten Rechnung stehen. Um eine Zuordnung zu beenden, setzen Sie ihr „Gültig bis“.',
+      'Eine Änderung wirkt nur auf Ladevorgänge, die auf keiner ausgestellten Rechnung stehen. Ohne „Gültig bis“ läuft die Zuordnung weiter.',
     earliestEnd:
       'Ladevorgänge dieser Zuordnung stehen auf einer ausgestellten Rechnung. Sie kann nicht mehr gelöscht werden und frühestens am {{day}} enden.',
     tariffHint:
@@ -372,12 +387,22 @@ export const de = {
     bothPriceKinds:
       'Die aktuellen Zuordnungen dieses Kunden führen zu Tarifen mit Brutto- und mit Nettopreisen. Der Kunde erhält je Abrechnungszeitraum zwei Rechnungen: eine mit Bruttopreisen und eine mit Nettopreisen.',
     add: 'Autorisierung zuordnen',
-    choose: 'Autorisierung wählen …',
+    assignment: 'Zuordnung',
+    periodAndMode: 'Zeitraum und Abrechnung',
+    savePeriod: 'Zeitraum speichern',
+    lastDay: 'Letzter Tag',
+    end: 'Zuordnung beenden',
+    endTitle: 'Zuordnung von {{label}} beenden',
+    endIntro:
+      'Ladevorgänge nach dem letzten Tag gehören nicht mehr zu diesem Kunden; die Autorisierung ist danach wieder frei. Was bis dahin geladen wurde, können Sie weiter abrechnen.',
+    hasEnded: 'Ist am {{day}} beendet worden.',
+    tariffOfAssignment: 'Gilt für diese Zuordnung',
+    noFreeAuthorization: 'Keine freie Autorisierung gefunden.',
+    alsoTaken: 'Auch heute zugeordnete und befreite anzeigen',
     firstTransactionHint: 'Vorbelegt mit dem Tag des ersten Ladevorgangs dieser Autorisierung.',
     empty: 'Diesem Kunden ist noch keine Autorisierung zugeordnet.',
     noAuthorizations:
       'Es sind noch keine Autorisierungen bekannt. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
-    changeTariff: 'Tarif ändern',
     saveTariff: 'Tarif speichern',
     tariffTitle: 'Tarif der Zuordnung von {{label}}',
     delete: 'Zuordnung löschen',
@@ -387,7 +412,6 @@ export const de = {
   costBasis: {
     title: 'Kostenbasis',
     change: 'Kostenbasis ändern',
-    dialogTitle: 'Kostenbasis der Zuordnung von {{label}}',
     receiptOnlyExplanation:
       '„Nur Ladebeleg“ ist für das Laden zu Hause gedacht: Der Haushalt bezahlt den Strom selbst, und der Ladebeleg dient zum Beispiel der Erstattung durch den Arbeitgeber. Er ist keine Rechnung und begründet keine Forderung. Wer den Strom bei Ihnen bezahlt, sollte eine Rechnung bekommen und diese beim Arbeitgeber einreichen.',
     method: 'Kostenbasis',
@@ -413,6 +437,16 @@ export const de = {
     vehicleReferenceHint:
       'Zum Beispiel das Kennzeichen. Ohne diese Angabe lässt sich kein Ladebeleg ausstellen.',
     employerName: 'Arbeitgeber (optional)',
+    employer: 'Arbeitgeber',
+    employerAddressOf: 'Anschrift des Arbeitgebers',
+    vehicleReferenceMissing: 'Ohne Fahrzeug lässt sich kein Ladebeleg ausstellen.',
+    saveDetails: 'Angaben speichern',
+    addMethod: 'Kostenbasis ab einem Tag festlegen',
+    firstMethodStays: 'Mit ihr beginnt die Zuordnung. Sie lässt sich nur ändern.',
+    addPrice: 'Strompreis hinzufügen',
+    changePrice: 'Strompreis ändern',
+    noValueToday:
+      'Für heute fehlt ein Wert. Ladevorgänge ohne Wert sind nicht bepreisbar und kommen auf keinen Ladebeleg.',
     employerNameHint:
       'Mit Arbeitgeber geht der Ladebeleg vom Kunden an den Arbeitgeber, ohne von Ihnen an den Kunden.',
     employerAddress: 'Anschrift des Arbeitgebers (optional)',
@@ -425,7 +459,6 @@ export const de = {
     setMethod: 'Kostenbasis speichern',
     changeWithinYear:
       'Diese Änderung gilt ab einem Tag, der schon begonnen hat. Die Ladevorgänge ab diesem Tag werden dann anders bewertet als bisher. Ist für sie ein Ladebeleg ausgestellt, ist die Änderung gesperrt.',
-    close: 'Schließen',
     deleteMethod: 'Kostenbasis löschen',
     deleteMethodConfirm:
       'Soll die Kostenbasis „{{name}}“ ab {{day}} gelöscht werden? Ab diesem Tag gilt dann wieder die Kostenbasis davor.',
@@ -450,6 +483,9 @@ export const de = {
     exempt: 'befreit',
     neither: 'weder zugeordnet noch befreit',
     empty: 'Noch keine Autorisierungen. Synchronisieren Sie zuerst unter „Ladevorgänge“.',
+    search: 'Nach Bezeichnung oder Kennung suchen',
+    noMatch: 'Keine Autorisierung passt zu dieser Suche.',
+    moreFound: '{{shown}} von {{count}} sichtbar. Grenzen Sie mit der Suche ein.',
     labelIntro:
       'Die Bezeichnung steht in Listen und auf Dokumenten. Ohne eigenen Text gilt der Name aus CitrineOS, sonst die Kennung. Ein ausgestelltes Dokument behält die Bezeichnung, die bei der Ausstellung galt.',
     ownLabel: 'Eigener Text (optional)',
@@ -499,10 +535,8 @@ export const de = {
     invalidSpan: 'Die Spanne endet vor ihrem Beginn.',
   },
   customerDataExport: {
-    title: 'Kundendaten exportieren',
-    intro:
-      'Ein ZIP für die Auskunft an den Kunden über seine Daten: eine JSON-Datei mit den Stammdaten samt Kundennummer, den Zuordnungen, den Ladevorgängen und den Zustellungen sowie die Original-PDFs aller Dokumente, die diesem Kunden ausgestellt wurden. Der Export wird nicht gespeichert und nirgends vermerkt.',
     download: 'Kundendaten exportieren',
+    note: 'ZIP mit Stammdaten, Zuordnungen, Ladevorgängen, Zustellungen und allen PDFs, für die Auskunft an den Kunden',
   },
   exemptions: {
     add: 'Befreiung hinzufügen',
@@ -660,8 +694,6 @@ export const de = {
       title: 'Besteuerungsart',
       intro:
         'Die Besteuerungsart gilt ab einem Tag, bis eine andere beginnt. Der Tag, an dem ein Ladevorgang endet, entscheidet über seine Besteuerungsart und seinen Umsatzsteuersatz. Ausgestellte Rechnungen bleiben unverändert.',
-      state: 'Status',
-      states: { current: 'gilt heute', future: 'künftig', past: 'abgelaufen' },
       initial: 'von Anfang an',
       validFrom: 'Gilt ab',
       regime: 'Besteuerungsart',
@@ -927,6 +959,7 @@ export const de = {
   chargingReceipts: {
     chargingReceipt: 'Ladebeleg',
     ofCustomer: 'Ladebelege dieses Kunden',
+    ofAssignment: 'Ladebelege dieser Zuordnung',
     intro:
       'Ein Ladebeleg ist keine Rechnung: Er weist keine Umsatzsteuer aus, begründet keine Forderung und hat keinen Zahlungsstatus. Er gilt für eine Zuordnung mit der Abrechnungsart „Nur Ladebeleg“ und einen Belegzeitraum.',
     create: 'Ladebeleg erstellen',

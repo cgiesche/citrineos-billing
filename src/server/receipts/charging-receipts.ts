@@ -935,7 +935,7 @@ export function chargingReceiptsOf(db: Database, clock: Instance) {
     },
 
     /** Drafts and issued Charging Receipts, the newest first, optionally of one Customer. */
-    async list(filter: { customerId?: string } = {}) {
+    async list(filter: { customerId?: string; assignmentId?: string } = {}) {
       const rows = await db
         .select({
           receipt: withoutPdf,
@@ -945,7 +945,12 @@ export function chargingReceiptsOf(db: Database, clock: Instance) {
         .from(chargingReceipts)
         .innerJoin(assignments, eq(assignments.id, chargingReceipts.assignmentId))
         .innerJoin(customers, eq(customers.id, assignments.customerId))
-        .where(filter.customerId ? eq(assignments.customerId, filter.customerId) : undefined)
+        .where(
+          and(
+            filter.customerId ? eq(assignments.customerId, filter.customerId) : undefined,
+            filter.assignmentId ? eq(assignments.id, filter.assignmentId) : undefined,
+          ),
+        )
         .orderBy(desc(chargingReceipts.createdAt), desc(chargingReceipts.number))
       const open = (await openDiscrepancyCounts(db)).chargingReceipts
       return Promise.all(

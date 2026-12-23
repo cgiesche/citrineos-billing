@@ -47,7 +47,7 @@ export function ChargingReceiptDetail({
   const [confirming, setConfirming] = useState(false)
   const customerPage = `/customers/${receipt.data?.customerId ?? ''}`
   // Where the Draft is left for once it is gone.
-  const after = pane?.list ?? customerPage
+  const after = pane?.list ?? `${customerPage}/documents`
   const issue = useMutation(
     api.chargingReceipts.issue.mutationOptions({
       onSuccess: () => {
@@ -190,7 +190,10 @@ export function ChargingReceiptDetail({
                 <li key={blocker}>
                   {t(`chargingReceipts.blockers.${blocker}`)}{' '}
                   {(blocker === 'customerName' || blocker === 'vehicleReference') && (
-                    <Link to={customerPage} className="underline">
+                    <Link
+                      to={`${customerPage}/${blocker === 'customerName' ? 'master-data' : `assignments/${data.assignmentId}`}`}
+                      className="underline"
+                    >
                       {data.customer.name || t('nav.customers')}
                     </Link>
                   )}

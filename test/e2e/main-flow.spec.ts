@@ -80,8 +80,12 @@ test('a User assigns an Authorization, runs the invoicing, reviews a Draft, issu
   await navigate(page, m.nav.customers)
   await page.getByRole('link', { name: customerName }).click()
   await expect(page.getByRole('heading', { level: 1, name: customerName })).toBeVisible()
-  await page.getByLabel(m.assignments.authorization).selectOption(authorization.id)
   await page.getByRole('button', { name: m.assignments.add, exact: true }).click()
+  const assigning = page.getByRole('dialog', { name: m.assignments.add })
+  await assigning.getByLabel(m.authorizations.search).fill('blau')
+  await assigning.getByRole('radio', { name: card }).check()
+  await assigning.getByRole('button', { name: m.assignments.add, exact: true }).click()
+  await expect(assigning).toHaveCount(0)
   await expect(page.getByRole('row').getByRole('link', { name: card })).toBeVisible()
 
   // Start the Invoicing run for the month of the Transaction and create the Drafts.

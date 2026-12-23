@@ -99,7 +99,10 @@ describe('the Documents list and the Overview', () => {
   let anna: string
   let emil: string
   let decemberId: string
+  let receiptOnlyId: string
 
+  const figures = async (id: string) =>
+    (await api.query<{ keyFigures: Row }>('customers.get', { id })).keyFigures
   const list = (filter?: string, customerId?: string) =>
     api.query<Listed[]>('documents.list', { filter, customerId })
   const numbers = async (filter?: string, customerId?: string) =>
@@ -153,6 +156,7 @@ describe('the Documents list and the Overview', () => {
       costBasis: { method: 'officialPrice' },
       vehicleReference: 'K-EB 1234 E',
     })
+    receiptOnlyId = assignmentId
     const receiptDraft = async () =>
       (
         await api.mutate<{ ids: string[] }>('chargingReceipts.createDrafts', {
@@ -245,6 +249,84 @@ describe('the Documents list and the Overview', () => {
     })
   })
 
+  describe('the key figures of a Customer', () => {
+    it('hold its current Assignments, what is open, and the document issued last', async () => {
+      const [last] = await list('all', anna)
+      const open = (await list('open', anna))[0]
+      expect(await figures(anna)).toEqual({
+        currentAssignments: 1,
+        openInvoices: 1,
+        overdueInvoices: 0,
+        openCents: open?.totalCents,
+        lastDocument: {
+          type: 'cancellationInvoice',
+          id: last?.id,
+          number: 'RE-2027-0004',
+          issuedOn: '2027-01-20',
+        },
+      })
+      expect(open?.totalCents).toBeGreaterThan(0)
+    })
+
+    it('count a withdrawn Charging Receipt as a document, and nothing of it as open', async () => {
+      expect(await figures(emil)).toMatchObject({
+        currentAssignments: 1,
+        openInvoices: 0,
+        openCents: 0,
+        lastDocument: { type: 'chargingReceipt', number: 'LB-2027-0001' },
+      })
+    })
+
+    it('are empty for a new Customer', async () => {
+      const { id } = await api.mutate<{ id: string }>('customers.create', {
+        kind: 'business',
+        name: 'Beispiel GmbH',
+        street: '',
+        postalCode: '',
+        city: '',
+        country: 'DE',
+      })
+      expect(await figures(id)).toEqual({
+        currentAssignments: 0,
+        openInvoices: 0,
+        overdueInvoices: 0,
+        openCents: 0,
+        lastDocument: null,
+      })
+      await api.mutate('customers.delete', { id })
+    })
+  })
+
+  describe('an Assignment on its own', () => {
+    it('names its Customer, and cannot be deleted while a withdrawn Charging Receipt is kept', async () => {
+      expect(await api.query('assignments.get', { id: receiptOnlyId })).toMatchObject({
+        id: receiptOnlyId,
+        customer: { id: emil, name: 'Emil Beispiel', archivedAt: null, bothPriceKinds: false },
+        billingMode: 'receiptOnly',
+        costBasis: { current: { method: 'officialPrice' } },
+        lastIssuedDay: null,
+        deletable: false,
+      })
+      await expect(api.mutate('assignments.delete', { id: receiptOnlyId })).rejects.toThrow(
+        'assignmentOnIssuedInvoice',
+      )
+    })
+
+    it('has Charging Receipts of its own, Drafts included', async () => {
+      const receipts = (assignmentId: string) =>
+        api.query<{ state: string }[]>('chargingReceipts.list', { assignmentId })
+      expect((await receipts(receiptOnlyId)).map(({ state }) => state).sort()).toEqual([
+        'draft',
+        'withdrawn',
+      ])
+      expect(await receipts(anna)).toEqual([])
+    })
+
+    it('is refused where there is none', async () => {
+      await expect(api.query('assignments.get', { id: anna })).rejects.toThrow('notFound')
+    })
+  })
+
   describe('the Overview', () => {
     it('counts what needs attention', async () => {
       expect((await overview()).counts).toEqual({
@@ -316,6 +398,7 @@ describe('the Documents list and the Overview', () => {
     it('says the open Invoice is overdue, and still counts it as open', async () => {
       expect(await list('open')).toMatchObject([{ number: 'RE-2027-0002', overdue: true }])
       expect((await overview()).counts.openInvoices).toBe(1)
+      expect(await figures(anna)).toMatchObject({ openInvoices: 1, overdueInvoices: 1 })
     })
   })
 

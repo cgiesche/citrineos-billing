@@ -116,6 +116,24 @@ export async function documentList(
 }
 
 /**
+ * How a Customer stands (spec section 14.1): what it still has to pay, and the
+ * document issued to it last.
+ */
+export async function customerKeyFigures(services: Services, customerId: string) {
+  const documents = await documentList(services, { customerId })
+  const open = documents.filter(matches.open)
+  const [last] = documents
+  return {
+    openInvoices: open.length,
+    overdueInvoices: open.filter(({ overdue }) => overdue).length,
+    openCents: open.reduce((sum, { totalCents }) => sum + (totalCents ?? 0), 0),
+    lastDocument: last
+      ? { type: last.type, id: last.id, number: last.number, issuedOn: last.issuedOn }
+      : null,
+  }
+}
+
+/**
  * What the Overview shows besides the Unassigned list (spec section 14.1):
  * the count behind each tile, and the documents issued most recently.
  */

@@ -57,17 +57,23 @@ export async function assignedCustomer(api: ReturnType<typeof apiOf>, assignment
     city: 'Köln',
     country: 'DE',
   })
-  await api.mutate('assignments.create', {
+  const created = await api.mutate<{ id: string }>('assignments.create', {
     customerId: customer.id,
     authorizationId: authorization.id,
     validFrom: day,
     ...assignment,
   })
-  return { customer, authorization, day }
+  return { customer, authorization, assignment: created, day }
 }
 
 /** Chooses an act in the menu of a table row. */
 export async function chooseInMenu(page: Page, row: Locator, act: string) {
   await row.getByRole('button', { name: de.table.actions }).click()
+  await page.getByRole('menuitem', { name: act }).click()
+}
+
+/** Chooses an act in the menu in the head of the page of an object, which `of` names. */
+export async function chooseInHeader(page: Page, of: string, act: string) {
+  await page.getByRole('button', { name: `${de.table.actions}: ${of}`, exact: true }).click()
   await page.getByRole('menuitem', { name: act }).click()
 }

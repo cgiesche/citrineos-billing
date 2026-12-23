@@ -79,6 +79,8 @@ export const en: Messages = {
     yes: 'yes',
     no: 'no',
     optional: 'optional',
+    close: 'Close',
+    states: { label: 'State', current: 'in force today', future: 'future', past: 'past' },
     leave: {
       title: 'Discard changes?',
       text: 'Your changes are not saved yet. If you leave the page, they are lost.',
@@ -285,11 +287,26 @@ export const en: Messages = {
     kinds: { private: 'Private person', business: 'Business' },
     city: 'City',
     masterData: 'Master data',
+    save: 'Save master data',
+    noEmail: 'none: documents only for download',
+    tabs: {
+      label: 'Parts of the Customer',
+      assignments: 'Assignments',
+      documents: 'Documents',
+      masterData: 'Master data',
+    },
+    figures: {
+      currentAssignments: 'Current Assignments',
+      openInvoices: 'Open Invoices',
+      overdue: 'overdue: {{count}}',
+      openAmount: 'Open amount',
+      lastDocument: 'Last document',
+    },
     addressHint: 'The address is needed to issue an Invoice.',
     empty: 'No Customers yet.',
     companyName: 'Company name',
-    contactPerson: 'Contact person (optional)',
-    email: 'Email address (optional)',
+    contactPerson: 'Contact person',
+    email: 'Email address',
     emailHint:
       'At most one address. With it you state that the Customer accepts documents by email.',
     defaultBillingMode: 'Billing Mode of new Assignments',
@@ -306,12 +323,10 @@ export const en: Messages = {
       'The language of this Customer’s documents. A document has exactly one language; it is frozen at Issue. A change affects future documents only.',
   },
   removal: {
-    deleteTitle: 'Delete Customer',
     deleteIntro:
       'This Customer never received a document. Its Assignments and Drafts are deleted with it; its Transactions are Unassigned Transactions again afterwards. Its Customer Number is not handed out again.',
     delete: 'Delete Customer',
     deleteConfirm: 'Delete the Customer "{{name}}" for good?',
-    archiveTitle: 'Archive Customer',
     archiveIntro:
       'Documents were issued to this Customer. It therefore cannot be deleted, only archived: it disappears from lists and pickers, all its Assignments end today, and it gets no new Drafts and no emails. Its issued documents stay readable and downloadable, its master data unchanged.',
     archive: 'Archive Customer',
@@ -325,6 +340,7 @@ export const en: Messages = {
     archived:
       'This Customer has been archived since {{time}}. It gets no Assignments, no Drafts and no emails; its issued documents are kept.',
     restore: 'Restore Customer',
+    restoreConfirm: 'Restore the Customer "{{name}}"?',
     restoreHint: 'Ended Assignments stay ended.',
   },
   assignments: {
@@ -337,7 +353,18 @@ export const en: Messages = {
     validTo: 'Valid until (optional)',
     period: 'Period',
     add: 'Assign Authorization',
-    choose: 'Choose an Authorization …',
+    assignment: 'Assignment',
+    periodAndMode: 'Period and billing',
+    savePeriod: 'Save period',
+    lastDay: 'Last day',
+    end: 'End Assignment',
+    endTitle: 'End the Assignment of {{label}}',
+    endIntro:
+      'Transactions after the last day no longer belong to this Customer; the Authorization is free again afterwards. What was charged until then can still be billed.',
+    hasEnded: 'It ended on {{day}}.',
+    tariffOfAssignment: 'Applies to this Assignment',
+    noFreeAuthorization: 'No free Authorization found.',
+    alsoTaken: 'Also show those assigned or exempt today',
     firstTransactionHint: 'Prefilled with the day of the first Transaction of this Authorization.',
     empty: 'No Authorization is assigned to this Customer yet.',
     noAuthorizations: 'No Authorizations are known yet. Run a sync under “Transactions” first.',
@@ -349,10 +376,9 @@ export const en: Messages = {
     customer: 'Customer',
     chooseCustomer: 'Choose a Customer …',
     label: 'Label of the Authorization',
-    change: 'Change period',
     edit: 'Change the period of the Assignment of {{label}}',
     editIntro:
-      'A change affects only Transactions that are on no issued Invoice. To end an Assignment, set its “valid until”.',
+      'A change affects only Transactions that are on no issued Invoice. Without a “valid until” the Assignment goes on.',
     earliestEnd:
       'Transactions of this Assignment are on an issued Invoice. It can no longer be deleted and can end no earlier than {{day}}.',
     tariffHint:
@@ -363,7 +389,6 @@ export const en: Messages = {
       'This Customer is a private person, but a Tariff with net prices applies to the Assignment of {{labels}}. That is allowed; the Invoice then shows net prices and adds VAT.',
     bothPriceKinds:
       'The current Assignments of this Customer resolve to Tariffs with gross and with net prices. The Customer gets two Invoices per Billing Period: one with gross prices and one with net prices.',
-    changeTariff: 'Change Tariff',
     saveTariff: 'Save Tariff',
     tariffTitle: 'Tariff of the Assignment of {{label}}',
     delete: 'Delete Assignment',
@@ -373,7 +398,6 @@ export const en: Messages = {
   costBasis: {
     title: 'Cost Basis',
     change: 'Change Cost Basis',
-    dialogTitle: 'Cost Basis of the Assignment of {{label}}',
     receiptOnlyExplanation:
       'Receipt-only is meant for charging at home: the household pays for the electricity itself, and the Charging Receipt serves, for example, reimbursement by the employer. It is not an invoice and creates no receivable. A user who pays you for the electricity should be invoiced and hand the Invoice to the employer.',
     method: 'Cost Basis',
@@ -399,6 +423,16 @@ export const en: Messages = {
     vehicleReferenceHint:
       'For example the licence plate. Without it no Charging Receipt can be issued.',
     employerName: 'Employer (optional)',
+    employer: 'Employer',
+    employerAddressOf: 'Address of the employer',
+    vehicleReferenceMissing: 'Without a vehicle no Charging Receipt can be issued.',
+    saveDetails: 'Save details',
+    addMethod: 'Set a Cost Basis from a day on',
+    firstMethodStays: 'The Assignment starts with it. It can only be changed.',
+    addPrice: 'Add electricity price',
+    changePrice: 'Change electricity price',
+    noValueToday:
+      'There is no value for today. Transactions without a value are not priceable and reach no Charging Receipt.',
     employerNameHint:
       'With an employer the Charging Receipt is addressed from the Customer to the employer. Without one it is addressed from you to the Customer.',
     employerAddress: 'Address of the employer (optional)',
@@ -411,7 +445,6 @@ export const en: Messages = {
     setMethod: 'Save Cost Basis',
     changeWithinYear:
       'This change takes effect on a day that has begun already. The Transactions from that day on will be valued differently from before. Once a Charging Receipt is issued for them, the change is blocked.',
-    close: 'Close',
     deleteMethod: 'Delete Cost Basis',
     deleteMethodConfirm:
       'Delete the Cost Basis “{{name}}” from {{day}}? From that day the Cost Basis before it applies again.',
@@ -435,6 +468,9 @@ export const en: Messages = {
     exempt: 'exempt',
     neither: 'neither assigned nor exempt',
     empty: 'No Authorizations yet. Run a sync under “Transactions” first.',
+    search: 'Search by Label or token value',
+    noMatch: 'No Authorization matches this search.',
+    moreFound: '{{shown}} of {{count}} shown. Search to narrow them down.',
     labelIntro:
       'The Label is shown in lists and printed on documents. Without a text of your own it is the name from CitrineOS, otherwise the token value. An issued document keeps the Label it had at Issue.',
     ownLabel: 'Own text (optional)',
@@ -484,10 +520,8 @@ export const en: Messages = {
     invalidSpan: 'The span ends before it starts.',
   },
   customerDataExport: {
-    title: 'Export Customer data',
-    intro:
-      'One ZIP to answer the Customer’s request for their data: a JSON file with the master data including the Customer Number, the Assignments, the Transactions and the Deliveries, and the original PDFs of every document issued to this Customer. The export is not stored and recorded nowhere.',
     download: 'Export Customer data',
+    note: 'ZIP with master data, Assignments, Transactions, Deliveries and all PDFs, to answer the Customer’s request for their data',
   },
   exemptions: {
     add: 'Add Exemption',
@@ -522,8 +556,6 @@ export const en: Messages = {
       title: 'Tax Regime',
       intro:
         'The Tax Regime holds from a day on, until another one begins. The day a Transaction ended decides its Tax Regime and its VAT rate. Issued Invoices stay as they are.',
-      state: 'Status',
-      states: { current: 'in force today', future: 'future', past: 'past' },
       initial: 'from the start',
       validFrom: 'Valid from',
       regime: 'Tax Regime',
@@ -906,6 +938,7 @@ export const en: Messages = {
   chargingReceipts: {
     chargingReceipt: 'Charging Receipt',
     ofCustomer: 'Charging Receipts of this Customer',
+    ofAssignment: 'Charging Receipts of this Assignment',
     intro:
       'A Charging Receipt is not an invoice: it shows no VAT, creates no payment claim and has no payment status. It covers one receipt-only Assignment and one Receipt Period.',
     create: 'Create Charging Receipt',

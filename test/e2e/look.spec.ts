@@ -11,7 +11,14 @@ test('every main page has the contrast the spec demands, and fits its width', as
   stack,
 }) => {
   const api = await logIn(page, stack)
-  const { customer, authorization, day } = await assignedCustomer(api)
+  const { customer, authorization, assignment, day } = await assignedCustomer(api)
+  const others = await api.query<{ id: string }[]>('authorizations.list')
+  const receiptOnly = await api.mutate<{ id: string }>('assignments.create', {
+    customerId: customer.id,
+    authorizationId: others.find(({ id }) => id !== authorization.id)?.id,
+    billingMode: 'receiptOnly',
+    costBasis: { method: 'householdSupplierPrice' },
+  })
   const draftOf = () =>
     api.mutate<{ id: string }>('invoices.createDraft', {
       customerId: customer.id,
@@ -27,7 +34,12 @@ test('every main page has the contrast the spec demands, and fits its width', as
   for (const path of [
     '/',
     '/customers',
+    '/customers/new',
     `/customers/${customer.id}`,
+    `/customers/${customer.id}/documents`,
+    `/customers/${customer.id}/master-data`,
+    `/customers/${customer.id}/assignments/${assignment.id}`,
+    `/customers/${customer.id}/assignments/${receiptOnly.id}`,
     '/invoicing-run',
     `/invoicing-run/${draft.id}`,
     '/documents',
@@ -100,66 +112,17 @@ test('a User opens the menu of a row by keyboard, and goes back to the list', as
   const menu = page.getByRole('button', { name: `${m.table.actions}: ${card}` })
   await menu.focus()
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('menuitem', { name: m.assignments.change })).toBeFocused()
+  await expect(page.getByRole('menuitem', { name: m.assignments.end })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(menu).toBeFocused()
   await page.keyboard.press('Enter')
   await page.keyboard.press('Enter')
   await expect(
-    page.getByRole('heading', { name: m.assignments.edit.replace('{{label}}', card) }),
+    page.getByRole('dialog', { name: m.assignments.endTitle.replace('{{label}}', card) }),
   ).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toBeFocused()
 
   await page.getByRole('main').getByRole('link', { name: m.nav.customers, exact: true }).click()
   await expect(page).toHaveURL(/\/customers$/)
-})
-
-test('the menu of a row works within a dialog, and Escape closes only the menu', async ({
-  page,
-  stack,
-}) => {
-  const api = await logIn(page, stack)
-  const { customer } = await assignedCustomer(api, {
-    billingMode: 'receiptOnly',
-    costBasis: { method: 'householdSupplierPrice', householdPrice: '0.30' },
-  })
-  await page.goto(`/customers/${customer.id}`)
-  await page.getByRole('button', { name: `${m.table.actions}: ${card}` }).click()
-  await page.getByRole('menuitem', { name: m.costBasis.change }).click()
-
-  const dialog = page.getByRole('dialog', {
-    name: m.costBasis.dialogTitle.replace('{{label}}', card),
-  })
-  await expect(dialog).toBeVisible()
-  await dialog.getByRole('button', { name: m.table.actions }).last().click()
-  await expect(page.getByRole('menuitem', { name: m.common.edit })).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('menuitem')).toHaveCount(0)
-  await expect(dialog).toBeVisible()
-
-  await dialog.getByRole('button', { name: m.table.actions }).last().click()
-  await page.getByRole('menuitem', { name: m.common.delete }).hover()
-  expect(await contrastProblems(page)).toEqual([])
-  await page.getByRole('menuitem', { name: m.common.edit }).click()
-  await expect(dialog.getByLabel(m.costBasis.householdPrice)).toHaveValue('0.3')
-  expect(await contrastProblems(page)).toEqual([])
-
-  // A deletion asks in a dialog over this one, and Escape leaves only that.
-  await dialog.getByRole('button', { name: m.table.actions }).last().click()
-  await page.getByRole('menuitem', { name: m.common.delete }).click()
-  const asking = page.getByRole('dialog', { name: m.costBasis.deletePrice })
-  await expect(asking).toBeVisible()
-  expect(await contrastProblems(page)).toEqual([])
-  await page.keyboard.press('Escape')
-  await expect(asking).toHaveCount(0)
-  await expect(dialog).toBeVisible()
-
-  // Closed, the dialog gives the focus back to the row it was opened from.
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
-  await expect(page.getByRole('button', { name: `${m.table.actions}: ${card}` })).toBeFocused()
-  const add = page.getByRole('button', { name: m.assignments.add, exact: true })
-  await add.hover()
-  // The colour changes over a moment.
-  await add.evaluate((button) => Promise.all(button.getAnimations().map((each) => each.finished)))
-  expect(await contrastProblems(page)).toEqual([])
 })

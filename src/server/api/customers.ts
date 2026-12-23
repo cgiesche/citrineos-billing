@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server'
-import { and, asc, eq, ilike, isNotNull, isNull, min, not, or, sql } from 'drizzle-orm'
+import { and, asc, eq, ilike, isNotNull, isNull, min, not, or, type SQL, sql } from 'drizzle-orm'
 import { z } from 'zod'
 import { billingModes } from '../../shared/billing-mode.ts'
 import { coreCostBasisMethods } from '../../shared/cost-basis.ts'
@@ -39,10 +39,14 @@ import {
   transactions,
 } from '../db/schema.ts'
 import { reviewDiscrepancies } from '../discrepancies/discrepancies.ts'
+import { customerKeyFigures } from '../documents/documents.ts'
+import type { Instance } from '../instance.ts'
 import { settleDrafts } from '../invoicing/drafts.ts'
+import { invoicing } from '../invoicing/invoices.ts'
 import { customersWithBothPriceKinds } from '../invoicing/price-kind-warnings.ts'
 import { tariffResolution } from '../invoicing/tariffs.ts'
 import type { Jurisdiction } from '../jurisdiction/jurisdiction.ts'
+import { chargingReceiptsOf } from '../receipts/charging-receipts.ts'
 import {
   customerRemovalProcedures,
   refuseArchivedCustomer,
@@ -212,6 +216,80 @@ function costBasisView(
   }
 }
 
+/** Assignments as their Customer's page and their own page show them, from the earliest on. */
+async function assignmentViews(
+  db: Db,
+  { timeZone, now, jurisdiction }: Pick<Instance, 'timeZone' | 'now' | 'jurisdiction'>,
+  where: SQL,
+) {
+  const rows = await db
+    .select({
+      assignment: assignments,
+      authorization: authorizations,
+      tariff: tariffs,
+      customerKind: customers.kind,
+    })
+    .from(assignments)
+    .innerJoin(authorizations, eq(authorizations.id, assignments.authorizationId))
+    .innerJoin(customers, eq(customers.id, assignments.customerId))
+    .leftJoin(tariffs, eq(tariffs.id, assignments.tariffId))
+    .where(where)
+    .orderBy(asc(assignments.validFrom), asc(assignments.id))
+  const today = dayOf(now(), timeZone)
+  const { priceKindOf } = await tariffResolution(db)
+  const costBases = await costBasisResolution(db, jurisdiction)
+  return Promise.all(
+    rows.map(async ({ assignment, authorization, tariff, customerKind }) => {
+      const invoiced = await invoicedDays(db, assignment, timeZone)
+      const issuedDays = invoiced.filter(({ state }) => state === 'issued').map((it) => it.day)
+      return {
+        id: assignment.id,
+        /** The Price Kind of the Tariff that prices its Transactions as of now. */
+        priceKind: priceKindOf(assignment),
+        /** A net Tariff for a private Customer: allowed, and the UI warns of it. */
+        netTariffForPrivateCustomer:
+          customerKind === 'private' &&
+          // A receipt-only Assignment is priced by no Tariff.
+          assignment.billingMode === 'invoiced' &&
+          priceKindOf(assignment) === 'net',
+        validFrom: assignment.validFrom,
+        validTo: assignment.validTo,
+        billingMode: assignment.billingMode,
+        /** The Tariff it names; without one the default Tariff applies. */
+        tariff: tariff && { id: tariff.id, name: tariff.name, archived: tariff.archived },
+        /** Its last day has passed. */
+        ended: assignment.validTo !== null && assignment.validTo < today,
+        /** None of its Transactions is on an issued Invoice, and no issued Charging Receipt is kept with it. */
+        deletable: issuedDays.length === 0 && !(await hasIssuedChargingReceipt(db, assignment.id)),
+        /** The earliest day it can end on: that of its last Transaction on an issued Invoice. */
+        lastIssuedDay: issuedDays.sort().at(-1) ?? null,
+        vehicleReference: assignment.vehicleReference,
+        employerName: assignment.employerName,
+        employerAddress: assignment.employerAddress,
+        /** Of a receipt-only Assignment: how its Transactions are valued. */
+        costBasis: costBasisView(assignment, costBases, today),
+        authorization: {
+          id: authorization.id,
+          label: labelOf(authorization),
+          tokenValue: authorization.tokenValue,
+        },
+      }
+    }),
+  )
+}
+
+/** An issued Charging Receipt stays stored with its Assignment, a withdrawn one too. */
+async function hasIssuedChargingReceipt(db: Db, assignmentId: string): Promise<boolean> {
+  const issued = await db
+    .select({ id: chargingReceipts.id })
+    .from(chargingReceipts)
+    .where(
+      and(eq(chargingReceipts.assignmentId, assignmentId), eq(chargingReceipts.state, 'issued')),
+    )
+    .limit(1)
+  return issued.length > 0
+}
+
 /** A search text as a pattern that matches it anywhere, taken literally. */
 const containing = (text: string) => `%${text.replace(/[\\%_]/g, (special) => `\\${special}`)}%`
 
@@ -253,18 +331,17 @@ export const customersRouter = router({
   get: procedure.input(id).query(async ({ ctx, input }) => {
     const [customer] = await ctx.db.select().from(customers).where(eq(customers.id, input.id))
     if (!customer) return refuse('notFound')
-    const assigned = await ctx.db
-      .select({ assignment: assignments, authorization: authorizations, tariff: tariffs })
-      .from(assignments)
-      .innerJoin(authorizations, eq(authorizations.id, assignments.authorizationId))
-      .leftJoin(tariffs, eq(tariffs.id, assignments.tariffId))
-      .where(eq(assignments.customerId, input.id))
-      .orderBy(asc(assignments.validFrom))
+    const assigned = await assignmentViews(ctx.db, ctx, eq(assignments.customerId, input.id))
     const today = dayOf(ctx.now(), ctx.timeZone)
-    const { priceKindOf } = await tariffResolution(ctx.db)
-    const costBases = await costBasisResolution(ctx.db, ctx.jurisdiction)
     return {
       ...customer,
+      keyFigures: {
+        currentAssignments: assigned.filter((assignment) => covers(assignment, today)).length,
+        ...(await customerKeyFigures(
+          { invoicing: invoicing(ctx.db, ctx), chargingReceipts: chargingReceiptsOf(ctx.db, ctx) },
+          customer.id,
+        )),
+      },
       /** Whether it is deleted or archived, and what an archiving waits for (spec section 12.1). */
       removal: await removalView(ctx.db, ctx, customer.id),
       /**
@@ -272,44 +349,7 @@ export const customersRouter = router({
        * Invoices per period, which the UI warns of (spec section 14.3).
        */
       bothPriceKinds: (await customersWithBothPriceKinds(ctx.db, ctx)).has(customer.id),
-      assignments: await Promise.all(
-        assigned.map(async ({ assignment, authorization, tariff }) => {
-          const invoiced = await invoicedDays(ctx.db, assignment, ctx.timeZone)
-          const issuedDays = invoiced.filter(({ state }) => state === 'issued').map((it) => it.day)
-          return {
-            id: assignment.id,
-            /** The Price Kind of the Tariff that prices its Transactions as of now. */
-            priceKind: priceKindOf(assignment),
-            /** A net Tariff for a private Customer: allowed, and the UI warns of it. */
-            netTariffForPrivateCustomer:
-              customer.kind === 'private' &&
-              // A receipt-only Assignment is priced by no Tariff.
-              assignment.billingMode === 'invoiced' &&
-              priceKindOf(assignment) === 'net',
-            validFrom: assignment.validFrom,
-            validTo: assignment.validTo,
-            billingMode: assignment.billingMode,
-            /** The Tariff it names; without one the default Tariff applies. */
-            tariff: tariff && { id: tariff.id, name: tariff.name, archived: tariff.archived },
-            /** Its last day has passed. */
-            ended: assignment.validTo !== null && assignment.validTo < today,
-            /** None of its Transactions is on an issued Invoice. */
-            deletable: issuedDays.length === 0,
-            /** The earliest day it can end on: that of its last Transaction on an issued Invoice. */
-            lastIssuedDay: issuedDays.sort().at(-1) ?? null,
-            vehicleReference: assignment.vehicleReference,
-            employerName: assignment.employerName,
-            employerAddress: assignment.employerAddress,
-            /** Of a receipt-only Assignment: how its Transactions are valued. */
-            costBasis: costBasisView(assignment, costBases, today),
-            authorization: {
-              id: authorization.id,
-              label: labelOf(authorization),
-              tokenValue: authorization.tokenValue,
-            },
-          }
-        }),
-      ),
+      assignments: assigned,
     }
   }),
 
@@ -400,6 +440,24 @@ async function refuseBlockedMethodChange(
 }
 
 export const assignmentsRouter = router({
+  /** An Assignment with what its page says of its Customer. */
+  get: procedure.input(id).query(async ({ ctx, input }) => {
+    const [assignment] = await assignmentViews(ctx.db, ctx, eq(assignments.id, input.id))
+    const [customer] = await ctx.db
+      .select({ id: customers.id, name: customers.name, archivedAt: customers.archivedAt })
+      .from(customers)
+      .innerJoin(assignments, eq(assignments.customerId, customers.id))
+      .where(eq(assignments.id, input.id))
+    if (!assignment || !customer) return refuse('notFound')
+    return {
+      ...assignment,
+      customer: {
+        ...customer,
+        bothPriceKinds: (await customersWithBothPriceKinds(ctx.db, ctx)).has(customer.id),
+      },
+    }
+  }),
+
   /**
    * The Cost Basis methods the instance offers: the two of the core, which
    * the UI names itself, and the statutory ones of the Jurisdiction with
@@ -712,14 +770,7 @@ export const assignmentsRouter = router({
         await invoicedDays(tx, assignment, ctx.timeZone),
       )
       if (refusal) return refuse(refusal)
-      const [kept] = await tx
-        .select({ id: chargingReceipts.id })
-        .from(chargingReceipts)
-        .where(
-          and(eq(chargingReceipts.assignmentId, input.id), eq(chargingReceipts.state, 'issued')),
-        )
-        .limit(1)
-      if (kept) return refuse('assignmentOnIssuedInvoice')
+      if (await hasIssuedChargingReceipt(tx, input.id)) return refuse('assignmentOnIssuedInvoice')
       // Its Charging Receipt Drafts lose every line with it, and so are deleted.
       await tx
         .delete(chargingReceipts)
