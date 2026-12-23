@@ -190,7 +190,19 @@ test('the menu of a row works within a dialog, and Escape closes only the menu',
   await expect(dialog).toBeVisible()
 
   await dialog.getByRole('button', { name: m.table.actions }).last().click()
+  await page.getByRole('menuitem', { name: m.common.delete }).hover()
+  expect(await contrastProblems(page)).toEqual([])
   await page.getByRole('menuitem', { name: m.common.edit }).click()
   await expect(dialog.getByLabel(m.costBasis.householdPrice)).toHaveValue('0.3')
+  expect(await contrastProblems(page)).toEqual([])
+
+  // Closed, the dialog gives the focus back to the row it was opened from.
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('button', { name: `${m.table.actions}: ${card}` })).toBeFocused()
+  const add = page.getByRole('button', { name: m.assignments.add, exact: true })
+  await add.hover()
+  // The colour changes over a moment.
+  await add.evaluate((button) => Promise.all(button.getAnimations().map((each) => each.finished)))
   expect(await contrastProblems(page)).toEqual([])
 })

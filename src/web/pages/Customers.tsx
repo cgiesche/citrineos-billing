@@ -255,15 +255,15 @@ export function Customers() {
           </>
         }
         narrowed={
-          searching && {
-            empty: t('customers.noMatch'),
+          (searching || archived) && {
+            empty: searching ? t('customers.noMatch') : t('customers.emptyArchived'),
             onReset: () => {
               setSearch('')
               setArchived(false)
             },
           }
         }
-        empty={archived ? t('customers.emptyArchived') : t('customers.empty')}
+        empty={t('customers.empty')}
         columns={[
           { label: t('customers.customerNumber') },
           { label: t('customers.name') },

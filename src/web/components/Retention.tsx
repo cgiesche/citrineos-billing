@@ -2,7 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Card, Notice } from '@/components/Card'
-import { type Column, DataTable } from '@/components/DataTable'
+import { type Column, DataTable, type Row } from '@/components/DataTable'
 import { ConfirmDialog, DialogText } from '@/components/Dialog'
 import { Field } from '@/components/Field'
 import { Button } from '@/components/ui/button'
@@ -155,11 +155,7 @@ export function PurgeListCard() {
     />
   )
   const select: Column = { label: t('retention.purge.select') }
-  const table = (
-    group: Group,
-    columns: Column[],
-    rows: { key: string; cells: React.ReactNode[] }[],
-  ) =>
+  const table = (group: Group, columns: Column[], rows: Row[]) =>
     rows.length > 0 && (
       <DataTable
         key={group}

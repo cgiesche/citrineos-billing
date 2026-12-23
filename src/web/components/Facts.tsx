@@ -1,4 +1,4 @@
-export type Fact = { label: string; value: React.ReactNode }
+type Fact = { label: string; value: React.ReactNode }
 
 /** The view of one record: each field with its name above its value. */
 export function Facts({ facts }: { facts: (Fact | false | '' | null | undefined)[] }) {

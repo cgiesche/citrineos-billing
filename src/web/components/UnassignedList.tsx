@@ -75,7 +75,7 @@ export function UnassignedList() {
           { label: t('unassigned.totalKwh'), align: 'right' },
           { label: t('unassigned.firstUse') },
           { label: t('unassigned.lastUse') },
-          { label: t('unassigned.assign') },
+          { label: '' },
         ]}
         rows={(groups.data ?? []).map((group) => {
           const { authorization } = group

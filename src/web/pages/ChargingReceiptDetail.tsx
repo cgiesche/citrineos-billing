@@ -359,7 +359,7 @@ export function ChargingReceiptDetail({
       <DataTable
         title={t('invoices.lines')}
         footer={
-          <dl className="ml-auto grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm">
+          <dl className="ml-auto grid max-w-sm grid-cols-[1fr_auto] gap-x-6 gap-y-1 text-sm tabular-nums">
             {data.subtotals.map((subtotal) => (
               <div key={subtotal.month} className="contents">
                 <dt>

@@ -74,6 +74,7 @@ export function CustomerDetail() {
         empty={t('common.none')}
       />
       {(data.assignments.some((assignment) => assignment.billingMode === 'receiptOnly') ||
+        receipts.isError ||
         (receipts.data ?? []).length > 0) && (
         <ChargingReceiptList
           title={t('chargingReceipts.ofCustomer')}

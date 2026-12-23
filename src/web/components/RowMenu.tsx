@@ -44,10 +44,14 @@ export function RowMenu({ of, items }: { of: string; items: RowMenuItem[] }) {
             <DropdownMenu.Item
               key={item.label}
               disabled={item.disabled}
-              onSelect={item.onSelect}
+              onSelect={() => {
+                // A dialog gives the focus back to where it was: the button, not an item now gone.
+                trigger.current?.focus()
+                item.onSelect()
+              }}
               className={cn(
-                'cursor-pointer rounded-sm px-3 py-2 outline-none data-[disabled]:cursor-default data-[highlighted]:bg-accent data-[disabled]:opacity-50',
-                item.destructive && 'text-destructive',
+                'cursor-pointer rounded-sm px-3 py-2 outline-none data-[disabled]:cursor-default data-[highlighted]:bg-primary data-[highlighted]:text-primary-foreground data-[disabled]:opacity-50',
+                item.destructive && 'text-destructive data-[highlighted]:bg-destructive',
               )}
             >
               {item.label}

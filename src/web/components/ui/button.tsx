@@ -8,8 +8,10 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-primary/90',
-        destructive: 'bg-destructive text-white hover:bg-destructive/90',
+        default:
+          'bg-primary text-primary-foreground hover:bg-[color-mix(in_oklab,var(--primary),black_20%)]',
+        destructive:
+          'bg-destructive text-white hover:bg-[color-mix(in_oklab,var(--destructive),black_20%)]',
         outline:
           'border border-input bg-background text-foreground shadow-xs hover:bg-accent hover:text-accent-foreground',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',

@@ -87,7 +87,12 @@ export function FormDialog({
           </div>
         ) : null}
         <div className="-mx-5 -mb-5 mt-1 flex flex-wrap justify-end gap-2 border-t bg-muted px-5 py-3 sm:col-span-2">
-          <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending && !closeLabel}
+            onClick={onClose}
+          >
             {closeLabel ?? t('common.cancel')}
           </Button>
           <Button

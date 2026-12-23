@@ -3,7 +3,8 @@ import type { Page } from '@playwright/test'
 /**
  * What on the page misses the contrast of spec section 14: text below 7:1
  * against its background, or a form control whose border is below 3:1
- * against what surrounds it. Disabled controls are exempt.
+ * against what surrounds it. Disabled controls are
+ * exempt; checkboxes and radio buttons are drawn by the browser.
  */
 export function contrastProblems(page: Page): Promise<string[]> {
   return page.evaluate(() => {
