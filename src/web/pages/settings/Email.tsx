@@ -12,9 +12,9 @@ import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/api'
 import { useLanguage } from '@/lib/jurisdiction'
 import { useFailureText } from '@/lib/refusal'
-import { languages } from '../../../shared/i18n/index.ts'
+import { type Language, languages } from '../../../shared/i18n/index.ts'
 
-type Signatures = { de: string; en: string }
+type Signatures = Record<Language, string>
 type EmailSettings = { replyTo: string; bcc: string; signatures: Signatures }
 
 /**
@@ -62,7 +62,8 @@ export function Email() {
       >
         <Facts
           facts={[
-            { label: t('delivery.settings.replyTo'), value: replyTo || '–' },
+            // Without one, replies go to the address the emails come from.
+            { label: t('delivery.settings.replyTo'), value: replyTo || email.data?.from || '–' },
             { label: t('delivery.settings.bcc'), value: bcc || '–' },
             ...languages.map((language) => ({
               label: t(`delivery.settings.signatures.${language}`),
@@ -88,7 +89,7 @@ function GeneratedSignature({
   language,
   generated,
 }: {
-  language: keyof Signatures
+  language: Language
   generated: Signatures | null
 }) {
   const { t } = useTranslation()
@@ -113,12 +114,14 @@ function SettingsForm({
   onClose: () => void
 }) {
   const { t } = useTranslation()
+  // What the User started from, even when the settings are read again meanwhile.
+  const [before] = useState(initial)
   const [data, setData] = useState(initial)
   const save = useMutation(api.deliveries.saveSettings.mutationOptions({ onSuccess: onClose }))
   return (
     <EditForm
       submitLabel={t('delivery.settings.save')}
-      changed={JSON.stringify(data) !== JSON.stringify(initial)}
+      changed={JSON.stringify(data) !== JSON.stringify(before)}
       pending={save.isPending}
       error={save.error}
       onCancel={onClose}

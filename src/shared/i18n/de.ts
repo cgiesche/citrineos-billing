@@ -652,7 +652,7 @@ export const de = {
     operator: 'Firmenstammdaten',
     saveOperator: 'Firmenstammdaten speichern',
     intro:
-      'Diese Angaben stehen auf jedem Dokument und werden beim Ausstellen festgeschrieben: Spätere Änderungen wirken nur auf künftige Dokumente. Firmenname, Anschrift und eine Steuerangabe sind nötig, um eine Rechnung auszustellen.',
+      'Diese Angaben werden beim Ausstellen eines Dokuments festgeschrieben: Spätere Änderungen wirken nur auf künftige Dokumente. Firmenname, Anschrift und eine Steuerangabe sind nötig, um eine Rechnung auszustellen.',
     companyName: 'Firmenname',
     nameLine2: 'Zweite Namenszeile',
     nameLine2Hint: 'Zum Beispiel der Inhaber eines Einzelunternehmens.',
@@ -668,6 +668,8 @@ export const de = {
       withoutVat: 'ohne Umsatzsteuer',
       add: 'Besteuerungsart festlegen',
       save: 'Besteuerungsart speichern',
+      saveIntro:
+        'Eine schon festgelegte Besteuerungsart mit demselben Tag wird ersetzt. Rechnungsentwürfe werden angepasst.',
       remove: 'Entfernen',
       removeTitle: 'Wechsel der Besteuerungsart entfernen',
       removeConfirm:
@@ -1175,9 +1177,10 @@ export const de = {
         'Leer: Es wird eine Signatur aus Firmenname, Anschrift und Antwortadresse erzeugt.',
       generated: 'Erzeugte Signatur:',
       save: 'E-Mail-Einstellungen speichern',
-      testTitle: 'Versand prüfen',
+      testTitle: 'E-Mail-Versand prüfen',
       test: 'Test-E-Mail senden',
-      testIntro: 'Die Test-E-Mail geht an Ihre eigene Adresse.',
+      testIntro:
+        'Die Test-E-Mail geht an Ihre eigene Adresse und an die BCC-Adresse, wenn eine eingetragen ist.',
       testAccepted: 'An den Mailserver übergeben, für {{recipient}}.',
       testFailed: 'Die Test-E-Mail ist fehlgeschlagen. Antwort des Mailservers: {{response}}',
     },

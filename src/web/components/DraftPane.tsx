@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { Card, Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
 import { InvoiceTotals, priceLabels } from '@/components/InvoiceTotals'
+import { SettingsLink } from '@/components/SettingsLink'
 import { StationOfLine } from '@/components/StationOfLine'
 import { Button } from '@/components/ui/button'
 import { useDeletion } from '@/components/useDeletion'
@@ -121,16 +122,7 @@ export function DraftPane({ id }: { id: string }) {
                   )}
                   {(blocker.startsWith('operator') ||
                     blocker === 'paymentTerm' ||
-                    blocker === 'referenceValueMissing') && (
-                    <Link
-                      to={
-                        blocker === 'referenceValueMissing' ? '/settings/tax' : '/settings/company'
-                      }
-                      className="underline"
-                    >
-                      {t('nav.settings')}
-                    </Link>
-                  )}
+                    blocker === 'referenceValueMissing') && <SettingsLink blocker={blocker} />}
                   {blocker === 'referenceValueMissing' && (
                     <ul className="mt-1 list-disc pl-5">
                       {data.missingReferenceValues.map((missing) => (

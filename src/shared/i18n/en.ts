@@ -514,7 +514,7 @@ export const en: Messages = {
     operator: 'Company master data',
     saveOperator: 'Save company master data',
     intro:
-      'These details are printed on every document and frozen at Issue: later changes affect future documents only. Company name, address and a tax identifier are needed to issue an Invoice.',
+      'These details are frozen when a document is issued: later changes affect future documents only. Company name, address and a tax identifier are needed to issue an Invoice.',
     companyName: 'Company name',
     nameLine2: 'Second name line',
     nameLine2Hint: 'For example the owner of a sole proprietorship.',
@@ -530,6 +530,8 @@ export const en: Messages = {
       withoutVat: 'without VAT',
       add: 'Set Tax Regime',
       save: 'Save Tax Regime',
+      saveIntro:
+        'A Tax Regime already set for the same day is replaced. Invoice Drafts are adjusted.',
       remove: 'Remove',
       removeTitle: 'Remove change of Tax Regime',
       removeConfirm:
@@ -1154,7 +1156,8 @@ export const en: Messages = {
       save: 'Save email settings',
       testTitle: 'Check sending',
       test: 'Send test email',
-      testIntro: 'The test email goes to your own address.',
+      testIntro:
+        'The test email goes to your own address, and to the BCC address if one is entered.',
       testAccepted: 'Handed to the mail server, for {{recipient}}.',
       testFailed: 'The test email failed. Answer of the mail server: {{response}}',
     },

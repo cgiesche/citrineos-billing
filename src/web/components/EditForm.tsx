@@ -106,13 +106,13 @@ export function EditForm({
           </Button>
         </div>
       </form>
-      <LeaveGuard changed={changed} />
+      <LeaveGuard changed={changed} saving={pending} />
     </>
   )
 }
 
 /** Asks before a changed form is left, by a link, the history or the browser itself. */
-function LeaveGuard({ changed }: { changed: boolean }) {
+function LeaveGuard({ changed, saving }: { changed: boolean; saving: boolean }) {
   const { t } = useTranslation()
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
@@ -124,7 +124,8 @@ function LeaveGuard({ changed }: { changed: boolean }) {
     window.addEventListener('beforeunload', ask)
     return () => window.removeEventListener('beforeunload', ask)
   }, [changed])
-  if (blocker.state !== 'blocked') return null
+  // While it is being saved nobody knows yet whether anything would be lost.
+  if (blocker.state !== 'blocked' || saving) return null
   return (
     <ConfirmDialog
       title={t('common.leave.title')}

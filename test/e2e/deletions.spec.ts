@@ -1,6 +1,7 @@
+import type { Locator } from '@playwright/test'
 import { de } from '../../src/shared/i18n/de.ts'
 import { expect, test } from './stack.ts'
-import { assignedCustomer, card, logIn } from './steps.ts'
+import { assignedCustomer, card, chooseInMenu, logIn } from './steps.ts'
 
 // The browser asks for German (playwright.config.ts).
 const m = de
@@ -169,10 +170,7 @@ test('prices, Tariffs, Exemptions, Cost Basis entries and settings ask before th
     await dialog.getByRole('button', { name: act, exact: true }).click()
     await expect(page.getByRole('dialog', { name: act })).toHaveCount(0)
   }
-  const deleteIn = (row: ReturnType<typeof page.getByRole>) => async () => {
-    await row.getByRole('button', { name: m.table.actions }).click()
-    await page.getByRole('menuitem', { name: m.common.delete }).click()
-  }
+  const deleteIn = (row: Locator) => () => chooseInMenu(page, row, m.common.delete)
 
   // A price, then its Tariff.
   const tariff = await api.mutate<{ id: string }>('tariffs.create', { name: 'Tarif Nord' })
@@ -243,15 +241,15 @@ test('prices, Tariffs, Exemptions, Cost Basis entries and settings ask before th
   )
   await expect(logo).toHaveCount(0)
   await page.goto('/settings/tax')
-  const removeIn = (row: ReturnType<typeof page.getByRole>) => async () => {
-    await row.getByRole('button', { name: m.table.actions }).click()
-    await page.getByRole('menuitem', { name: m.settings.taxRegime.remove }).click()
-  }
   const regime = page.getByRole('row').filter({ hasText: '01.01.2090' })
-  await goes(regime, m.settings.taxRegime.removeTitle, removeIn(regime))
+  await goes(regime, m.settings.taxRegime.removeTitle, () =>
+    chooseInMenu(page, regime, m.settings.taxRegime.remove),
+  )
   await expect(regime).toHaveCount(0)
   const override = page.getByRole('row').filter({ hasText: 'Testgrund' })
-  await goes(override, m.settings.referenceValues.removeTitle, removeIn(override))
+  await goes(override, m.settings.referenceValues.removeTitle, () =>
+    chooseInMenu(page, override, m.settings.referenceValues.remove),
+  )
   // It stays as a record.
   await expect(override).toContainText(m.settings.referenceValues.removed)
   await expect(override.getByRole('button')).toHaveCount(0)

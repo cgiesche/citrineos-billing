@@ -106,7 +106,7 @@ function MasterDataFacts({ data }: { data: MasterData }) {
           fact(t('settings.website'), data.website),
         ]}
       />
-      <Group title={t('settings.bank')} />
+      <Group title={t('settings.bank')} intro={t('settings.bankIntro')} />
       <Facts
         facts={[
           // What is printed while no other holder is entered.
@@ -116,7 +116,7 @@ function MasterDataFacts({ data }: { data: MasterData }) {
           fact(t('settings.bankName'), data.bankName),
         ]}
       />
-      <Group title={t('settings.payment')} />
+      <Group title={t('settings.payment')} intro={t('settings.paymentTermHint')} />
       <Facts
         facts={[
           fact(
@@ -125,7 +125,7 @@ function MasterDataFacts({ data }: { data: MasterData }) {
           ),
         ]}
       />
-      <Group title={t('settings.footer')} />
+      <Group title={t('settings.footer')} intro={t('settings.footerIntro')} />
       <Facts
         facts={languages.map((language) => ({
           label: t(`settings.footerTexts.${language}`),
@@ -144,7 +144,9 @@ function MasterDataFacts({ data }: { data: MasterData }) {
 function MasterDataForm({ initial, onClose }: { initial: MasterData; onClose: () => void }) {
   const { t } = useTranslation()
   const identifiers = useTaxIdentifiers()
-  const [data, setData] = useState<MasterData>(initial)
+  // What the User started from, even when the data is read again meanwhile.
+  const [before] = useState(initial)
+  const [data, setData] = useState(initial)
   const save = useMutation(api.operator.save.mutationOptions({ onSuccess: onClose }))
   const text =
     (
@@ -170,7 +172,7 @@ function MasterDataForm({ initial, onClose }: { initial: MasterData; onClose: ()
   return (
     <EditForm
       submitLabel={t('settings.saveOperator')}
-      changed={JSON.stringify(data) !== JSON.stringify(initial)}
+      changed={JSON.stringify(data) !== JSON.stringify(before)}
       pending={save.isPending}
       error={save.error}
       onCancel={onClose}

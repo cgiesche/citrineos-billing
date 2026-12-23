@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { Badge } from '@/components/Badge'
 import { Notice } from '@/components/Card'
 import { DataTable } from '@/components/DataTable'
-import { FormDialog } from '@/components/Dialog'
+import { DialogText, FormDialog } from '@/components/Dialog'
 import { Field } from '@/components/Field'
 import { Button } from '@/components/ui/button'
 import { Input, Select } from '@/components/ui/input'
@@ -13,6 +13,7 @@ import { useDeletion } from '@/components/useDeletion'
 import { api } from '@/lib/api'
 import { useFormat, useToday } from '@/lib/format'
 import { useLanguage } from '@/lib/jurisdiction'
+import type { Language } from '../../../shared/i18n/index.ts'
 
 /** What decides the tax of a line: the Tax Regime by date, and the Reference Values with their Overrides. */
 export function Tax() {
@@ -24,7 +25,7 @@ export function Tax() {
   )
 }
 
-type InEveryLanguage = { de: string; en: string }
+type InEveryLanguage = Record<Language, string>
 
 /** The name the Jurisdiction gives something, in the language of the User. */
 function useLegalName() {
@@ -163,6 +164,7 @@ function TaxRegimeDialog({
       onClose={onClose}
       onSubmit={() => set.mutate({ validFrom, taxRegime: chosen })}
     >
+      <DialogText>{t('settings.taxRegime.saveIntro')}</DialogText>
       <Field label={t('settings.taxRegime.regime')} className="sm:col-span-2">
         {(id) => (
           <Select id={id} value={chosen} onChange={(event) => setChosen(event.target.value)}>

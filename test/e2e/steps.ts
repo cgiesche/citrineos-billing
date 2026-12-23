@@ -1,4 +1,5 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
+import { de } from '../../src/shared/i18n/de.ts'
 import { operatorMasterData } from '../support/operator.ts'
 import { accessClaim, expect, type Stack } from './stack.ts'
 
@@ -63,4 +64,10 @@ export async function assignedCustomer(api: ReturnType<typeof apiOf>, assignment
     ...assignment,
   })
   return { customer, authorization, day }
+}
+
+/** Chooses an act in the menu of a table row. */
+export async function chooseInMenu(page: Page, row: Locator, act: string) {
+  await row.getByRole('button', { name: de.table.actions }).click()
+  await page.getByRole('menuitem', { name: act }).click()
 }

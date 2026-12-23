@@ -10,6 +10,7 @@ import { Discrepancies } from '@/components/Discrepancies'
 import { Facts } from '@/components/Facts'
 import { Field } from '@/components/Field'
 import { PageHeader } from '@/components/PageHeader'
+import { SettingsLink } from '@/components/SettingsLink'
 import { StationOfLine } from '@/components/StationOfLine'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -194,14 +195,7 @@ export function ChargingReceiptDetail({
                     </Link>
                   )}
                   {(blocker.startsWith('operator') || blocker === 'referenceValueMissing') && (
-                    <Link
-                      to={
-                        blocker === 'referenceValueMissing' ? '/settings/tax' : '/settings/company'
-                      }
-                      className="underline"
-                    >
-                      {t('nav.settings')}
-                    </Link>
+                    <SettingsLink blocker={blocker} />
                   )}
                   {blocker === 'referenceValueMissing' && (
                     <ul className="mt-1 list-disc pl-5">

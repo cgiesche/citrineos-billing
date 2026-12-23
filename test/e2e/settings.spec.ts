@@ -3,7 +3,7 @@ import { de } from '../../src/shared/i18n/de.ts'
 import { contrastProblems } from '../support/contrast.ts'
 import { operatorMasterData } from '../support/operator.ts'
 import { expect, test } from './stack.ts'
-import { logIn } from './steps.ts'
+import { chooseInMenu, logIn } from './steps.ts'
 
 // The browser asks for German (playwright.config.ts).
 const m = de
@@ -16,11 +16,6 @@ const png =
 /** The buttons that save: never more than one at a time. */
 const saves = (page: Page) =>
   page.getByRole('button', { name: new RegExp(`${m.common.save}$`, 'i') })
-
-const chooseInMenu = async (page: Page, row: ReturnType<Page['getByRole']>, act: string) => {
-  await row.getByRole('button', { name: m.table.actions }).click()
-  await page.getByRole('menuitem', { name: act }).click()
-}
 
 test('each topic of the settings has its own address, which survives a reload', async ({
   page,
@@ -86,6 +81,24 @@ test('a User changes the company data in one form, and is asked before losing ch
   await asking.getByRole('button', { name: m.common.leave.stay }).click()
   await expect(page).toHaveURL(/\/settings\/company$/)
   await expect(main.getByLabel(s.companyName)).toHaveValue('Ladepark Neuhof GmbH')
+
+  // While it is being saved, leaving waits for what becomes of it; a failure keeps the form.
+  let answer = () => {}
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  await page.route(/operator\.save/, async (route) => {
+    await answered
+    await route.abort()
+  })
+  await main.getByRole('button', { name: s.saveOperator }).click()
+  await expect(main.getByRole('button', { name: s.saveOperator })).toBeDisabled()
+  await menu.getByRole('link', { name: s.pages.users }).click()
+  await expect(asking).toHaveCount(0)
+  answer()
+  await asking.getByRole('button', { name: m.common.leave.stay }).click()
+  await expect(main.getByRole('alert')).toBeVisible()
+  await page.unroute(/operator\.save/)
 
   await main.getByRole('button', { name: s.saveOperator }).click()
   await expect(edit).toBeVisible()
