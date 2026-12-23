@@ -1,14 +1,26 @@
-import { useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { DataTable } from '@/components/DataTable'
+import { FilterButtons } from '@/components/FilterButtons'
 import { PageHeader } from '@/components/PageHeader'
+import { SearchField } from '@/components/SearchField'
 import { api } from '@/lib/api'
+import { useListAddress } from '@/lib/list-address'
+import { authorizationFilters } from '../../shared/authorizations.ts'
 
-/** Every synced Authorization with its Label and what holds for it today. */
+/** The synced Authorizations, each with its Label and what holds for it today. */
 export function Authorizations() {
   const { t } = useTranslation()
-  const authorizations = useQuery(api.authorizations.list.queryOptions())
+  const list = useListAddress()
+  const search = list.search
+  const filter = authorizationFilters.find((each) => each === list.get('filter'))
+  const authorizations = useQuery(
+    api.authorizations.list.queryOptions(
+      { page: list.page, size: list.size, search, filter },
+      { placeholderData: keepPreviousData },
+    ),
+  )
 
   return (
     <>
@@ -17,6 +29,31 @@ export function Authorizations() {
         title={t('nav.authorizations')}
         intro={t('authorizations.intro')}
         query={authorizations}
+        pages={list.pagesOf(authorizations)}
+        filters={
+          <>
+            <FilterButtons
+              label={t('authorizations.filterLabel')}
+              options={(['all', ...authorizationFilters] as const).map((each) => ({
+                value: each,
+                label: t(`authorizations.filters.${each}`),
+              }))}
+              value={filter ?? 'all'}
+              onChange={(next) => list.set({ filter: next === 'all' ? '' : next })}
+            />
+            <SearchField
+              placeholder={t('authorizations.search')}
+              value={search}
+              onChange={(next) => list.set({ search: next }, { replace: true })}
+            />
+          </>
+        }
+        narrowed={
+          (search !== '' || filter !== undefined) && {
+            empty: t('authorizations.noMatch'),
+            onReset: list.reset,
+          }
+        }
         empty={t('authorizations.empty')}
         columns={[
           { label: t('authorizations.label') },
@@ -24,7 +61,7 @@ export function Authorizations() {
           { label: t('authorizations.status') },
           { label: t('authorizations.current') },
         ]}
-        rows={(authorizations.data ?? []).map((authorization) => ({
+        rows={(authorizations.data?.rows ?? []).map((authorization) => ({
           key: authorization.id,
           cells: [
             <Link

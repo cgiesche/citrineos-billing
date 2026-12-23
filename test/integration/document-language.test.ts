@@ -114,7 +114,7 @@ describe('the document language', () => {
       'operator.save',
       operatorMasterData({ iban: 'DE89 3704 0044 0532 0130 00', footerTexts }),
     )
-    const authorizations = await api.query<{ id: string; label: string }[]>('authorizations.list')
+    const authorizations = await api.all<{ id: string; label: string }>('authorizations.list')
     const card = authorizations.find((authorization) => authorization.label === 'Testkarte Blau')
     customerId = (await api.mutate<Customer>('customers.create', privatePerson)).id
     await api.mutate('assignments.create', { customerId, authorizationId: card?.id })
@@ -348,7 +348,7 @@ describe('the document language under the fictional Jurisdiction', () => {
       'operator.save',
       operatorMasterData({ taxIdentifiers: { [scheme?.scheme ?? '']: 'R-4711' } }),
     )
-    const authorizations = await api.query<{ id: string; label: string }[]>('authorizations.list')
+    const authorizations = await api.all<{ id: string; label: string }>('authorizations.list')
     const card = authorizations.find((authorization) => authorization.label === 'Testkarte Blau')
     const customer = await api.mutate<Customer>('customers.create', {
       ...privatePerson,

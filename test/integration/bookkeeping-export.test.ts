@@ -176,7 +176,7 @@ describe('the Bookkeeping Export', () => {
       })
     const anna = (await customer('Beispiel, Anna "Anni"')).id
     const emil = (await customer('Emil Beispiel', { defaultBillingMode: 'receiptOnly' })).id
-    const cards = await api.query<{ id: string; label: string }[]>('authorizations.list')
+    const cards = await api.all<{ id: string; label: string }>('authorizations.list')
     await api.mutate('assignments.create', {
       customerId: anna,
       authorizationId: cards.find((card) => card.label === 'Testkarte Blau')?.id,
@@ -521,7 +521,7 @@ describe('the Bookkeeping Export', () => {
   })
 
   it('carries the Customer Number of each Customer on every document row', async () => {
-    const customers = await api.query<{ name: string; customerNumber: number }[]>('customers.list')
+    const customers = await api.all<{ name: string; customerNumber: number }>('customers.list')
     const numberOf = (name: string) =>
       String(customers.find((customer) => customer.name === name)?.customerNumber)
     for (const row of [

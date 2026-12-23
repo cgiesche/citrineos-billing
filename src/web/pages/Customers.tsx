@@ -1,26 +1,27 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Plus } from 'lucide-react'
-import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { DataTable } from '@/components/DataTable'
-import { Field } from '@/components/Field'
+import { FilterButtons } from '@/components/FilterButtons'
 import { PageHeader } from '@/components/PageHeader'
+import { SearchField } from '@/components/SearchField'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { api } from '@/lib/api'
+import { useListAddress } from '@/lib/list-address'
 
 /** The Customers, with a search by name or Customer Number. */
 export function Customers() {
   const { t } = useTranslation()
-  const [search, setSearch] = useState('')
-  const searching = search.trim() !== ''
-  const [archived, setArchived] = useState(false)
+  const list = useListAddress()
+  const search = list.search
+  const archived = list.get('filter') === 'archived'
   const customers = useQuery(
-    api.customers.list.queryOptions(searching ? { search, archived } : { archived }, {
-      // The table keeps its rows while the next search is under way.
-      placeholderData: keepPreviousData,
-    }),
+    api.customers.list.queryOptions(
+      { page: list.page, size: list.size, search, archived },
+      // The table keeps its rows while the next page or search is under way.
+      { placeholderData: keepPreviousData },
+    ),
   )
 
   return (
@@ -35,36 +36,29 @@ export function Customers() {
       <DataTable
         title={t('nav.customers')}
         query={customers}
+        pages={list.pagesOf(customers)}
         filters={
           <>
-            <Field label={t('common.search')} className="w-full max-w-sm">
-              {(id) => (
-                <Input
-                  id={id}
-                  type="search"
-                  placeholder={t('customers.search')}
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
-              )}
-            </Field>
-            <label className="flex items-center gap-2 py-2 text-sm">
-              <input
-                type="checkbox"
-                checked={archived}
-                onChange={(event) => setArchived(event.target.checked)}
-              />
-              {t('customers.showArchived')}
-            </label>
+            <FilterButtons
+              label={t('customers.filterLabel')}
+              options={[
+                { value: 'active', label: t('customers.filters.active') },
+                { value: 'archived', label: t('customers.filters.archived') },
+              ]}
+              value={archived ? 'archived' : 'active'}
+              onChange={(next) => list.set({ filter: next === 'active' ? '' : next })}
+            />
+            <SearchField
+              placeholder={t('customers.search')}
+              value={search}
+              onChange={(next) => list.set({ search: next }, { replace: true })}
+            />
           </>
         }
         narrowed={
-          (searching || archived) && {
-            empty: searching ? t('customers.noMatch') : t('customers.emptyArchived'),
-            onReset: () => {
-              setSearch('')
-              setArchived(false)
-            },
+          (search !== '' || archived) && {
+            empty: search ? t('customers.noMatch') : t('customers.emptyArchived'),
+            onReset: list.reset,
           }
         }
         empty={t('customers.empty')}
@@ -74,7 +68,7 @@ export function Customers() {
           { label: t('customers.kind') },
           { label: t('customers.city') },
         ]}
-        rows={(customers.data ?? []).map((customer) => ({
+        rows={(customers.data?.rows ?? []).map((customer) => ({
           key: customer.id,
           cells: [
             customer.customerNumber,

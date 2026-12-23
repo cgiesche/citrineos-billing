@@ -1,4 +1,4 @@
-import { asc, eq } from 'drizzle-orm'
+import { asc, eq, inArray } from 'drizzle-orm'
 import type { PeriodConflict } from '../../shared/refusals.ts'
 import { refuse, refuseOverlap } from '../api/trpc.ts'
 import type { Db } from '../db/client.ts'
@@ -14,12 +14,11 @@ export type AuthorizationEntry = PeriodConflict & {
 }
 
 /**
- * The Assignments and Exemptions of one Authorization, or of all of them,
- * from the earliest on.
+ * The Assignments and Exemptions of these Authorizations, from the earliest on.
  */
 export async function authorizationEntries(
   db: Db,
-  authorizationId?: string,
+  authorizationIds: string[],
 ): Promise<AuthorizationEntry[]> {
   const assigned = await db
     .select({
@@ -32,12 +31,12 @@ export async function authorizationEntries(
     })
     .from(assignments)
     .innerJoin(customers, eq(customers.id, assignments.customerId))
-    .where(authorizationId ? eq(assignments.authorizationId, authorizationId) : undefined)
+    .where(inArray(assignments.authorizationId, authorizationIds))
     .orderBy(asc(assignments.validFrom))
   const exempt = await db
     .select()
     .from(exemptions)
-    .where(authorizationId ? eq(exemptions.authorizationId, authorizationId) : undefined)
+    .where(inArray(exemptions.authorizationId, authorizationIds))
     .orderBy(asc(exemptions.validFrom))
   return [
     ...assigned.map((entry) => ({ kind: 'assignment' as const, ...entry })),
@@ -69,7 +68,7 @@ export async function claimPeriod(
     .where(eq(authorizations.id, authorizationId))
     .for('no key update')
   if (!authorization) refuse('notFound')
-  const others = (await authorizationEntries(tx, authorizationId)).filter(
+  const others = (await authorizationEntries(tx, [authorizationId])).filter(
     (entry) => entry.id !== changing?.id,
   )
   const conflict = conflictingEntry(period, others)

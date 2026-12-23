@@ -93,7 +93,7 @@ async function start(citrineos: ReturnType<typeof winterCitrineos>) {
   const api = apiOf(t.app, browser)
   await api.mutate('sync.run')
   await api.mutate('operator.save', operatorMasterData())
-  const authorizations = await api.query<{ id: string; label: string }[]>('authorizations.list')
+  const authorizations = await api.all<{ id: string; label: string }>('authorizations.list')
   const cardId = authorizations.find((each) => each.label === 'Testkarte Blau')?.id as string
   return { t, browser, api, cardId }
 }

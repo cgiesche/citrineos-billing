@@ -132,8 +132,9 @@ describe('the Invoicing run', () => {
     await api.mutate('priceVersions.create', { validFrom: citrineos.day(1), energyPrice: '0.45' })
     anna = (await customer('Anna Beispiel')).id
     bert = (await customer('Bert Beispiel')).id
-    const cards =
-      await api.query<{ id: string; label: string; tokenValue: string }[]>('authorizations.list')
+    const cards = await api.all<{ id: string; label: string; tokenValue: string }>(
+      'authorizations.list',
+    )
     const annasCard = cards.find((card) => card.label === 'Testkarte Blau')
     bertsCard = cards.find((card) => card.label !== 'Testkarte Blau') as typeof bertsCard
     await api.mutate('assignments.create', {

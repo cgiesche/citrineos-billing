@@ -1,5 +1,20 @@
-import { eq, min } from 'drizzle-orm'
+import {
+  and,
+  asc,
+  eq,
+  exists,
+  gte,
+  ilike,
+  inArray,
+  isNull,
+  lte,
+  min,
+  not,
+  or,
+  sql,
+} from 'drizzle-orm'
 import { z } from 'zod'
+import { authorizationFilters } from '../../shared/authorizations.ts'
 import {
   type AuthorizationEntry,
   authorizationEntries,
@@ -7,28 +22,32 @@ import {
 } from '../billing/authorization-entries.ts'
 import { covers, dayOf, labelOf } from '../billing/rules.ts'
 import type { Database } from '../db/client.ts'
-import { authorizations, exemptions, transactions } from '../db/schema.ts'
+import { assignments, authorizations, exemptions, transactions } from '../db/schema.ts'
 import { reviewDiscrepancies } from '../discrepancies/discrepancies.ts'
 import { settleDrafts } from '../invoicing/drafts.ts'
 import { day, id } from './inputs.ts'
+import { byName, containing, pageOf, paging, searchText } from './paging.ts'
 import { procedure, refuse, router } from './trpc.ts'
 
-/** Authorizations as the screens show them: one, or all the sync has seen. */
+/** The Label in SQL, as `labelOf` says it. */
+const label = sql<string>`coalesce(${authorizations.operatorLabel}, ${authorizations.citrineosName}, ${authorizations.tokenValue})`
+
+const byLabel = [byName(label), asc(authorizations.id)]
+
+/** Authorizations as the screens show them, by Label. */
 async function authorizationViews(
   db: Database,
   clock: { timeZone: string; now: () => Date },
-  authorizationId?: string,
+  ids: string[],
 ) {
   const rows = await db
     .select({ authorization: authorizations, firstStart: min(transactions.startedAt) })
     .from(authorizations)
     .leftJoin(transactions, eq(transactions.authorizationId, authorizations.id))
-    .where(authorizationId ? eq(authorizations.id, authorizationId) : undefined)
+    .where(inArray(authorizations.id, ids))
     .groupBy(authorizations.id)
-  const entries = Map.groupBy(
-    await authorizationEntries(db, authorizationId),
-    (entry) => entry.authorizationId,
-  )
+    .orderBy(...byLabel)
+  const entries = Map.groupBy(await authorizationEntries(db, ids), (entry) => entry.authorizationId)
   const today = dayOf(clock.now(), clock.timeZone)
   return rows.map(({ authorization, firstStart }) => {
     const own: AuthorizationEntry[] = entries.get(authorization.id) ?? []
@@ -55,16 +74,66 @@ async function authorizationViews(
 const period = z.object({ validFrom: day, validTo: day.nullish() })
 
 export const authorizationsRouter = router({
-  /** Every Authorization the sync has seen, by Label. */
-  list: procedure.query(async ({ ctx }) =>
-    (await authorizationViews(ctx.db, ctx))
-      .map(({ entries: _entries, ...authorization }) => authorization)
-      .sort((a, b) => a.label.localeCompare(b.label, 'de')),
-  ),
+  /**
+   * One page of the Authorizations the sync has seen, by Label; with a search
+   * text, of those whose Label or token value contains it; with a filter, of
+   * those assigned today, exempt today, or neither.
+   */
+  list: procedure
+    .input(
+      z
+        .object({ ...paging, search: searchText, filter: z.enum(authorizationFilters).optional() })
+        .default({ page: 1, size: 25 }),
+    )
+    .query(async ({ ctx, input }) => {
+      const today = dayOf(ctx.now(), ctx.timeZone)
+      const coversToday = (entries: typeof assignments | typeof exemptions) =>
+        exists(
+          ctx.db
+            .select({ one: sql`1` })
+            .from(entries)
+            .where(
+              and(
+                eq(entries.authorizationId, authorizations.id),
+                lte(entries.validFrom, today),
+                or(isNull(entries.validTo), gte(entries.validTo, today)),
+              ),
+            ),
+        )
+      const filters = {
+        assigned: () => coversToday(assignments),
+        exempt: () => coversToday(exemptions),
+        neither: () => and(not(coversToday(assignments)), not(coversToday(exemptions))),
+      }
+      const pattern = input.search ? containing(input.search) : undefined
+      const wanted = and(
+        pattern ? or(ilike(label, pattern), ilike(authorizations.tokenValue, pattern)) : undefined,
+        input.filter && filters[input.filter](),
+      )
+      return pageOf(
+        input,
+        await ctx.db.$count(authorizations, wanted),
+        async ({ limit, offset }) => {
+          const page = await ctx.db
+            .select({ id: authorizations.id })
+            .from(authorizations)
+            .where(wanted)
+            .orderBy(...byLabel)
+            .limit(limit)
+            .offset(offset)
+          const views = await authorizationViews(
+            ctx.db,
+            ctx,
+            page.map(({ id: each }) => each),
+          )
+          return views.map(({ entries: _entries, ...authorization }) => authorization)
+        },
+      )
+    }),
 
   /** An Authorization with all of its Assignments and Exemptions. */
   get: procedure.input(id).query(async ({ ctx, input }) => {
-    const [authorization] = await authorizationViews(ctx.db, ctx, input.id)
+    const [authorization] = await authorizationViews(ctx.db, ctx, [input.id])
     return authorization ?? refuse('notFound')
   }),
 

@@ -12,7 +12,7 @@ test('every main page has the contrast the spec demands, and fits its width', as
 }) => {
   const api = await logIn(page, stack)
   const { customer, authorization, assignment, day } = await assignedCustomer(api)
-  const others = await api.query<{ id: string }[]>('authorizations.list')
+  const others = await api.all<{ id: string }>('authorizations.list')
   const receiptOnly = await api.mutate<{ id: string }>('assignments.create', {
     customerId: customer.id,
     authorizationId: others.find(({ id }) => id !== authorization.id)?.id,

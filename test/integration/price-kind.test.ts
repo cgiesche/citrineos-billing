@@ -81,7 +81,7 @@ async function instance() {
     city: 'Köln',
     country: 'DE',
   })
-  const authorizations = await api.query<{ id: string; label: string }[]>('authorizations.list')
+  const authorizations = await api.all<{ id: string; label: string }>('authorizations.list')
   const card = authorizations.find((each) => each.label === 'Testkarte Blau')
   const other = authorizations.find((each) => each.label !== 'Testkarte Blau')
   if (!card || !other) throw new Error('the fixture has two Authorizations')

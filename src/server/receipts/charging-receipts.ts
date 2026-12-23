@@ -7,6 +7,7 @@ import {
   eq,
   getTableColumns,
   gte,
+  inArray,
   isNotNull,
   isNull,
   lt,
@@ -935,7 +936,9 @@ export function chargingReceiptsOf(db: Database, clock: Instance) {
     },
 
     /** Drafts and issued Charging Receipts, the newest first, optionally of one Customer. */
-    async list(filter: { customerId?: string; assignmentId?: string } = {}) {
+    async list(
+      filter: { customerId?: string; assignmentId?: string; ids?: string[]; drafts?: boolean } = {},
+    ) {
       const rows = await db
         .select({
           receipt: withoutPdf,
@@ -949,6 +952,8 @@ export function chargingReceiptsOf(db: Database, clock: Instance) {
           and(
             filter.customerId ? eq(assignments.customerId, filter.customerId) : undefined,
             filter.assignmentId ? eq(assignments.id, filter.assignmentId) : undefined,
+            filter.ids && inArray(chargingReceipts.id, filter.ids),
+            filter.drafts ? eq(chargingReceipts.state, 'draft') : undefined,
           ),
         )
         .orderBy(desc(chargingReceipts.createdAt), desc(chargingReceipts.number))

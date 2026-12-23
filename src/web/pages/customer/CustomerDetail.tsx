@@ -2,9 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useParams } from 'react-router'
-import { ChargingReceiptList } from '@/components/ChargingReceiptList'
 import { ArchivedCustomerNotice, useCustomerActs } from '@/components/CustomerActs'
-import { InvoiceList } from '@/components/InvoiceList'
+import { DocumentTable } from '@/components/DocumentTable'
 import { KeyFigures } from '@/components/KeyFigures'
 import { PageHeader } from '@/components/PageHeader'
 import { RowMenu } from '@/components/RowMenu'
@@ -61,7 +60,13 @@ function Loaded({ tab, customer }: { tab: Tab; customer: Customer }) {
         }))}
       />
       {tab === 'assignments' && <Assignments customer={customer} />}
-      {tab === 'documents' && <Documents customer={customer} />}
+      {tab === 'documents' && (
+        <DocumentTable
+          title={t('documents.ofCustomer')}
+          empty={t('documents.noneOfCustomer')}
+          customerId={customer.id}
+        />
+      )}
       {tab === 'masterData' && (
         <MasterData customer={customer} editing={editing} onEditing={setEditing} />
       )}
@@ -78,8 +83,8 @@ type Figures = {
   lastDocument: {
     type: 'invoice' | 'cancellationInvoice' | 'chargingReceipt'
     id: string
-    number: string
-    issuedOn: string
+    number: string | null
+    issuedOn: string | null
   } | null
 }
 
@@ -118,41 +123,9 @@ function CustomerFigures({ figures }: { figures: Figures }) {
           ) : (
             '–'
           ),
-          note: lastDocument && format.day(lastDocument.issuedOn),
+          note: lastDocument?.issuedOn && format.day(lastDocument.issuedOn),
         },
       ]}
     />
-  )
-}
-
-/** The Invoices of the Customer, and its Charging Receipts where it can have any. */
-function Documents({
-  customer: { id, assignments },
-}: {
-  customer: { id: string; assignments: { billingMode: string }[] }
-}) {
-  const { t } = useTranslation()
-  const invoices = useQuery(api.invoices.list.queryOptions({ customerId: id }))
-  const receipts = useQuery(api.chargingReceipts.list.queryOptions({ customerId: id }))
-  return (
-    <>
-      <InvoiceList
-        title={t('invoices.ofCustomer')}
-        query={invoices}
-        invoices={invoices.data ?? []}
-        empty={t('common.none')}
-      />
-      {(assignments.some((assignment) => assignment.billingMode === 'receiptOnly') ||
-        receipts.isError ||
-        (receipts.data ?? []).length > 0) && (
-        <ChargingReceiptList
-          title={t('chargingReceipts.ofCustomer')}
-          intro={t('chargingReceipts.intro')}
-          query={receipts}
-          receipts={receipts.data ?? []}
-          empty={t('common.none')}
-        />
-      )}
-    </>
   )
 }

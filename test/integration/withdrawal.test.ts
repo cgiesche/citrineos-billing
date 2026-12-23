@@ -137,7 +137,7 @@ describe('the Withdrawal of a Charging Receipt', () => {
       country: 'DE',
       defaultBillingMode: 'receiptOnly',
     }))
-    const authorizations = await api.query<{ id: string; label: string }[]>('authorizations.list')
+    const authorizations = await api.all<{ id: string; label: string }>('authorizations.list')
     const cardId = authorizations.find((each) => each.label === 'Testkarte Blau')?.id as string
     ;({ id: assignmentId } = await api.mutate<{ id: string }>('assignments.create', {
       customerId,

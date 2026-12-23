@@ -1,7 +1,7 @@
-import type { Page } from '@playwright/test'
 import { de } from '../../src/shared/i18n/de.ts'
 import { operatorMasterData } from '../support/operator.ts'
 import { accessClaim, expect, test } from './stack.ts'
+import { apiOf } from './steps.ts'
 
 // The browser asks for German (playwright.config.ts).
 const m = de
@@ -10,25 +10,6 @@ const erika = { subject: 'user-erika', name: 'Erika Mustermann', email: 'erika@e
 const card = 'Testkarte Blau'
 const customerName = 'Anna Beispiel'
 const customerEmail = 'anna@example.test'
-
-/** Calls an API procedure with the session of the page, as the web UI does. */
-function apiOf(page: Page) {
-  const unwrap = async <T>(response: Awaited<ReturnType<typeof page.request.get>>) => {
-    const answer = (await response.json()) as { result?: { data: T }; error?: { message: string } }
-    if (!answer.result) throw new Error(`${response.url()}: ${answer.error?.message}`)
-    return answer.result.data
-  }
-  return {
-    query: async <T>(procedure: string) => unwrap<T>(await page.request.get(`/trpc/${procedure}`)),
-    mutate: async <T>(procedure: string, input?: unknown) =>
-      unwrap<T>(
-        await page.request.post(`/trpc/${procedure}`, {
-          headers: { 'content-type': 'application/json' },
-          ...(input === undefined ? {} : { data: input }),
-        }),
-      ),
-  }
-}
 
 test('a User issues a Draft in the Invoicing run, sends all, then sends the Invoice again and downloads it', async ({
   page,
@@ -42,10 +23,9 @@ test('a User issues a Draft in the Invoicing run, sends all, then sends the Invo
   const api = apiOf(page)
   await api.mutate('sync.run')
   await api.mutate('operator.save', operatorMasterData())
-  const authorizations =
-    await api.query<{ id: string; label: string; firstTransactionDay: string }[]>(
-      'authorizations.list',
-    )
+  const authorizations = await api.all<{ id: string; label: string; firstTransactionDay: string }>(
+    'authorizations.list',
+  )
   const authorization = authorizations.find((candidate) => candidate.label === card)
   if (!authorization) throw new Error(`the fixtures have no Authorization named ${card}`)
   const chargedOn = authorization.firstTransactionDay

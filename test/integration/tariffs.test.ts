@@ -145,7 +145,7 @@ describe('Tariffs', () => {
       country: 'DE',
     })
     customerId = customer.id
-    const authorizations = await api.query<{ id: string; label: string }[]>('authorizations.list')
+    const authorizations = await api.all<{ id: string; label: string }>('authorizations.list')
     cardId = authorizations.find((a) => a.label === 'Testkarte Blau')?.id as string
   })
   afterAll(() => t.stop())
@@ -331,7 +331,7 @@ describe('Tariffs', () => {
         city: '',
         country: 'DE',
       })
-      const authorizations = await api.query<{ id: string; label: string }[]>('authorizations.list')
+      const authorizations = await api.all<{ id: string; label: string }>('authorizations.list')
       const otherCard = authorizations.find((a) => a.id !== cardId) as { id: string }
       await api.mutate('assignments.create', {
         customerId: other.id,
@@ -665,7 +665,7 @@ describe('Tariffs', () => {
 
     it('leaves an archived Tariff on the Assignments that name it, and they keep its prices', async () => {
       // The second Customer's Assignment has named it since before it was archived.
-      const customers = await api.query<{ id: string; name: string }[]>('customers.list')
+      const customers = await api.all<{ id: string; name: string }>('customers.list')
       const max = customers.find((customer) => customer.name === 'Max Beispiel') as { id: string }
       const customer = await api.query<{ assignments: Row[] }>('customers.get', { id: max.id })
 

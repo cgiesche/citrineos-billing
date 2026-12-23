@@ -104,7 +104,7 @@ describe('the Documents list and the Overview', () => {
   const figures = async (id: string) =>
     (await api.query<{ keyFigures: Row }>('customers.get', { id })).keyFigures
   const list = (filter?: string, customerId?: string) =>
-    api.query<Listed[]>('documents.list', { filter, customerId })
+    api.all<Listed>('documents.list', { filter, customerId })
   const numbers = async (filter?: string, customerId?: string) =>
     (await list(filter, customerId)).map((each) => each.number)
   const overview = () => api.query<Overview>('documents.overview')
@@ -143,7 +143,7 @@ describe('the Documents list and the Overview', () => {
       })
     anna = (await customer('Anna Beispiel')).id
     emil = (await customer('Emil Beispiel', { defaultBillingMode: 'receiptOnly' })).id
-    const cards = await api.query<{ id: string; label: string }[]>('authorizations.list')
+    const cards = await api.all<{ id: string; label: string }>('authorizations.list')
     await api.mutate('assignments.create', {
       customerId: anna,
       authorizationId: cards.find((card) => card.label === 'Testkarte Blau')?.id,
@@ -242,6 +242,31 @@ describe('the Documents list and the Overview', () => {
       expect(await numbers('all', emil)).toEqual(['LB-2027-0001'])
       expect(await numbers('open', anna)).toEqual(['RE-2027-0002'])
       expect(await numbers('open', emil)).toEqual([])
+    })
+
+    it('lists the Drafts of a Customer first where they are asked for', async () => {
+      const of = async (customerId: string, filter?: string) =>
+        (await api.all<Listed>('documents.list', { customerId, withDrafts: true, filter })).map(
+          ({ number, type, status }) => [number, type, status],
+        )
+      expect((await of(anna)).slice(0, 2)).toEqual([
+        [null, 'invoice', 'draft'],
+        ['RE-2027-0004', 'cancellationInvoice', 'issued'],
+      ])
+      expect(await of(emil)).toEqual([
+        [null, 'chargingReceipt', 'draft'],
+        ['LB-2027-0001', 'chargingReceipt', 'withdrawn'],
+      ])
+      // A Draft is not open: nobody owes anything yet.
+      expect(await of(anna, 'open')).toEqual([['RE-2027-0002', 'invoice', 'open']])
+    })
+
+    it('searches the number and the Customer over both types', async () => {
+      const found = async (search: string) =>
+        (await api.all<Listed>('documents.list', { search })).map(({ number }) => number)
+      expect(await found('lb-2027')).toEqual(['LB-2027-0001'])
+      expect(await found('emil')).toEqual(['LB-2027-0001'])
+      expect(await found('2027-0002')).toEqual(['RE-2027-0002'])
     })
 
     it('refuses a filter it does not know', async () => {

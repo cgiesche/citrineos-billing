@@ -158,7 +158,7 @@ describe('from copied Transactions to an issued Invoice', () => {
     })
 
     expect(await api.query<Row[]>('transactions.list')).toHaveLength(3)
-    expect(await api.query<Row[]>('authorizations.list')).toHaveLength(2)
+    expect(await api.all<Row>('authorizations.list')).toHaveLength(2)
   })
 
   it('gives a new Customer the Customer Number 10001 and the next one 10002', async () => {
@@ -181,14 +181,14 @@ describe('from copied Transactions to an issued Invoice', () => {
 
     expect(customer.customerNumber).toBe(10001)
     expect(second.customerNumber).toBe(10002)
-    expect(await api.query<Customer[]>('customers.list')).toMatchObject([
+    expect(await api.all<Customer>('customers.list')).toMatchObject([
       { customerNumber: 10001, name: 'Erika Mustermann' },
       { customerNumber: 10002, name: 'Beispiel GmbH' },
     ])
   })
 
   it('shows the CitrineOS name as Label where there is one, otherwise the token value', async () => {
-    const authorizations = await api.query<Authorization[]>('authorizations.list')
+    const authorizations = await api.all<Authorization>('authorizations.list')
 
     expect(authorizations.map(({ label, tokenValue }) => ({ label, tokenValue }))).toEqual([
       { label: '04F6E5D4C3B2A1', tokenValue: '04F6E5D4C3B2A1' },

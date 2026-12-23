@@ -197,7 +197,7 @@ describe('a Charging Receipt', () => {
     await api.mutate('sync.run')
     await api.mutate('operator.save', operatorMasterData())
     ;({ id: customerId } = await api.mutate<{ id: string }>('customers.create', customerData))
-    const authorizations = await api.query<{ id: string; label: string }[]>('authorizations.list')
+    const authorizations = await api.all<{ id: string; label: string }>('authorizations.list')
     cardId = authorizations.find((each) => each.label === 'Testkarte Blau')?.id as string
     await assign()
   })

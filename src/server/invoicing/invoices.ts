@@ -920,14 +920,20 @@ export function invoicing(db: Database, clock: Instance) {
      * Drafts, issued Invoices and Cancellation Invoices, the newest first,
      * optionally of one Customer.
      */
-    async list(filter: { customerId?: string } = {}) {
+    async list(filter: { customerId?: string; ids?: string[]; drafts?: boolean } = {}) {
       const cancellation = alias(invoices, 'cancellation')
       const rows = await db
         .select({ invoice: withoutPdf, customer: customers, cancelledBy: cancellation.id })
         .from(invoices)
         .innerJoin(customers, eq(customers.id, invoices.customerId))
         .leftJoin(cancellation, eq(cancellation.cancelsInvoiceId, invoices.id))
-        .where(filter.customerId ? eq(invoices.customerId, filter.customerId) : undefined)
+        .where(
+          and(
+            filter.customerId ? eq(invoices.customerId, filter.customerId) : undefined,
+            filter.ids && inArray(invoices.id, filter.ids),
+            filter.drafts ? eq(invoices.state, 'draft') : undefined,
+          ),
+        )
         .orderBy(desc(invoices.createdAt), desc(invoices.number))
       const open = (await openDiscrepancyCounts(db)).invoices
       return Promise.all(

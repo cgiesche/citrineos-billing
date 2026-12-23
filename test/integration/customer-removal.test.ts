@@ -116,7 +116,7 @@ describe('deleting, archiving and restoring a Customer', () => {
     )
   const customer = (id: string) => api.query<Customer>('customers.get', { id })
   const customers = (input?: { archived?: boolean; search?: string }) =>
-    api.query<Listed[]>('customers.list', input)
+    api.all<Listed>('customers.list', input)
   const draftOfDays = async (customerId: string, from: number, to = from) =>
     (
       await api.mutate<{ id: string }>('invoices.createDraft', {
@@ -154,7 +154,7 @@ describe('deleting, archiving and restoring a Customer', () => {
       'operator.save',
       operatorMasterData({ iban: 'DE89 3704 0044 0532 0130 00', bic: 'COBADEFFXXX' }),
     )
-    const authorizations = await api.query<{ id: string; label: string }[]>('authorizations.list')
+    const authorizations = await api.all<{ id: string; label: string }>('authorizations.list')
     cardId = authorizations.find((each) => each.label === 'Testkarte Blau')?.id as string
     await api.mutate('priceVersions.create', { validFrom: citrineos.day(0), energyPrice: '0.5' })
   })
@@ -445,7 +445,7 @@ describe('an Archived Customer with a Charging Receipt', () => {
       country: 'DE',
       defaultBillingMode: 'receiptOnly',
     }))
-    const authorizations = await api.query<{ id: string; label: string }[]>('authorizations.list')
+    const authorizations = await api.all<{ id: string; label: string }>('authorizations.list')
     ;({ id: assignmentId } = await api.mutate<{ id: string }>('assignments.create', {
       customerId,
       authorizationId: authorizations.find((each) => each.label === 'Testkarte Blau')?.id,

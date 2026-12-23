@@ -31,7 +31,20 @@ export function apiOf(app: FastifyInstance, browser: Browser) {
     }
     return answer.result.data as T
   }
-  return {
+  const api = {
+    /** All rows of a paged list, page by page. */
+    async all<T = unknown>(procedure: string, input: Record<string, unknown> = {}): Promise<T[]> {
+      const rows: T[] = []
+      for (let page = 1; ; page += 1) {
+        const answer = await api.query<{ rows: T[]; total: number }>(procedure, {
+          ...input,
+          page,
+          size: 100,
+        })
+        rows.push(...answer.rows)
+        if (page * 100 >= answer.total) return rows
+      }
+    },
     async query<T = unknown>(procedure: string, input?: unknown): Promise<T> {
       const search =
         input === undefined ? '' : `?input=${encodeURIComponent(JSON.stringify(input))}`
@@ -49,6 +62,7 @@ export function apiOf(app: FastifyInstance, browser: Browser) {
       return unwrap<T>({ status: response.statusCode, json: () => response.json() })
     },
   }
+  return api
 }
 
 export type Api = ReturnType<typeof apiOf>

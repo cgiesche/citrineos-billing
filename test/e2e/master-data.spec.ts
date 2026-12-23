@@ -141,7 +141,7 @@ test('a change of the default Tariff that gives a Customer two Invoices warns', 
   await api.mutate('taxRegime.set', { validFrom: '2020-01-01', taxRegime: 'regularVat' })
   const { customer } = await assignedCustomer(api)
   const [gross] = await api.query<{ id: string }[]>('tariffs.list')
-  const others = await api.query<{ id: string; label: string }[]>('authorizations.list')
+  const others = await api.all<{ id: string; label: string }>('authorizations.list')
   await api.mutate('assignments.create', {
     customerId: customer.id,
     authorizationId: others.find(({ label }) => label !== card)?.id,

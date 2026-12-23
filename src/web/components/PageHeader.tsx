@@ -1,5 +1,6 @@
 import { ChevronLeft } from 'lucide-react'
 import { Link } from 'react-router'
+import { addressLeft } from '@/lib/list-address'
 
 /**
  * The head of a page: the way back where the page belongs to a list, the
@@ -21,7 +22,7 @@ export function PageHeader({
     <header className="mb-6">
       {back && (
         <Link
-          to={back.to}
+          to={addressLeft(back.to)}
           className="mb-1 inline-flex items-center gap-1 text-sm font-medium hover:underline"
         >
           <ChevronLeft size={16} aria-hidden /> {back.label}

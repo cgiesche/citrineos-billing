@@ -103,7 +103,7 @@ async function instanceWithTransactions(jurisdiction?: Jurisdiction) {
     city: 'Köln',
     country: 'DE',
   })
-  const authorizations = await api.query<{ id: string; label: string }[]>('authorizations.list')
+  const authorizations = await api.all<{ id: string; label: string }>('authorizations.list')
   const card = authorizations.find((each) => each.label === 'Testkarte Blau')
   await api.mutate('assignments.create', {
     customerId: customer.id,

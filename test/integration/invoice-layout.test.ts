@@ -139,7 +139,7 @@ describe('the complete Invoice layout', () => {
     await api.mutate('sync.run')
     await api.mutate('operator.save', operatorMasterData(bankDetails))
     customerId = (await api.mutate<{ id: string }>('customers.create', customer)).id
-    const authorizations = await api.query<{ id: string; label: string }[]>('authorizations.list')
+    const authorizations = await api.all<{ id: string; label: string }>('authorizations.list')
     const card = authorizations.find((authorization) => authorization.label === 'Testkarte Blau')
     await api.mutate('assignments.create', { customerId, authorizationId: card?.id })
     await api.mutate('priceVersions.create', { validFrom: citrineos.day(0), energyPrice: '0.5' })
