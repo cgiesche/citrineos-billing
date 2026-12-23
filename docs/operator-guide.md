@@ -18,8 +18,8 @@ The service is one container and a Postgres of its own. Exactly one instance of 
 
 ## Installation next to CitrineOS
 
-1. Copy [`deploy/compose.example.yml`](../deploy/compose.example.yml) to the host as `compose.yml`.
-2. Set the image. The example names `ghcr.io/cgiesche/citrineos-billing`. Until a version is published there, build the image from this repository with `docker build --tag citrineos-billing:local .` and name that instead. Pin a version rather than a moving tag.
+1. Download `compose.yml` from the [release](https://github.com/cgiesche/citrineos-billing/releases) you want to run to the host. It is [`deploy/compose.example.yml`](../deploy/compose.example.yml) with the version of that release set.
+2. Leave the image at that version. Images are published as `ghcr.io/cgiesche/citrineos-billing` for amd64 and arm64. The tags `latest`, `1` and `1.2` move with every release; do not use them, because an upgrade migrates the database and cannot be undone (see [Upgrading](#upgrading)). To run an unreleased state, build the image from the repository with `docker build --tag citrineos-billing:local .` and name that instead.
 3. Find the Docker network of your CitrineOS with `docker network ls` and put its name in place of `citrineos_default`, or set `CITRINEOS_NETWORK`. The service joins that network and reaches Hasura and the OIDC provider by their service names.
 4. Create the two clients described under [The login client](#the-login-client) and [The service client for CitrineOS](#the-service-client-for-citrineos).
 5. Replace every placeholder in the file: passwords, client secrets, `PUBLIC_URL`, the issuer, the access claim, the Hasura address. [Environment variables](#environment-variables) explains each. The example holds placeholders only.
@@ -136,9 +136,9 @@ Test a restore once, into an empty database with the service stopped, before you
 
 ## Upgrading
 
-1. Read the release notes of the new version.
+1. Read the [release notes](https://github.com/cgiesche/citrineos-billing/releases) of the new version, and of every version in between.
 2. Take a backup (`pg_dump`, above).
-3. Set the new version in the Compose file, then:
+3. Set the new version at `image` in your `compose.yml`, for example `ghcr.io/cgiesche/citrineos-billing:1.2.3` (no `v`), then:
 
    ```sh
    docker compose -f compose.yml pull
